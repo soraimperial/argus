@@ -4,8 +4,8 @@
 
 This document describes exactly what the Argus simulator computes, where each piece comes from in the
 fire science literature, and what it does not do. It describes the code in
-[`site/js/engine.js`](../site/js/engine.js) and its Python twin
-[`tools/calibration/engine.py`](../tools/calibration/engine.py). If the code and this document
+[`site/js/engine.js`](site/js/engine.js) and its Python twin
+[`tools/calibration/engine.py`](tools/calibration/engine.py). If the code and this document
 disagree, the code is what runs, and this document is wrong and must be fixed.
 
 > **SIMULATION ≠ REALITY.** ALS-1 is an exploratory and educational tool. It is not an operational
@@ -40,7 +40,7 @@ rate-of-spread equation instead of Rothermel's**, which is why it is called *lit
 - **Not established:** the head-rate equation (section 4.3), the moisture term, the slope coefficient
   and the fuel factors. Their form was chosen to be simple and calibratable. Their default numbers are
   **placeholders**. They become meaningful only after calibration against real Portuguese fires
-  ([`tools/calibration`](../tools/calibration/README.md)), and the page should say whether it is
+  ([`tools/calibration`](tools/calibration/README.md)), and the page should say whether it is
   running defaults or a calibration.
 
 ---
@@ -375,7 +375,7 @@ transparency and the honest range of the ensemble.
   Python engine on fixed fixture fires, and the tests check bad inputs, limits and time-outs
   (`tests/`).
 - **Validation** (the model resembles real fires): done by
-  [`tools/calibration`](../tools/calibration/README.md). Fires are split 70/30 at random. The 30% are
+  [`tools/calibration`](tools/calibration/README.md). Fires are split 70/30 at random. The 30% are
   never used for fitting. The script reports the shape overlap (intersection over union) before and
   after fitting, checks that more wind never gives a smaller fire, and measures how often the real
   area falls in the p10–p90 band. **At the time of writing, calibration has been run only on
