@@ -45,9 +45,11 @@
     "cancelled": "Simulação cancelada.",
     "no_weather": "A previsão não cobre as horas escolhidas.",
     "view_arrival": "Hora de chegada",
-    "view_probability": "Probabilidade de arder",
+    "view_probability": "Probabilidade condicional",
     "hour": "Hora",
-    "area_note": "Área ardida em hectares no conjunto das simulações (p10, mediana, p90).",
+    "map_title": "Mapa",
+    "area_title": "Área ardida (ha)",
+    "area_note": "p10, mediana e p90 no conjunto das simulações.",
     "sample_note": "Por agora o terreno é plano e o combustível é igual em todo o lado. O relevo e a ocupação do solo reais vêm a seguir.",
     "edge": "Em algumas simulações o fogo chegou ao limite da área simulada, por isso essas áreas estão subestimadas. Experimente menos horas."
   }

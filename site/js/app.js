@@ -297,7 +297,6 @@ async function init() {
   state.region = loaded.region;
   state.layers = loaded.layers;
 
-  const browserLang = (navigator.language || '').toLowerCase().startsWith('pt') ? 'pt' : null;
   setTheme(store.load('theme', 'dark'));
 
   if (!ml) throw new Error('map library did not load');
@@ -313,7 +312,7 @@ async function init() {
   state.map.on('error', (ev) => console.warn('Map:', ev && ev.error && ev.error.message));
   state.map.once('load', () => renderLayerList());
 
-  setLang(store.load('lang', browserLang || state.region.defaultLanguage));
+  setLang(store.load('lang', state.region.defaultLanguage));
   $('lang').addEventListener('click', () => setLang(state.lang === 'en' ? 'pt' : 'en'));
   $('theme').addEventListener('click', () => setTheme(state.theme === 'dark' ? 'light' : 'dark'));
   $('sim-run').addEventListener('click', runSimulation);

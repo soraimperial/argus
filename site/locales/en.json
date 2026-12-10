@@ -45,9 +45,11 @@
     "cancelled": "Simulation cancelled.",
     "no_weather": "The forecast does not cover the chosen hours.",
     "view_arrival": "Arrival hour",
-    "view_probability": "Chance of burning",
+    "view_probability": "Conditional burn probability",
     "hour": "Hour",
-    "area_note": "Burnt area in hectares across all runs (p10, median, p90).",
+    "map_title": "Map",
+    "area_title": "Burnt area (ha)",
+    "area_note": "p10, median and p90 across all runs.",
     "sample_note": "For now the ground is flat and the fuel is the same everywhere. Real terrain and land cover come next.",
     "edge": "The fire reached the edge of the simulated area in some runs, so those areas are cut short. Try fewer hours."
   }

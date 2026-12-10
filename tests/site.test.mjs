@@ -1,7 +1,7 @@
 // Page helpers: weather parsing, translations, grid placement, colours, layers, network guard.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { parseForecast, forecastUrl, currentHourIndex } from '../site/js/weather.js';
 import { makeT, compass } from '../site/js/i18n.js';
 import { gridAround } from '../site/js/geo.js';
@@ -100,6 +100,14 @@ test('network guard: timeout, HTTP error, size and JSON', async () => {
 
 test('vendored map library matches the installed version', () => {
   const vendored = readFileSync(new URL('../site/vendor/maplibre/VERSION', import.meta.url), 'utf8').trim();
-  const installed = JSON.parse(readFileSync(new URL('../node_modules/maplibre-gl/package.json', import.meta.url))).version;
+  const pkg = new URL('../node_modules/maplibre-gl/package.json', import.meta.url);
+  assert.ok(existsSync(pkg), 'map library is not installed: run: npm install');
+  const installed = JSON.parse(readFileSync(pkg)).version;
   assert.equal(vendored, installed, 'run: npm run vendor');
+});
+
+test('page sends its origin to tile servers (OSM blocks requests with no referrer)', () => {
+  const html = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
+  assert.match(html, /<meta name="referrer" content="strict-origin-when-cross-origin">/);
+  assert.doesNotMatch(html, /no-referrer/);
 });

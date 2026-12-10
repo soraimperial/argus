@@ -17,6 +17,8 @@ body { display: flex; flex-direction: column; }
 .panel { width: 340px; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line); padding: 4px 14px 20px; }
 .map { flex: 1; min-height: 300px; }
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 16px 0 8px; }
+h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 14px 0 6px; }
+#result p.small { margin: 0 0 6px; }
 .muted { color: var(--muted); } .small { font-size: 12px; }
 .note { color: var(--warn-text); background: var(--warn-bg); padding: 6px 8px; border-radius: 4px; }
 .plain { list-style: none; padding: 0; margin: 0; }

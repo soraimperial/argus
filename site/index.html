@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Argus</title>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="css/app.css">
@@ -49,16 +49,18 @@
       </div>
       <p id="status" class="status" role="status" aria-live="polite"></p>
       <div id="result" hidden>
-        <div class="row" role="radiogroup">
+        <h3 id="map-view-title" data-i18n="sim.map_title">Map</h3>
+        <div class="row" role="radiogroup" aria-labelledby="map-view-title">
           <label><input type="radio" name="view" value="arrival" checked> <span data-i18n="sim.view_arrival">Arrival hour</span></label>
-          <label><input type="radio" name="view" value="probability"> <span data-i18n="sim.view_probability">Chance of burning</span></label>
+          <label><input type="radio" name="view" value="probability"> <span data-i18n="sim.view_probability">Conditional burn probability</span></label>
         </div>
         <div id="legend" class="legend"></div>
+        <h3 data-i18n="sim.area_title">Burnt area (ha)</h3>
+        <p class="muted small" data-i18n="sim.area_note">p10, median and p90 across all runs.</p>
         <table class="compact">
           <thead><tr><th data-i18n="sim.hour">Hour</th><th>p10</th><th>p50</th><th>p90</th></tr></thead>
           <tbody id="result-rows"></tbody>
         </table>
-        <p class="muted small" data-i18n="sim.area_note">Burnt area in hectares across all runs.</p>
       </div>
       <p class="note small" data-i18n="sim.sample_note">Flat ground and uniform fuel for now.</p>
     </section>

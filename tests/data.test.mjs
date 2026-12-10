@@ -31,6 +31,7 @@ test('region files', () => {
     assert.deepEqual(checkRegion(reg, layerIds), [], r);
     if (reg.parent) assert.ok(ids.has(reg.parent), `${r}: parent ${reg.parent} does not exist`);
     if (reg.calibration) assert.deepEqual(checkCalibration(read(`regions/${r}/${reg.calibration}`)), []);
+    assert.equal(reg.defaultLanguage, 'en', `${r}: the page opens in English; Portuguese is the switch`);
   }
 });
 
