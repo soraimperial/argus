@@ -269,10 +269,13 @@ export function burntAt(T, minutes) {
 }
 
 /**
- * Ensemble: perturb wind speed, wind direction and base rate; return the burnt area (ha)
- * at the end of each hour, one Float64Array per run.
+ * Ensemble: perturb wind speed, wind direction and base rate, and run the engine many times.
+ * Returns:
+ *   areas:   one Float64Array per run, burnt area (ha) at the end of each hour (cumulative)
+ *   prob:    Float32Array per cell, share of runs in which the cell burnt (0 to 1)
+ *   central: arrival times (minutes) of one run with the unperturbed weather
  */
-export function ensemble({ Z, fuel, nx, ny, src, speed, wdir, rh, cs, params, hours = 6, runs = 40, seed = 1,
+export function ensembleDetail({ Z, fuel, nx, ny, src, speed, wdir, rh, cs, params, hours = 6, runs = 40, seed = 1,
   spread = { speed: 0.25, dir: 15, kr: 0.15 }, limits, budgetMs }) {
   const lim = limitsFrom(limits);
   const p0 = mergeParams(params);
@@ -285,24 +288,44 @@ export function ensemble({ Z, fuel, nx, ny, src, speed, wdir, rh, cs, params, ho
     invalid('spread needs speed, dir and kr between 0 and 90');
   }
   const g = checkGrid({ Z, fuel, nx, ny, cs, src }, lim);
-  makeTable(speed, wdir, rh, p0, limits); // checks the weather once
+  const baseTab = makeTable(speed, wdir, rh, p0, limits); // also checks the weather
   const deadline = deadlineFrom(budgetMs);
+  const minutes = hours * 60;
+  const central = run(g, baseTab, minutes, p0.slope_c, deadline);
   const rand = mulberry32(seed);
   const gauss = () => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
-  const ha = cs * cs / 1e4, out = [];
+  const ha = cs * cs / 1e4, areas = [], hits = new Uint16Array(nx * ny);
   for (let r = 0; r < runs; r++) {
     const f = Math.exp(gauss() * spread.speed), d = gauss() * spread.dir;
     const p = { ...p0, kr: Math.min(Math.max(p0.kr * Math.exp(gauss() * spread.kr), 0.05), 20) };
     const tab = makeTable(Array.from(speed, (s) => Math.min(s * f, 250)), Array.from(wdir, (w) => w + d), rh, p, limits);
-    const T = run(g, tab, hours * 60, p.slope_c, deadline);
+    const T = run(g, tab, minutes, p.slope_c, deadline);
     const counts = new Float64Array(hours);
     for (let i = 0; i < T.length; i++) {
-      if (T[i] < 1e8) counts[Math.min(hours - 1, Math.max(0, Math.ceil(T[i] / 60) - 1))] += 1;
+      if (T[i] < 1e8) {
+        hits[i]++;
+        counts[Math.min(hours - 1, Math.max(0, Math.ceil(T[i] / 60) - 1))] += 1;
+      }
     }
     for (let h = 1; h < hours; h++) counts[h] += counts[h - 1]; // cumulative
-    out.push(counts.map((c) => c * ha));
+    areas.push(counts.map((c) => c * ha));
   }
-  return out;
+  const prob = new Float32Array(nx * ny);
+  for (let i = 0; i < prob.length; i++) prob[i] = hits[i] / runs;
+  return { areas, prob, central };
+}
+
+/** Burnt area (ha) at the end of each hour, one Float64Array per run. */
+export function ensemble(args) {
+  return ensembleDetail(args).areas;
+}
+
+/** p10, p50 and p90 of a list of numbers. */
+export function percentiles(values) {
+  if (!values || !values.length) invalid('no values');
+  const v = Float64Array.from(values).sort();
+  const at = (q) => v[Math.min(v.length - 1, Math.max(0, Math.round(q * (v.length - 1))))];
+  return { p10: at(0.1), p50: at(0.5), p90: at(0.9) };
 }
 
 function mulberry32(a) {

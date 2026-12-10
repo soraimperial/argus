@@ -3,11 +3,11 @@
 **Open-source wildfire intelligence on one map: weather, fire danger, land and satellite layers, and a lite fire simulator. Free, in your browser. Early warning, news, cameras and radio are on the roadmap.**
 
 > [!WARNING]
-> - Argus is an independent personal project. It is not an AGIF, SGIFR or any agency tool, and it uses no internal or restricted information.
+> - Argus is an independent personal project. It is not affiliated with any agency, and it uses no internal or restricted information.
 > - Everything modelled is **SIMULATION ≠ REALITY**. Results are for exploration and learning, not for operational decisions.
 > - Development was assisted by AI (Claude Code in VS Code). Check the results before you trust them.
 
-**Status:** design stage. The screens are drawn and the calibration scripts exist; the website itself is not built yet.
+**Status:** early development. The map, point weather and a basic simulator work; most features below are planned.
 
 ## Why Argus exists
 
@@ -103,7 +103,7 @@ Ideas and bug reports go in the Issues tab. Parked ideas live there too, with th
 
 ## About
 
-- Author: Soraya Imperial ([@soraimperial](https://github.com/soraimperial)), independent. Not affiliated with any agency.
+- Author: [@soraimperial](https://github.com/soraimperial). Not affiliated with any agency.
 - Licence: AGPL-3.0. Free and open. If you change Argus and share it, or run your changed version as a website, you share your source under the same licence. See `LICENSE`.
 - Data licences: each source keeps its own terms, listed in `DATA.md`. Open-Meteo is non-commercial, CC BY 4.0.
 - Credit: [list data and library credits]

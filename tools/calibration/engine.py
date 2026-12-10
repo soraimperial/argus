@@ -1,8 +1,7 @@
 """Argus calibration engine: minimum-travel-time fire spread on a grid.
 
-Same idea as the demo engine (Rothermel-style head rate, Anderson ellipse,
-slope factor), but takes real arrays and an hourly weather table, and has
-the handful of numbers we want to calibrate exposed as parameters.
+Rothermel-style head rate, Anderson ellipse and slope factor on a grid, with an
+hourly weather table. The numbers that calibration fits are exposed as parameters.
 """
 import heapq, math
 import numpy as np
@@ -14,9 +13,9 @@ DEFAULTS = dict(
     bw=0.275,      # wind term: head rate ~ kr * (1 + bw * u**pw), u in km/h
     pw=1.0,
     km=0.5,        # moisture response to relative humidity
-    ew=1.0,        # ellipse elongation scale (1 = demo engine)
+    ew=1.0,        # ellipse elongation scale
     slope_c=2.2,   # slope factor exp(clip(slope_c * slope, -1.2, 1.5))
-    lwmax=8.0,     # cap on ellipse length/width (the demo had no cap, which made a windier fire smaller)
+    lwmax=8.0,     # cap on ellipse length/width; without it more wind can give a smaller fire
 )
 
 def _offsets():
@@ -28,7 +27,7 @@ OFFX, OFFY = _offsets()
 BEAR = np.degrees(np.arctan2(OFFX, -OFFY)) % 360
 
 def length_to_width(u_kmh):
-    u = 0.4 * u_kmh * 0.621           # midflame wind, mph (as in the demo)
+    u = 0.4 * u_kmh * 0.621           # midflame wind, mph
     return 0.936 * math.exp(0.2566 * u) + 0.461 * math.exp(-0.1548 * u) - 0.397
 
 def make_table(speed, wdir, rh, p):

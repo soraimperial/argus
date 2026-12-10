@@ -1,0 +1,62 @@
+// Hourly weather for one point from Open-Meteo (checked in the access test: readable from the page).
+import { fetchJson } from './net.js';
+
+const BASE = 'https://api.open-meteo.com/v1/forecast';
+const VARS = ['wind_speed_10m', 'wind_direction_10m', 'relative_humidity_2m', 'temperature_2m'];
+
+export function forecastUrl(lat, lon, days = 3) {
+  if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) throw new RangeError('point outside the map');
+  const u = new URL(BASE);
+  u.searchParams.set('latitude', lat.toFixed(4));
+  u.searchParams.set('longitude', lon.toFixed(4));
+  u.searchParams.set('hourly', VARS.join(','));
+  u.searchParams.set('wind_speed_unit', 'kmh');
+  u.searchParams.set('timeformat', 'unixtime');
+  u.searchParams.set('timezone', 'GMT');
+  u.searchParams.set('forecast_days', String(days));
+  return u.href;
+}
+
+/**
+ * Checks an Open-Meteo answer and returns clean arrays. Hours with a missing value are filled
+ * from the nearest good hour; more than 20% missing is refused.
+ * Returns { time (ms), speed (km/h), wdir (deg, from), rh (%), temp (°C), filled }.
+ */
+export function parseForecast(json) {
+  const h = json && json.hourly;
+  if (!h || !Array.isArray(h.time) || h.time.length < 1) throw new Error('weather answer has no hourly data');
+  const n = h.time.length;
+  for (const v of VARS) if (!Array.isArray(h[v]) || h[v].length !== n) throw new Error(`weather answer is missing ${v}`);
+  const ranges = { wind_speed_10m: [0, 250], wind_direction_10m: [0, 360], relative_humidity_2m: [0, 100], temperature_2m: [-80, 60] };
+  let filled = 0;
+  const clean = {};
+  for (const v of VARS) {
+    const [lo, hi] = ranges[v];
+    const raw = h[v].map((x) => (typeof x === 'number' && x >= lo && x <= hi ? x : null));
+    const good = raw.map((x, i) => (x === null ? -1 : i)).filter((i) => i >= 0);
+    if (good.length < n * 0.8) throw new Error(`too many missing hours in ${v}`);
+    clean[v] = raw.map((x, i) => {
+      if (x !== null) return x;
+      filled++;
+      let best = good[0];
+      for (const g of good) if (Math.abs(g - i) < Math.abs(best - i)) best = g;
+      return raw[best];
+    });
+  }
+  const time = h.time.map((t) => {
+    if (!Number.isFinite(t)) throw new Error('weather answer has a bad time');
+    return t * 1000;
+  });
+  return { time, speed: clean.wind_speed_10m, wdir: clean.wind_direction_10m, rh: clean.relative_humidity_2m,
+    temp: clean.temperature_2m, filled };
+}
+
+/** Index of the hour that contains `now` (ms), or -1 if the forecast does not cover it. */
+export function currentHourIndex(time, now = Date.now()) {
+  for (let i = 0; i < time.length; i++) if (time[i] <= now && now < time[i] + 3600_000) return i;
+  return -1;
+}
+
+export async function getForecast(lat, lon, { signal } = {}) {
+  return parseForecast(await fetchJson(forecastUrl(lat, lon), { signal, timeoutMs: 15000, maxBytes: 1_000_000 }));
+}

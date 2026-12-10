@@ -1,5 +1,9 @@
 {
-  "app": { "name": "Argus", "simulation_warning": "SIMULAÇÃO ≠ REALIDADE" },
+  "app": {
+    "name": "Argus",
+    "simulation_warning": "SIMULAÇÃO ≠ REALIDADE",
+    "independent": "Projeto independente, sem ligação a qualquer entidade. Apenas para aprendizagem e exploração."
+  },
   "engine": {
     "error": {
       "INVALID_INPUT": "Há dados de entrada inválidos: {detail}",
@@ -7,5 +11,44 @@
       "TIMEOUT": "A simulação demorou demasiado e foi interrompida.",
       "INTERNAL": "Ocorreu um erro interno no simulador: {detail}"
     }
+  },
+  "ui": {
+    "switch_language": "Switch to English",
+    "theme_light": "Modo ofuscante",
+    "theme_dark": "Modo normal"
+  },
+  "layers": {
+    "title": "Camadas"
+  },
+  "point": {
+    "title": "Ponto",
+    "hint": "Clique no mapa para escolher um ponto."
+  },
+  "weather": {
+    "hour": "Hora",
+    "wind": "Vento km/h",
+    "rh": "HR",
+    "temp": "Temp",
+    "credit": "Dados meteorológicos de Open-Meteo.com",
+    "loading": "A obter a meteorologia…",
+    "error": "Não foi possível obter a meteorologia deste ponto. Tente de novo dentro de momentos.",
+    "filled": "{n} valores meteorológicos em falta foram preenchidos com a hora mais próxima.",
+    "compass": "N NNE NE ENE E ESE SE SSE S SSO SO OSO O ONO NO NNO"
+  },
+  "sim": {
+    "title": "Simular",
+    "hours": "Horas",
+    "runs": "Simulações",
+    "run": "Correr",
+    "cancel": "Cancelar",
+    "running": "A correr {runs} simulações…",
+    "cancelled": "Simulação cancelada.",
+    "no_weather": "A previsão não cobre as horas escolhidas.",
+    "view_arrival": "Hora de chegada",
+    "view_probability": "Probabilidade de arder",
+    "hour": "Hora",
+    "area_note": "Área ardida em hectares no conjunto das simulações (p10, mediana, p90).",
+    "sample_note": "Por agora o terreno é plano e o combustível é igual em todo o lado. O relevo e a ocupação do solo reais vêm a seguir.",
+    "edge": "Em algumas simulações o fogo chegou ao limite da área simulada, por isso essas áreas estão subestimadas. Experimente menos horas."
   }
 }

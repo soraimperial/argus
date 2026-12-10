@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Argus</title>
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <strong class="brand" data-i18n="app.name">Argus</strong>
+  <span id="region-name" class="muted"></span>
+  <span class="grow"></span>
+  <button id="lang" type="button" data-i18n-title="ui.switch_language">PT</button>
+  <button id="theme" type="button" data-i18n="ui.theme_light">Blinding mode</button>
+</header>
+<p class="banner" role="note"><strong data-i18n="app.simulation_warning">SIMULATION ≠ REALITY</strong> · <span data-i18n="app.independent">Independent project</span></p>
+<main class="layout">
+  <aside class="panel" aria-label="Controls">
+    <section>
+      <h2 data-i18n="layers.title">Layers</h2>
+      <ul id="layer-list" class="plain"></ul>
+    </section>
+    <section>
+      <h2 data-i18n="point.title">Point</h2>
+      <p id="point-info" class="muted" data-i18n="point.hint">Click the map to choose a point.</p>
+      <div id="weather-box" hidden>
+        <table class="compact">
+          <thead><tr><th data-i18n="weather.hour">Hour</th><th data-i18n="weather.wind">Wind</th><th data-i18n="weather.rh">RH</th><th data-i18n="weather.temp">Temp</th></tr></thead>
+          <tbody id="weather-rows"></tbody>
+        </table>
+        <p class="muted small" data-i18n="weather.credit">Weather data by Open-Meteo.com</p>
+      </div>
+    </section>
+    <section>
+      <h2 data-i18n="sim.title">Simulate</h2>
+      <div class="row">
+        <label><span data-i18n="sim.hours">Hours</span>
+          <select id="sim-hours"><option>3</option><option selected>6</option><option>12</option><option>24</option></select></label>
+        <label><span data-i18n="sim.runs">Runs</span>
+          <select id="sim-runs"><option>20</option><option selected>40</option><option>60</option></select></label>
+      </div>
+      <div class="row">
+        <button id="sim-run" type="button" class="primary" disabled data-i18n="sim.run">Run</button>
+        <button id="sim-cancel" type="button" hidden data-i18n="sim.cancel">Cancel</button>
+      </div>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <div id="result" hidden>
+        <div class="row" role="radiogroup">
+          <label><input type="radio" name="view" value="arrival" checked> <span data-i18n="sim.view_arrival">Arrival hour</span></label>
+          <label><input type="radio" name="view" value="probability"> <span data-i18n="sim.view_probability">Chance of burning</span></label>
+        </div>
+        <div id="legend" class="legend"></div>
+        <table class="compact">
+          <thead><tr><th data-i18n="sim.hour">Hour</th><th>p10</th><th>p50</th><th>p90</th></tr></thead>
+          <tbody id="result-rows"></tbody>
+        </table>
+        <p class="muted small" data-i18n="sim.area_note">Burnt area in hectares across all runs.</p>
+      </div>
+      <p class="note small" data-i18n="sim.sample_note">Flat ground and uniform fuel for now.</p>
+    </section>
+  </aside>
+  <div id="map" class="map" aria-label="Map"></div>
+</main>
+<script src="vendor/maplibre/maplibre-gl-csp.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

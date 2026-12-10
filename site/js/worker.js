@@ -4,11 +4,12 @@
 //   w.postMessage({ id: 1, kind: 'ensemble', args: { ... } });
 //   w.onmessage = (e) => e.data; // { id, ok: true, result } or { id, ok: false, code, detail }
 // To cancel a long job, the page calls w.terminate() and starts a new worker.
-import { simulate, ensemble, EngineError } from './engine.js';
+import { simulate, ensemble, ensembleDetail, EngineError } from './engine.js';
 
 const JOBS = Object.freeze({
   simulate: (args) => simulate(args),
   ensemble: (args) => ensemble(args),
+  ensembleDetail: (args) => ensembleDetail(args),
 });
 
 self.onmessage = (event) => {
@@ -21,8 +22,13 @@ self.onmessage = (event) => {
     if (!msg.args || typeof msg.args !== 'object') throw new EngineError('INVALID_INPUT', 'job arguments missing');
     const result = JOBS[msg.kind](msg.args);
     // Hand typed arrays over without copying them.
-    const transfer = result instanceof Float64Array ? [result.buffer]
-      : Array.isArray(result) ? result.filter((r) => r instanceof Float64Array).map((r) => r.buffer) : [];
+    const transfer = [];
+    const collect = (v) => {
+      if (ArrayBuffer.isView(v)) transfer.push(v.buffer);
+      else if (Array.isArray(v)) v.forEach(collect);
+      else if (v && typeof v === 'object') Object.values(v).forEach(collect);
+    };
+    collect(result);
     self.postMessage({ id, ok: true, result }, transfer);
   } catch (err) {
     const known = err instanceof EngineError;

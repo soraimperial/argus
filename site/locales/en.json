@@ -1,5 +1,9 @@
 {
-  "app": { "name": "Argus", "simulation_warning": "SIMULATION ≠ REALITY" },
+  "app": {
+    "name": "Argus",
+    "simulation_warning": "SIMULATION ≠ REALITY",
+    "independent": "Independent project, not affiliated with any agency. For learning and exploration only."
+  },
   "engine": {
     "error": {
       "INVALID_INPUT": "Some input is not valid: {detail}",
@@ -7,5 +11,44 @@
       "TIMEOUT": "The simulation took too long and was stopped.",
       "INTERNAL": "Something went wrong inside the simulator: {detail}"
     }
+  },
+  "ui": {
+    "switch_language": "Mudar para português",
+    "theme_light": "Blinding mode",
+    "theme_dark": "Normal mode"
+  },
+  "layers": {
+    "title": "Layers"
+  },
+  "point": {
+    "title": "Point",
+    "hint": "Click the map to choose a point."
+  },
+  "weather": {
+    "hour": "Hour",
+    "wind": "Wind km/h",
+    "rh": "RH",
+    "temp": "Temp",
+    "credit": "Weather data by Open-Meteo.com",
+    "loading": "Getting the weather…",
+    "error": "Could not get the weather for this point. Try again in a moment.",
+    "filled": "{n} missing weather values were filled from the nearest hour.",
+    "compass": "N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW"
+  },
+  "sim": {
+    "title": "Simulate",
+    "hours": "Hours",
+    "runs": "Runs",
+    "run": "Run",
+    "cancel": "Cancel",
+    "running": "Running {runs} simulations…",
+    "cancelled": "Simulation cancelled.",
+    "no_weather": "The forecast does not cover the chosen hours.",
+    "view_arrival": "Arrival hour",
+    "view_probability": "Chance of burning",
+    "hour": "Hour",
+    "area_note": "Burnt area in hectares across all runs (p10, median, p90).",
+    "sample_note": "For now the ground is flat and the fuel is the same everywhere. Real terrain and land cover come next.",
+    "edge": "The fire reached the edge of the simulated area in some runs, so those areas are cut short. Try fewer hours."
   }
 }

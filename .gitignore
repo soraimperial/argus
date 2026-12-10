@@ -22,3 +22,6 @@ local/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local notes
+CLAUDE.md

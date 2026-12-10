@@ -50,3 +50,20 @@ test('ensemble is repeatable, cumulative and fast enough', () => {
   const last = a.map((r) => r[5]).sort((x, y) => x - y);
   console.log(`  ensemble of 60 on 200x170: ${(ms / 1000).toFixed(2)} s, 6 h area p10/p50/p90 = ${last[6].toFixed(0)}/${last[30].toFixed(0)}/${last[54].toFixed(0)} ha`);
 });
+
+test('ensembleDetail: probability, central run and percentiles', async () => {
+  const { ensembleDetail, percentiles } = await import('../site/js/engine.js');
+  const n = 60, Z = new Float64Array(n * n), fuel = new Float64Array(n * n).fill(1);
+  const d = ensembleDetail({ Z, fuel, nx: n, ny: n, src: [[30, 30]], speed: [20, 20, 20], wdir: [270, 270, 270],
+    rh: [40, 40, 40], cs: 50, hours: 3, runs: 20 });
+  assert.equal(d.areas.length, 20);
+  assert.equal(d.prob[30 * n + 30], 1, 'the ignition cell always burns');
+  assert.ok(d.prob.every((p) => p >= 0 && p <= 1));
+  assert.ok(d.central[30 * n + 30] === 0);
+  // wind from the west pushes the fire east: more burnt cells east of the ignition than west
+  let east = 0, west = 0;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { if (x > 30) east += d.prob[y * n + x]; if (x < 30) west += d.prob[y * n + x]; }
+  assert.ok(east > west * 2, `east ${east} west ${west}`);
+  const q = percentiles([5, 1, 4, 2, 3]);
+  assert.deepEqual([q.p10, q.p50, q.p90], [1, 3, 5]);
+});
