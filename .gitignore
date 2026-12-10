@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+# Node
+node_modules/
+# Calibration working files (big, rebuildable)
+tools/calibration/cache/
+tools/calibration/fires_npz/
+tools/calibration/synth*/
+*.npz
+# GIS data stays out of the repository (see DATA.md)
+*.tif
+*.lcp
+*.gpkg
+*.shp
+data/
+local/
+# Secrets
+.env
+*.key
+# Editors and OS
+.vscode/
+.DS_Store
+Thumbs.db
