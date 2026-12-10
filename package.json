@@ -1,0 +1,11 @@
+{
+  "name": "argus",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Open-source wildfire intelligence on one map. Independent project, not affiliated with any agency.",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "test": "node tests/engine.test.mjs"
+  }
+}
