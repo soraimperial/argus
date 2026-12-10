@@ -1,0 +1,11 @@
+{
+  "app": { "name": "Argus", "simulation_warning": "SIMULATION ≠ REALITY" },
+  "engine": {
+    "error": {
+      "INVALID_INPUT": "Some input is not valid: {detail}",
+      "TOO_LARGE": "This area or run is too large for this device: {detail}",
+      "TIMEOUT": "The simulation took too long and was stopped.",
+      "INTERNAL": "Something went wrong inside the simulator: {detail}"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "portugal",
+  "name": { "en": "Portugal (mainland)", "pt": "Portugal continental" },
+  "parent": "world",
+  "bbox": [-9.6, 36.9, -6.1, 42.2],
+  "crs": "EPSG:3763",
+  "defaultLanguage": "pt",
+  "features": {
+    "layers": true,
+    "simulator": true
+  },
+  "layers": [],
+  "fuel": null,
+  "calibration": null
+}

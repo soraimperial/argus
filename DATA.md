@@ -15,4 +15,6 @@ Each source keeps its own licence. Nothing goes into Argus before it has a row h
 | Fire danger (FWI), Portugal | IPMA | Not confirmed as open | To check |
 | Terrain | To confirm | | To check |
 
+The machine-readable list is in `regions/*/layers.json`; run the access check in `tools/probe` before marking a layer as checked.
+
 Open-Meteo's non-commercial limit is why Argus has no ads and no paid tier.

@@ -1,0 +1,114 @@
+[
+  {
+    "id": "osm-basemap",
+    "title": {
+      "en": "OpenStreetMap",
+      "pt": "OpenStreetMap"
+    },
+    "kind": "xyz",
+    "url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    "role": "display",
+    "refresh": "static",
+    "status": "checked",
+    "licence": {
+      "name": "ODbL",
+      "url": "https://www.openstreetmap.org/copyright",
+      "attribution": "© OpenStreetMap contributors"
+    },
+    "access": {
+      "key": "none",
+      "via": "direct"
+    },
+    "note": "The OSM tile usage policy limits heavy use; a busy site should move to another tile provider."
+  },
+  {
+    "id": "terrain-terrarium",
+    "title": {
+      "en": "Terrain height (Terrain Tiles)",
+      "pt": "Altimetria (Terrain Tiles)"
+    },
+    "kind": "xyz",
+    "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+    "role": "simulator",
+    "variable": "elevation",
+    "refresh": "static",
+    "status": "candidate",
+    "licence": {
+      "name": "Terrain Tiles, AWS Open Data (mixed sources)",
+      "attribution": "Terrain Tiles: Mapzen and AWS Open Data"
+    },
+    "access": {
+      "key": "none",
+      "via": "action"
+    },
+    "note": "Access check 2026-12-10: tiles show but the page may not read them (no CORS), on both S3 addresses. A one-off job prepares terrain for each region pack."
+  },
+  {
+    "id": "esa-worldcover-2021",
+    "title": {
+      "en": "Land cover (ESA WorldCover 2021)",
+      "pt": "Ocupação do solo (ESA WorldCover 2021)"
+    },
+    "kind": "wms",
+    "url": "https://mapproxy.terrascope.be/mapproxy/service",
+    "params": {
+      "layers": "esa-worldcover-map-10m-2021-v2_map"
+    },
+    "role": "display",
+    "refresh": "static",
+    "status": "checked",
+    "licence": {
+      "name": "CC BY 4.0",
+      "attribution": "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)"
+    },
+    "access": {
+      "key": "none",
+      "via": "direct"
+    },
+    "note": "Terrascope MapProxy WMS (the older services/wms/v2 address did not answer). Shown as a picture; fuel classes for the simulator would be prepared by a scheduled job."
+  },
+  {
+    "id": "open-meteo-forecast",
+    "title": {
+      "en": "Weather forecast (Open-Meteo)",
+      "pt": "Previsão meteorológica (Open-Meteo)"
+    },
+    "kind": "api",
+    "url": "https://api.open-meteo.com/v1/forecast",
+    "probe": "https://api.open-meteo.com/v1/forecast?latitude=38.72&longitude=-9.14&hourly=wind_speed_10m,wind_direction_10m,relative_humidity_2m&forecast_days=1",
+    "role": "simulator",
+    "variable": "weather",
+    "refresh": "hourly",
+    "status": "checked",
+    "licence": {
+      "name": "CC BY 4.0, non-commercial free API",
+      "url": "https://open-meteo.com/en/terms",
+      "attribution": "Weather data by Open-Meteo.com"
+    },
+    "access": {
+      "key": "none",
+      "via": "direct"
+    }
+  },
+  {
+    "id": "firms-viirs-noaa20",
+    "title": {
+      "en": "Satellite fire detections (VIIRS NOAA-20)",
+      "pt": "Deteções de fogo por satélite (VIIRS NOAA-20)"
+    },
+    "kind": "api",
+    "url": "https://firms.modaps.eosdis.nasa.gov/api/area/csv/{MAP_KEY}/VIIRS_NOAA20_NRT/world/1",
+    "role": "display",
+    "refresh": "hourly",
+    "status": "candidate",
+    "licence": {
+      "name": "NASA open data",
+      "attribution": "NASA FIRMS"
+    },
+    "access": {
+      "key": "secret",
+      "via": "action"
+    },
+    "note": "Needs a free map key. A scheduled job fetches it and publishes a small file; the key never reaches the page."
+  }
+]

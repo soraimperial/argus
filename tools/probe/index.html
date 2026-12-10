@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+  content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src * data: blob:; connect-src *">
+<title>Argus data access check</title>
+<style>
+  body { font: 14px/1.45 system-ui, sans-serif; background: #111418; color: #e6e6e6; margin: 24px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.lead { color: #aab; margin: 0 0 16px; max-width: 900px; }
+  table { border-collapse: collapse; width: 100%; max-width: 1200px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #2a2f36; vertical-align: top; }
+  th { color: #9aa; font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  .OK { color: #5fd38d; font-weight: 600; } .BLOCKED { color: #ff6b6b; font-weight: 600; }
+  .NEEDS_JOB, .JOB_ONLY { color: #f0b84a; font-weight: 600; } .RUNNING { color: #8ab4f8; }
+  fieldset { border: 1px solid #2a2f36; margin: 16px 0; max-width: 1200px; }
+  input, select, button { font: inherit; background: #1b2026; color: inherit; border: 1px solid #39404a; padding: 4px 8px; }
+  input[type=url] { width: 420px; } button { cursor: pointer; }
+  .muted { color: #8a93a0; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>Argus data access check</h1>
+<p class="lead">Tests every layer in <code>regions/*/layers.json</code> from this browser: can it be <b>shown</b> on a map,
+can the page <b>read</b> its pixels or data (needed by the simulator), and how long it takes.
+Test area: Portugal. Results depend on this browser's address; run it again from the live site before release.</p>
+<p><button id="run">Run all checks</button> <button id="download" disabled>Download report</button>
+  <span id="origin" class="muted"></span></p>
+<table>
+  <thead><tr><th>Layer</th><th>Kind / role</th><th>Shown</th><th>Readable</th><th>Time</th><th>Verdict</th><th>Notes</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<fieldset>
+  <legend>Test another address (for example from the geoSIFOR list)</legend>
+  <select id="c-kind"><option>wms</option><option>xyz</option><option>api</option><option>geojson</option><option>wmts</option></select>
+  <select id="c-role"><option>display</option><option>simulator</option></select>
+  <input id="c-url" type="url" placeholder="https://…">
+  <input id="c-layers" placeholder="WMS layer name">
+  <button id="c-run">Test</button>
+</fieldset>
+<p class="muted">OK = works directly. NEEDS JOB = the page can show it but not read it, so a scheduled job must prepare a copy.
+JOB ONLY = needs a secret key, so only a scheduled job may use it. BLOCKED = nothing worked from this browser.</p>
+<script type="module" src="probe.js"></script>
+</body>
+</html>

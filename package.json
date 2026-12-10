@@ -6,6 +6,16 @@
   "description": "Open-source wildfire intelligence on one map. Independent project, not affiliated with any agency.",
   "license": "AGPL-3.0-only",
   "scripts": {
-    "test": "node tests/engine.test.mjs"
+    "test": "node --test",
+    "lint": "eslint .",
+    "check": "npm run lint && npm test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^15.15.0"
   }
 }

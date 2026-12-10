@@ -1,41 +1,52 @@
-// Checks the browser engine against numbers produced by the Python engine (tools/calibration/engine.py).
-// Run: node tests/engine.test.mjs
+// The browser engine must give the same numbers as the Python engine (tools/calibration/engine.py).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { makeTable, arrivalTimes, areaMatched, ensemble } from '../site/js/engine.js';
+import { makeTable, arrivalTimes, areaMatched, ensemble, simulate } from '../site/js/engine.js';
+
 const cases = JSON.parse(readFileSync(new URL('./fixtures/engine_golden.json', import.meta.url)));
-let failed = 0;
+
 for (const c of cases) {
-  const tab = makeTable(c.speed, c.wdir, c.rh, c.p);
-  let dTab = 0; c.tab.forEach((row, i) => row.forEach((v, j) => { dTab = Math.max(dTab, Math.abs(v - tab[3 * i + j])); }));
-  const T = arrivalTimes({ Z: Float64Array.from(c.Z), fuel: Float64Array.from(c.fuel), nx: c.nx, ny: c.ny,
-    src: c.src, tab: Float64Array.from(c.tab.flat()), cs: c.cs, tmax: c.tmax, slope_c: c.p.slope_c });
-  let dT = 0, mismatch = 0, reach = 0;
-  for (let i = 0; i < T.length; i++) {
-    const want = c.T[i], got = T[i] >= 1e8 ? -1 : T[i];
-    if (got >= 0) reach++;
-    if ((want < 0) !== (got < 0)) mismatch++; else if (want >= 0) dT = Math.max(dT, Math.abs(want - got));
+  test(`matches Python: ${c.name}`, () => {
+    const tab = makeTable(c.speed, c.wdir, c.rh, c.p);
+    c.tab.forEach((row, i) => row.forEach((v, j) => assert.ok(Math.abs(v - tab[3 * i + j]) < 1e-9, 'weather table differs')));
+    const T = arrivalTimes({ Z: c.Z, fuel: c.fuel, nx: c.nx, ny: c.ny, src: c.src, tab: c.tab.flat(),
+      cs: c.cs, tmax: c.tmax, slope_c: c.p.slope_c });
+    let reach = 0, maxDiff = 0, mismatch = 0;
+    for (let i = 0; i < T.length; i++) {
+      const want = c.T[i], got = T[i] >= 1e8 ? -1 : T[i];
+      if (got >= 0) reach++;
+      if ((want < 0) !== (got < 0)) mismatch++; else if (want >= 0) maxDiff = Math.max(maxDiff, Math.abs(want - got));
+    }
+    assert.ok(mismatch <= 1, `${mismatch} cells burn in one engine but not the other`);
+    assert.ok(maxDiff < 1e-3, `arrival times differ by up to ${maxDiff} min`);
+    assert.ok(Math.abs(reach - c.reach) <= 1);
+    assert.ok(Math.abs(areaMatched(T, Math.floor(c.reach / 2)).minutes - c.thr) < 1e-3);
+  });
+}
+
+test('more wind never gives a smaller fire', () => {
+  const n = 110, Z = new Float64Array(n * n), fuel = new Float64Array(n * n).fill(1), areas = [];
+  const params = { pw: 1.6, kr: 1.44 * (1 + 0.275 * 20) / (1 + 0.275 * Math.pow(20, 1.6)) };
+  for (const u of [5, 10, 15, 20, 30, 40, 50]) {
+    const T = simulate({ Z, fuel, nx: n, ny: n, src: [[55, 55]], speed: Array(8).fill(u), wdir: Array(8).fill(270),
+      rh: Array(8).fill(40), cs: 100, params, minutes: 360 });
+    areas.push(T.reduce((c, t) => c + (t <= 360 ? 1 : 0), 0));
   }
-  const { minutes } = areaMatched(T, Math.floor(c.reach / 2));
-  const ok = dTab < 1e-9 && mismatch <= 1 && dT < 1e-3 && Math.abs(minutes - c.thr) < 1e-3 && Math.abs(reach - c.reach) <= 1;
-  console.log(ok ? 'PASS' : 'FAIL', c.name, `table diff ${dTab.toExponential(1)}, reach ${reach}/${c.reach}, cells differing ${mismatch}, max time diff ${dT.toExponential(1)} min`);
-  if (!ok) failed++;
-}
-// Wind must not shrink the fire (flat, uniform land, 6 h).
-const n = 110, Z = new Float64Array(n * n), fuel = new Float64Array(n * n).fill(1); const areas = [];
-for (const u of [5, 10, 15, 20, 30, 40, 50]) {
-  const tab = makeTable(Array(8).fill(u), Array(8).fill(270), Array(8).fill(40), { pw: 1.6, kr: 1.44 * (1 + 0.275 * 20) / (1 + 0.275 * Math.pow(20, 1.6)) });
-  const T = arrivalTimes({ Z, fuel, nx: n, ny: n, src: [[n >> 1, n >> 1]], tab, cs: 100, tmax: 360 });
-  let c = 0; for (const t of T) if (t <= 360) c++; areas.push(Math.round(c));
-}
-const mono = areas.every((a, i) => i === 0 || a >= areas[i - 1] * 0.98);
-console.log(mono ? 'PASS' : 'FAIL', 'wind monotone (cells at 5..50 km/h):', areas.join(' '));
-if (!mono) failed++;
-// Speed: a 200 x 170 grid at 40 m, ensemble of 60.
-const nx = 200, ny = 170, Zb = new Float64Array(nx * ny), Fb = new Float64Array(nx * ny).fill(1);
-for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) Zb[y * nx + x] = 300 + 120 * Math.sin(x / 23) + 90 * Math.cos(y / 17);
-let t0 = performance.now();
-const ens = ensemble({ Z: Zb, fuel: Fb, nx, ny, src: [[100, 85]], speed: [28, 30, 31, 28, 26, 22], wdir: [45, 45, 50, 40, 30, 15],
-  rh: [40, 38, 35, 36, 40, 45], cs: 40, params: { pw: 1.0 }, hours: 6, runs: 60 });
-const ms = performance.now() - t0, last = ens.map(a => a[5]).sort((a, b) => a - b);
-console.log(`INFO ensemble of 60 on 200x170 cells: ${(ms / 1000).toFixed(1)} s, area at 6 h p10/p50/p90 = ${last[6].toFixed(0)}/${last[30].toFixed(0)}/${last[54].toFixed(0)} ha`);
-process.exit(failed ? 1 : 0);
+  areas.forEach((a, i) => { if (i) assert.ok(a >= areas[i - 1] * 0.98, `area fell from ${areas[i - 1]} to ${a} cells`); });
+});
+
+test('ensemble is repeatable, cumulative and fast enough', () => {
+  const nx = 200, ny = 170, Z = new Float64Array(nx * ny), fuel = new Float64Array(nx * ny).fill(1);
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) Z[y * nx + x] = 300 + 120 * Math.sin(x / 23) + 90 * Math.cos(y / 17);
+  const args = { Z, fuel, nx, ny, src: [[100, 85]], speed: [28, 30, 31, 28, 26, 22], wdir: [45, 45, 50, 40, 30, 15],
+    rh: [40, 38, 35, 36, 40, 45], cs: 40, hours: 6, runs: 60, seed: 7 };
+  const t0 = performance.now();
+  const a = ensemble(args);
+  const ms = performance.now() - t0;
+  assert.deepEqual(ensemble(args).map((r) => Array.from(r)), a.map((r) => Array.from(r)), 'same seed, same result');
+  for (const r of a) for (let h = 1; h < r.length; h++) assert.ok(r[h] >= r[h - 1], 'area must not shrink with time');
+  assert.ok(ms < 10_000, `ensemble took ${ms} ms`);
+  const last = a.map((r) => r[5]).sort((x, y) => x - y);
+  console.log(`  ensemble of 60 on 200x170: ${(ms / 1000).toFixed(2)} s, 6 h area p10/p50/p90 = ${last[6].toFixed(0)}/${last[30].toFixed(0)}/${last[54].toFixed(0)} ha`);
+});

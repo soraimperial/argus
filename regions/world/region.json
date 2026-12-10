@@ -1,0 +1,22 @@
+{
+  "id": "world",
+  "name": { "en": "World", "pt": "Mundo" },
+  "parent": null,
+  "bbox": [-180, -85, 180, 85],
+  "crs": "EPSG:3857",
+  "defaultLanguage": "en",
+  "features": {
+    "layers": true,
+    "simulator": true,
+    "inspector": false,
+    "risk": false,
+    "statistics": false,
+    "early_warning": false,
+    "news": false,
+    "cameras": false,
+    "radio": false
+  },
+  "layers": ["osm-basemap", "terrain-terrarium", "esa-worldcover-2021", "open-meteo-forecast", "firms-viirs-noaa20"],
+  "fuel": null,
+  "calibration": null
+}
