@@ -26,4 +26,5 @@ sources/
 Thumbs.db
 
 # Local notes
-CLAUDE.md
+.claude/
+

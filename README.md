@@ -103,7 +103,7 @@ Ideas and bug reports go in the Issues tab. Parked ideas live there too, with th
 
 ## About
 
-- Author: [@soraimperial](https://github.com/soraimperial). Not affiliated with any agency.
+- Author: [@soraimperial](https://github.com/soraimperial).
 - Licence: AGPL-3.0. Free and open. If you change Argus and share it, or run your changed version as a website, you share your source under the same licence. See `LICENSE`.
-- Data licences: each source keeps its own terms, listed in `DATA.md`. Open-Meteo is non-commercial, CC BY 4.0.
+- Data licences: each source keeps its own terms, listed in `DATA.md`.
 - Credit: [list data and library credits]
