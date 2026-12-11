@@ -128,23 +128,19 @@ export function surfaceFire({ model, moisture, wind = 0, slope = 0, windToUpslop
   const DH = Math.hypot(X, Y);
   let RH = R0 + DH;
   const alpha = DH > 1e-9 * R0 ? Math.sign(Y) * Math.asin(Math.min(1, Math.abs(Y) / DH)) * 180 / Math.PI : 0;
-  let UE = R0 > 0 ? windFromPhi(RH / R0 - 1) : 0;
+  const UE = R0 > 0 ? windFromPhi(RH / R0 - 1) : 0;
 
-  // 5.3 wind limit (reference) or rate cap (argus)
-  let limited = false, capped = false, UEshape = UE;
-  if (mode === 'reference' && UE > 0.9 * IR) {
-    limited = true;
-    UE = 0.9 * IR; UEshape = UE;
-    RH = R0 * (1 + Cw * Math.pow(UE, B) * Math.pow(ratio, -E));
-  } else if (mode === 'argus' && RH > UE && RH > R0) {
+  // 5.3 no wind limit in either mode; argus mode caps the head rate at the effective wind
+  let capped = false;
+  if (mode === 'argus' && RH > UE && RH > R0) {
     capped = true;
     RH = Math.max(R0, UE);
   }
 
   // 7.1 shape: Finney (1998) for growth (U in m/s, capped at 8); BehavePlus form for point comparison
-  const u = UEshape * 0.00508;
+  const u = UE * 0.00508;
   const LB = Math.min(8, Math.max(1, 0.936 * Math.exp(0.2566 * u) + 0.461 * Math.exp(-0.1548 * u) - 0.397));
-  const LWbehave = 1 + 0.25 * UEshape / 88;
+  const LWbehave = 1 + 0.25 * UE / 88;
   const e = Math.sqrt(LB * LB - 1) / LB;
   const back = RH * (1 - e) / (1 + e);
   const flank = (RH + back) / (2 * LB);
@@ -157,7 +153,7 @@ export function surfaceFire({ model, moisture, wind = 0, slope = 0, windToUpslop
 
   return {
     mode, rate0: R0, rateHead: RH, rateBack: back, rateFlank: flank, direction: alpha,
-    effectiveWind: UE, windLimited: limited, rateCapped: capped,
+    effectiveWind: UE, rateCapped: capped,
     reactionIntensity: IR, heatPerArea: HA, firelineIntensity: IB, flameLength: FB,
     lengthToBreadth: LB, lengthToWidthBehave: LWbehave,
     sigma, bulkDensity: rhob, packingRatio: beta, relativePacking: ratio,

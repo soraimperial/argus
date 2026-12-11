@@ -1,5 +1,5 @@
 // Rothermel point calculation against BehavePlus 7 runs (tests/fixtures/behaveplus-golden.json).
-// BehavePlus 7 applies no wind limit, so the comparison uses mode 'argus' (no limit).
+// BehavePlus 7 applies no wind limit; Reference mode applies none either, so the comparison uses mode 'reference'.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -25,7 +25,7 @@ for (const c of golden.cases) {
       wind: c.windMph * MPH,
       slope: c.slopePct / 100,
       windToUpslope: 0,
-      mode: 'argus',
+      mode: 'reference',
     });
     const rate = c.spreadDistanceCh * 66 / (8 * 60);
     assert.ok(Math.abs(r.rateHead - rate) <= Math.max(0.01, 0.01 * rate), `rate ${r.rateHead} vs ${rate}`);

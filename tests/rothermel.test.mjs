@@ -23,19 +23,19 @@ test('GR1 characteristic values match Andrews (2018, Table 8b)', () => {
   assert.equal(Number(r.bulkDensity.toFixed(2)), 0.05);
 });
 
-test('GR1 wind limit example of Andrews (2018, p. 83)', () => {
-  // 8% dead, 100% live moisture, no slope, 9 mi/h midflame wind.
+test('GR1 at 9 mi/h with no wind limit (Andrews 2018, p. 83; BehavePlus 7.1.4)', () => {
+  // 8% dead, 100% live moisture, no slope, 9 mi/h midflame wind. Neither mode limits the wind.
   const ref = surfaceFire({ model: sb.get('GR1'), moisture: dry, wind: 9 * MPH, mode: 'reference' });
   const arg = surfaceFire({ model: sb.get('GR1'), moisture: dry, wind: 9 * MPH, mode: 'argus' });
-  assert.equal(Number((0.9 * ref.reactionIntensity / MPH).toFixed(1)), 1.6, 'wind limit 1.6 mi/h');
-  assert.ok(ref.windLimited);
-  assert.equal(Number(ref.rateHead.toFixed(1)), 0.7, 'with the limit');
   // Andrews prints 8.2 ft/min; BehavePlus 7.1.4 gives 59.5 ch in 8 h, i.e. 8.18 ft/min.
-  assert.ok(Math.abs(arg.rateHead - 8.18) <= 0.03, `without the limit: ${arg.rateHead}`);
-  assert.ok(!arg.windLimited);
-  // with the limit, rate is the same for any wind above it
-  const ref20 = surfaceFire({ model: sb.get('GR1'), moisture: dry, wind: 20 * MPH, mode: 'reference' });
-  assert.ok(Math.abs(ref20.rateHead - ref.rateHead) < 1e-9);
+  assert.ok(Math.abs(ref.rateHead - 8.18) <= 0.03, `reference: ${ref.rateHead}`);
+  assert.ok(Math.abs(arg.rateHead - 8.18) <= 0.03, `argus: ${arg.rateHead}`);
+  // The limit value 0.9 I_R, printed by Andrews as 1.6 mi/h, is not applied.
+  assert.equal(Number((0.9 * ref.reactionIntensity / MPH).toFixed(1)), 1.6);
+  assert.ok(ref.effectiveWind > 0.9 * ref.reactionIntensity);
+  // Stronger wind gives a faster fire, with no ceiling at the old limit.
+  const strong = surfaceFire({ model: sb.get('GR1'), moisture: dry, wind: 20 * MPH, mode: 'reference' });
+  assert.ok(strong.rateHead > ref.rateHead);
 });
 
 test('herbaceous curing transfer: exact formula, limits, bad input', () => {

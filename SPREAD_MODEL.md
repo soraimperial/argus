@@ -62,10 +62,10 @@ following Andrews (2012). Wind and slope effects are combined as vectors. Fire s
 travel time problem (Finney 2002). Dead fine fuel moisture can be entered or estimated from
 temperature, relative humidity, date, time and site with the tables of Rothermel (1983).
 
-Two modes are provided. **Reference mode** reproduces the equations and options of BehavePlus and
-FlamMap so that every result can be checked against those systems. **Argus mode** adds published
-improvements, each listed with its source: removal of the Rothermel wind limit in favour of the cap
-recommended by Andrews et al. (2013), the BehavePlus criterion for sheltered wind adjustment
+Two modes are provided. **Reference mode** reproduces the equations and options of BehavePlus 7 so that
+every result can be checked against it; it follows FlamMap where BehavePlus has no equivalent. **Argus mode** adds published
+improvements, each listed with its source: the cap on the head rate recommended by Andrews et al.
+(2013) in place of the Rothermel wind limit, the BehavePlus criterion for sheltered wind adjustment
 (Andrews 2012), hour-by-hour moisture and weather, and ensembles over forecast uncertainty. Every
 departure from the reference systems is listed in sections 10 and 11. Verification against published
 worked values and against BehavePlus is described in section 12.
@@ -688,9 +688,9 @@ $$
 U_{\lim} = 0.9\,I_R \qquad (U \text{ in ft/min},\ I_R \text{ in Btu ft}^{-2}\,\text{min}^{-1}).
 $$
 
-FARSITE, FlamMap and Nexus always impose it; BehavePlus offers it as an option (Andrews 2018,
-pp. 25–26). For fire behaviour it is generally applied to the effective wind speed, which includes
-slope (Andrews 2018, p. 106).
+FARSITE, FlamMap and Nexus impose it; BehavePlus 6 offered it as an option (Andrews 2018,
+pp. 25–26), and BehavePlus 7.1.5 applies none (checked by running it). For fire behaviour it is
+generally applied to the effective wind speed, which includes slope (Andrews 2018, p. 106).
 
 Andrews et al. (2013) derived the limit in full, corrected an assumption to obtain
 $U_{\lim} = 96.8\,I_R^{1/3}$, and found that both forms are too restrictive: the 1967 Tasmanian grass
@@ -700,15 +700,16 @@ spread be limited to the effective midflame wind speed instead. As an example of
 fuel model GR1 at 8% dead and 100% live moisture, no slope and a 9 mi/h midflame wind, the limit
 (1.6 mi/h) reduces the rate of spread from 8.2 to 0.7 ft/min (Andrews 2018, p. 83).
 
-**Reference mode** imposes the original limit on the effective wind speed: if $U_E > 0.9\,I_R$,
-$U_E$ is set to $0.9\,I_R$ and the rate of spread is recomputed from it. **Argus mode** does not
-impose a wind limit, and caps the head rate of spread at the effective midflame wind speed,
-$R_H \le U_E$ (both in ft/min), following Andrews et al. (2013).
+**Neither mode imposes the wind limit.** Wind is not limited in reality, and a limit would hide the
+very strong, plume-driven winds in which a fire is most dangerous; the limit also disagrees with
+BehavePlus 7. Reference mode therefore uses the unlimited effective wind speed, like BehavePlus 7,
+and differs from FlamMap and FARSITE here. **Argus mode** also caps the head rate of spread at the
+effective midflame wind speed, $R_H \le U_E$ (both in ft/min), following Andrews et al. (2013).
+The original limit is not in the code.
 
 The quantities that depend on the head rate follow these rules:
-- **Reference mode:** when the limit applies, the limited $U_E$ replaces the original in every later
-  step: head rate, length-to-breadth ratio (section 7) and intensity (section 8). This will be
-  checked against BehavePlus.
+- **Reference mode:** no limit and no cap; all later steps use the unlimited $U_E$ and the head rate
+  of section 6.
 - **Argus mode:** when the cap applies, the capped $R_H$ is used for intensity and flame length,
   because fireline intensity is defined from the actual rate ($I_B = H_A R/60$). The
   length-to-breadth ratio still uses the uncapped $U_E$, because the cap limits speed, not the
@@ -976,7 +977,7 @@ Each concession below changes the numerical method, not the physics, and its eff
 | Herbaceous curing transfer (dynamic models) | $T = (1.2 - M)/0.9$, not the rounded printed form | Same | Scott and Burgan (2005) end points; BehavePlus 7.1.4 run (2.3) |
 | 10 m → 20 ft wind | ÷ 1.15 | Same | — |
 | Wind adjustment factor | FARSITE/FlamMap rule | BehavePlus rule (sheltered only if $f > 0.05$); Portuguese models: published factors | Andrews (2012, p. 32); Fernandes and Loureiro (2025) |
-| Wind limit | Imposed on effective wind, $U_E \le 0.9\,I_R$ | Not imposed; $R_H \le U_E$ | Andrews et al. (2013) |
+| Wind limit | Not imposed (as BehavePlus 7) | Not imposed; head rate capped, $R_H \le U_E$ | Andrews et al. (2013) |
 | Wind–slope | Vector addition | Same | — |
 | Fire shape | Finney (1998), capped at 8 | Same | — |
 | Dead fuel moisture | Entered, or table estimate at ignition time, constant | Table estimate per cell and hour | Rothermel (1983) |
@@ -1019,7 +1020,7 @@ grid are counted and reported, because their area is underestimated.
 |---|---|---|
 | Characteristic surface-area-to-volume ratio, bulk density and relative packing ratio, models 1–13 | Values of Table 8a | Andrews (2018, p. 31) |
 | Same for the 40 Scott and Burgan models | Values of Tables 8b–8c | Andrews (2018) |
-| GR1, 8% dead, 100% live moisture, no slope, 9 mi/h midflame wind | 8.2 ft/min without wind limit; 0.7 ft/min with it; limit 1.6 mi/h. Argus: 8.17, 0.70 and 1.63. BehavePlus 7.1.4 (20-ft wind 9 mi/h, wind adjustment factor 1, 8 h): spread distance 59.5 ch, i.e. 8.17–8.19 ft/min; Argus is 0.1% below the lower bound of that rounding range | Andrews (2018, p. 83); BehavePlus 7.1.4 |
+| GR1, 8% dead, 100% live moisture, no slope, 9 mi/h midflame wind | 8.2 ft/min without wind limit (0.7 ft/min with it; limit value 1.6 mi/h, not applied). Argus: 8.17 ft/min and limit value 1.63 mi/h. BehavePlus 7.1.4 (20-ft wind 9 mi/h, wind adjustment factor 1, 8 h): spread distance 59.5 ch, i.e. 8.17–8.19 ft/min; Argus is 0.1% below the lower bound of that rounding range | Andrews (2018, p. 83); BehavePlus 7.1.4 |
 | GR1 characteristic surface-area-to-volume ratio and bulk density | 2,054 ft⁻¹ and 0.05 lb/ft³ | Andrews (2018, Table 8b) |
 | Daytime 1-h moisture: 80 °F, 20% RH, 35% north slope, exposed, August, 13:00 | 6%; 4% at 1200 ft lower on an east slope; 7% if shaded | Rothermel (1983, p. 20) |
 | Nighttime 1-h moisture: 60 °F, 50% RH, north aspect, 23:00 | 10%; 9% at 700 ft higher on a south slope; 22% at 1500 ft lower under an inversion | Rothermel (1983, p. 20) |
