@@ -65,7 +65,7 @@ function toNumbers(a, name, n, { min = -Infinity, max = Infinity } = {}) {
   return out;
 }
 
-// 16 neighbours: the 5x5 ring without the corners, as in the Python engine.
+// Neighbours: the 5x5 block without its centre and corners (20 steps), as in the Python engine.
 const OFFX = [], OFFY = [];
 for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
   if ((dx === 0 && dy === 0) || (Math.abs(dx) === 2 && Math.abs(dy) === 2)) continue;
@@ -74,8 +74,29 @@ for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
 const NOFF = OFFX.length;
 const BEAR = OFFX.map((dx, k) => ((Math.atan2(dx, -OFFY[k]) * 180 / Math.PI) + 360) % 360);
 
+// Cells a step passes over, so fire cannot jump ground that cannot burn.
+// THRU: cells the straight line crosses (all must burn). SIDE: the two cells that meet at the
+// corner a diagonal step passes through (the step is blocked only if both cannot burn).
+const THRU = [], SIDE = [];
+for (let k = 0; k < NOFF; k++) {
+  const dx = OFFX[k], dy = OFFY[k], sx = Math.sign(dx), sy = Math.sign(dy);
+  if (Math.abs(dx) === 2 && Math.abs(dy) === 1) THRU.push([[sx, 0], [sx, sy]]);
+  else if (Math.abs(dx) === 1 && Math.abs(dy) === 2) THRU.push([[0, sy], [sx, sy]]);
+  else if (Math.abs(dx) === 2) THRU.push([[sx, 0]]);
+  else if (Math.abs(dy) === 2) THRU.push([[0, sy]]);
+  else THRU.push([]);
+  SIDE.push(Math.abs(dx) === 1 && Math.abs(dy) === 1 ? [[sx, 0], [0, sy]] : null);
+}
+
+function stepBlocked(fuel, nx, x, y, k) {
+  for (const [ox, oy] of THRU[k]) if (fuel[(y + oy) * nx + x + ox] <= 0) return true;
+  const sd = SIDE[k];
+  return sd !== null && fuel[(y + sd[0][1]) * nx + x + sd[0][0]] <= 0 && fuel[(y + sd[1][1]) * nx + x + sd[1][0]] <= 0;
+}
+
+/** Finney (1998, eq. 13). uKmh: 10 m wind in km/h; 0.4 of it is taken as midflame wind, in m/s. */
 export function lengthToWidth(uKmh) {
-  const u = 0.4 * uKmh * 0.621; // midflame wind in mph
+  const u = 0.4 * uKmh / 3.6;
   return 0.936 * Math.exp(0.2566 * u) + 0.461 * Math.exp(-0.1548 * u) - 0.397;
 }
 
@@ -211,7 +232,7 @@ function run(g, tab, tmax, slopeC, deadline) {
       const x2 = x + OFFX[k], y2 = y + OFFY[k];
       if (x2 < 0 || y2 < 0 || x2 >= nx || y2 >= ny) continue;
       const i2 = y2 * nx + x2, fz = fuel[i2];
-      if (fz <= 0) continue;
+      if (fz <= 0 || stepBlocked(fuel, nx, x, y, k)) continue;
       const phi = (BEAR[k] - tow) * Math.PI / 180;
       let r = head * (1 - e) / (1 - e * Math.cos(phi));
       const s = (Z[i2] - z0) / dist[k];

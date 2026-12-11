@@ -25,13 +25,17 @@ for (const c of cases) {
   });
 }
 
-test('more wind never gives a smaller fire', () => {
+test('flat uniform ground, steady wind: more wind never gives a smaller fire', () => {
   const n = 110, Z = new Float64Array(n * n), fuel = new Float64Array(n * n).fill(1), areas = [];
   const params = { pw: 1.6, kr: 1.44 * (1 + 0.275 * 20) / (1 + 0.275 * Math.pow(20, 1.6)) };
   for (const u of [5, 10, 15, 20, 30, 40, 50]) {
-    const T = simulate({ Z, fuel, nx: n, ny: n, src: [[55, 55]], speed: Array(8).fill(u), wdir: Array(8).fill(270),
-      rh: Array(8).fill(40), cs: 100, params, minutes: 360 });
-    areas.push(T.reduce((c, t) => c + (t <= 360 ? 1 : 0), 0));
+    // ignition upwind, short run: a fire that leaves the grid would look smaller than it is
+    const T = simulate({ Z, fuel, nx: n, ny: n, src: [[20, 55]], speed: Array(8).fill(u), wdir: Array(8).fill(270),
+      rh: Array(8).fill(40), cs: 100, params, minutes: 180 });
+    for (let i = 0; i < n; i++) {
+      for (const j of [i, i * n, (n - 1) * n + i, i * n + n - 1]) assert.ok(T[j] > 180, `at ${u} km/h the fire reached the grid edge`);
+    }
+    areas.push(T.reduce((c, t) => c + (t <= 180 ? 1 : 0), 0));
   }
   areas.forEach((a, i) => { if (i) assert.ok(a >= areas[i - 1] * 0.98, `area fell from ${areas[i - 1]} to ${a} cells`); });
 });

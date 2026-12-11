@@ -26,8 +26,31 @@ def _offsets():
 OFFX, OFFY = _offsets()
 BEAR = np.degrees(np.arctan2(OFFX, -OFFY)) % 360
 
+def _crossed():
+    """Cells a step passes over, so fire cannot jump ground that cannot burn.
+    THRU[k]: up to two cells the line crosses (all must burn), NTHRU[k] how many.
+    SIDE[k]: the two cells meeting at the corner a diagonal step passes through
+    (blocked only if both cannot burn); HASSIDE[k] = 1 for diagonal steps."""
+    n = len(OFFX)
+    thru = np.zeros((n, 2, 2), np.int64); nthru = np.zeros(n, np.int64)
+    side = np.zeros((n, 2, 2), np.int64); hasside = np.zeros(n, np.int64)
+    for k in range(n):
+        dx, dy = int(OFFX[k]), int(OFFY[k]); sx, sy = int(np.sign(dx)), int(np.sign(dy))
+        if abs(dx) == 2 and abs(dy) == 1: cells = [(sx, 0), (sx, sy)]
+        elif abs(dx) == 1 and abs(dy) == 2: cells = [(0, sy), (sx, sy)]
+        elif abs(dx) == 2: cells = [(sx, 0)]
+        elif abs(dy) == 2: cells = [(0, sy)]
+        else: cells = []
+        for j, c in enumerate(cells): thru[k, j] = c
+        nthru[k] = len(cells)
+        if abs(dx) == 1 and abs(dy) == 1:
+            side[k, 0] = (sx, 0); side[k, 1] = (0, sy); hasside[k] = 1
+    return thru, nthru, side, hasside
+THRU, NTHRU, SIDE, HASSIDE = _crossed()
+
 def length_to_width(u_kmh):
-    u = 0.4 * u_kmh * 0.621           # midflame wind, mph
+    """Finney (1998, eq. 13); 0.4 of the 10 m wind is taken as midflame wind, in m/s."""
+    u = 0.4 * u_kmh / 3.6
     return 0.936 * math.exp(0.2566 * u) + 0.461 * math.exp(-0.1548 * u) - 0.397
 
 def make_table(speed, wdir, rh, p):
@@ -42,7 +65,7 @@ def make_table(speed, wdir, rh, p):
     return t
 
 @njit(cache=True)
-def _mtt(Z, fuel, src, tab, offx, offy, dist, bear, tmax, slope_c):
+def _mtt(Z, fuel, src, tab, offx, offy, dist, bear, tmax, slope_c, thru, nthru, side, hasside):
     ny, nx = Z.shape
     T = np.full((ny, nx), 1e9)
     heap = [(0.0, 0)]; heap.pop()
@@ -66,6 +89,15 @@ def _mtt(Z, fuel, src, tab, offx, offy, dist, bear, tmax, slope_c):
             fz = fuel[y2, x2]
             if fz <= 0.0:
                 continue
+            blocked = False
+            for j in range(nthru[k]):
+                if fuel[y + thru[k, j, 1], x + thru[k, j, 0]] <= 0.0:
+                    blocked = True
+            if hasside[k] == 1 and fuel[y + side[k, 0, 1], x + side[k, 0, 0]] <= 0.0 \
+                    and fuel[y + side[k, 1, 1], x + side[k, 1, 0]] <= 0.0:
+                blocked = True
+            if blocked:
+                continue
             phi = math.radians(bear[k] - tow)
             r = rh * (1.0 - e) / (1.0 - e * math.cos(phi))
             s = (Z[y2, x2] - Z[y, x]) / dist[k]
@@ -81,7 +113,8 @@ def _mtt(Z, fuel, src, tab, offx, offy, dist, bear, tmax, slope_c):
 def arrival_times(Z, fuel, src, tab, cs, p, tmax=4320.0):
     """Minutes until each cell burns (1e9 = never). tmax in minutes."""
     dist = cs * np.hypot(OFFX, OFFY)
-    return _mtt(Z, fuel, np.asarray(src, np.int64), tab, OFFX, OFFY, dist, BEAR, tmax, p['slope_c'])
+    return _mtt(Z, fuel, np.asarray(src, np.int64), tab, OFFX, OFFY, dist, BEAR, tmax, p['slope_c'],
+                THRU, NTHRU, SIDE, HASSIDE)
 
 def area_matched(T, n_cells):
     """The n burnt-first cells: removes the unknown duration from the comparison.
