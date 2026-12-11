@@ -704,8 +704,10 @@ The quantities that depend on the head rate follow these rules:
 - **Argus mode:** when the cap applies, the capped $R_H$ is used for intensity and flame length,
   because fireline intensity is defined from the actual rate ($I_B = H_A R/60$). The
   length-to-breadth ratio still uses the uncapped $U_E$, because the cap limits speed, not the
-  wind. Andrews et al. (2013) do not say how the cap affects fire shape or intensity; these two
-  rules are Argus choices.
+  wind. The cap never lowers the rate below the no-wind, no-slope rate $R_0$; otherwise a fire in
+  calm air, where $U_E = 0$, could not spread at all. Andrews et al. (2013) do not say how the cap
+  affects fire shape or intensity, or how it behaves at very low wind; these three rules are Argus
+  choices.
 
 ---
 
@@ -1008,7 +1010,8 @@ grid are counted and reported, because their area is underestimated.
 |---|---|---|
 | Characteristic surface-area-to-volume ratio, bulk density and relative packing ratio, models 1–13 | Values of Table 8a | Andrews (2018, p. 31) |
 | Same for the 40 Scott and Burgan models | Values of Tables 8b–8c | Andrews (2018) |
-| GR1, 8% dead, 100% live moisture, no slope, 9 mi/h midflame wind | 8.2 ft/min without wind limit; 0.7 ft/min with it; limit 1.6 mi/h | Andrews (2018, p. 83) |
+| GR1, 8% dead, 100% live moisture, no slope, 9 mi/h midflame wind | 8.2 ft/min without wind limit; 0.7 ft/min with it; limit 1.6 mi/h. Argus: 8.12, 0.69 and 1.62. The 1% difference without the limit is open, to be settled against BehavePlus 7 | Andrews (2018, p. 83) |
+| GR1 characteristic surface-area-to-volume ratio and bulk density | 2,054 ft⁻¹ and 0.05 lb/ft³ | Andrews (2018, Table 8b) |
 | Daytime 1-h moisture: 80 °F, 20% RH, 35% north slope, exposed, August, 13:00 | 6%; 4% at 1200 ft lower on an east slope; 7% if shaded | Rothermel (1983, p. 20) |
 | Nighttime 1-h moisture: 60 °F, 50% RH, north aspect, 23:00 | 10%; 9% at 700 ft higher on a south slope; 22% at 1500 ft lower under an inversion | Rothermel (1983, p. 20) |
 | Finney L/B with no wind | 1.000 | Finney (1998, eq. 13) |

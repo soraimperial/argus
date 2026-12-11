@@ -1,0 +1,936 @@
+{
+ "format": "argus-fuel-models",
+ "version": 1,
+ "name": "Scott and Burgan (2005) standard fuel models",
+ "source": "Scott, J.H.; Burgan, R.E. 2005. Standard fire behavior fuel models. Gen. Tech. Rep. RMRS-GTR-153, Table 7 (p. 18) and Table 1 (model numbers). 9999 (no load) is stored as null; \"N/A\" type as static.",
+ "licence": "Public domain (US Government work)",
+ "units": {
+  "depth": "ft",
+  "load": "ton/ac",
+  "sav": "1/ft",
+  "heat": "Btu/lb",
+  "mx": "%"
+ },
+ "models": [
+  {
+   "code": "GR1",
+   "number": 101,
+   "type": "dynamic",
+   "depth": 0.4,
+   "load": {
+    "h1": 0.1,
+    "h10": 0.0,
+    "h100": 0.0,
+    "herb": 0.3,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 2200.0,
+    "herb": 2000.0,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 15.0
+  },
+  {
+   "code": "GR2",
+   "number": 102,
+   "type": "dynamic",
+   "depth": 1.0,
+   "load": {
+    "h1": 0.1,
+    "h10": 0.0,
+    "h100": 0.0,
+    "herb": 1.0,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": 1800.0,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 15.0
+  },
+  {
+   "code": "GR3",
+   "number": 103,
+   "type": "dynamic",
+   "depth": 2.0,
+   "load": {
+    "h1": 0.1,
+    "h10": 0.4,
+    "h100": 0.0,
+    "herb": 1.5,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 1500.0,
+    "herb": 1300.0,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 30.0
+  },
+  {
+   "code": "GR4",
+   "number": 104,
+   "type": "dynamic",
+   "depth": 2.0,
+   "load": {
+    "h1": 0.25,
+    "h10": 0.0,
+    "h100": 0.0,
+    "herb": 1.9,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": 1800.0,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 15.0
+  },
+  {
+   "code": "GR5",
+   "number": 105,
+   "type": "dynamic",
+   "depth": 1.5,
+   "load": {
+    "h1": 0.4,
+    "h10": 0.0,
+    "h100": 0.0,
+    "herb": 2.5,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 1800.0,
+    "herb": 1600.0,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 40.0
+  },
+  {
+   "code": "GR6",
+   "number": 106,
+   "type": "dynamic",
+   "depth": 1.5,
+   "load": {
+    "h1": 0.1,
+    "h10": 0.0,
+    "h100": 0.0,
+    "herb": 3.4,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 2200.0,
+    "herb": 2000.0,
+    "woody": null
+   },
+   "heat": {
+    "dead": 9000.0,
+    "live": 9000.0
+   },
+   "mx": 40.0
+  },
+  {
+   "code": "GR7",
+   "number": 107,
+   "type": "dynamic",
+   "depth": 3.0,
+   "load": {
+    "h1": 1.0,
+    "h10": 0.0,
+    "h100": 0.0,
+    "herb": 5.4,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": 1800.0,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 15.0
+  },
+  {
+   "code": "GR8",
+   "number": 108,
+   "type": "dynamic",
+   "depth": 4.0,
+   "load": {
+    "h1": 0.5,
+    "h10": 1.0,
+    "h100": 0.0,
+    "herb": 7.3,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 1500.0,
+    "herb": 1300.0,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 30.0
+  },
+  {
+   "code": "GR9",
+   "number": 109,
+   "type": "dynamic",
+   "depth": 5.0,
+   "load": {
+    "h1": 1.0,
+    "h10": 1.0,
+    "h100": 0.0,
+    "herb": 9.0,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 1800.0,
+    "herb": 1600.0,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 40.0
+  },
+  {
+   "code": "GS1",
+   "number": 121,
+   "type": "dynamic",
+   "depth": 0.9,
+   "load": {
+    "h1": 0.2,
+    "h10": 0.0,
+    "h100": 0.0,
+    "herb": 0.5,
+    "woody": 0.65
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": 1800.0,
+    "woody": 1800.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 15.0
+  },
+  {
+   "code": "GS2",
+   "number": 122,
+   "type": "dynamic",
+   "depth": 1.5,
+   "load": {
+    "h1": 0.5,
+    "h10": 0.5,
+    "h100": 0.0,
+    "herb": 0.6,
+    "woody": 1.0
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": 1800.0,
+    "woody": 1800.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 15.0
+  },
+  {
+   "code": "GS3",
+   "number": 123,
+   "type": "dynamic",
+   "depth": 1.8,
+   "load": {
+    "h1": 0.3,
+    "h10": 0.25,
+    "h100": 0.0,
+    "herb": 1.45,
+    "woody": 1.25
+   },
+   "sav": {
+    "h1": 1800.0,
+    "herb": 1600.0,
+    "woody": 1600.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 40.0
+  },
+  {
+   "code": "GS4",
+   "number": 124,
+   "type": "dynamic",
+   "depth": 2.1,
+   "load": {
+    "h1": 1.9,
+    "h10": 0.3,
+    "h100": 0.1,
+    "herb": 3.4,
+    "woody": 7.1
+   },
+   "sav": {
+    "h1": 1800.0,
+    "herb": 1600.0,
+    "woody": 1600.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 40.0
+  },
+  {
+   "code": "SH1",
+   "number": 141,
+   "type": "dynamic",
+   "depth": 1.0,
+   "load": {
+    "h1": 0.25,
+    "h10": 0.25,
+    "h100": 0.0,
+    "herb": 0.15,
+    "woody": 1.3
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": 1800.0,
+    "woody": 1600.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 15.0
+  },
+  {
+   "code": "SH2",
+   "number": 142,
+   "type": "static",
+   "depth": 1.0,
+   "load": {
+    "h1": 1.35,
+    "h10": 2.4,
+    "h100": 0.75,
+    "herb": 0.0,
+    "woody": 3.85
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": null,
+    "woody": 1600.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 15.0
+  },
+  {
+   "code": "SH3",
+   "number": 143,
+   "type": "static",
+   "depth": 2.4,
+   "load": {
+    "h1": 0.45,
+    "h10": 3.0,
+    "h100": 0.0,
+    "herb": 0.0,
+    "woody": 6.2
+   },
+   "sav": {
+    "h1": 1600.0,
+    "herb": null,
+    "woody": 1400.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 40.0
+  },
+  {
+   "code": "SH4",
+   "number": 144,
+   "type": "static",
+   "depth": 3.0,
+   "load": {
+    "h1": 0.85,
+    "h10": 1.15,
+    "h100": 0.2,
+    "herb": 0.0,
+    "woody": 2.55
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": 1800.0,
+    "woody": 1600.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 30.0
+  },
+  {
+   "code": "SH5",
+   "number": 145,
+   "type": "static",
+   "depth": 6.0,
+   "load": {
+    "h1": 3.6,
+    "h10": 2.1,
+    "h100": 0.0,
+    "herb": 0.0,
+    "woody": 2.9
+   },
+   "sav": {
+    "h1": 750.0,
+    "herb": null,
+    "woody": 1600.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 15.0
+  },
+  {
+   "code": "SH6",
+   "number": 146,
+   "type": "static",
+   "depth": 2.0,
+   "load": {
+    "h1": 2.9,
+    "h10": 1.45,
+    "h100": 0.0,
+    "herb": 0.0,
+    "woody": 1.4
+   },
+   "sav": {
+    "h1": 750.0,
+    "herb": null,
+    "woody": 1600.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 30.0
+  },
+  {
+   "code": "SH7",
+   "number": 147,
+   "type": "static",
+   "depth": 6.0,
+   "load": {
+    "h1": 3.5,
+    "h10": 5.3,
+    "h100": 2.2,
+    "herb": 0.0,
+    "woody": 3.4
+   },
+   "sav": {
+    "h1": 750.0,
+    "herb": null,
+    "woody": 1600.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 15.0
+  },
+  {
+   "code": "SH8",
+   "number": 148,
+   "type": "static",
+   "depth": 3.0,
+   "load": {
+    "h1": 2.05,
+    "h10": 3.4,
+    "h100": 0.85,
+    "herb": 0.0,
+    "woody": 4.35
+   },
+   "sav": {
+    "h1": 750.0,
+    "herb": null,
+    "woody": 1600.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 40.0
+  },
+  {
+   "code": "SH9",
+   "number": 149,
+   "type": "dynamic",
+   "depth": 4.4,
+   "load": {
+    "h1": 4.5,
+    "h10": 2.45,
+    "h100": 0.0,
+    "herb": 1.55,
+    "woody": 7.0
+   },
+   "sav": {
+    "h1": 750.0,
+    "herb": 1800.0,
+    "woody": 1500.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 40.0
+  },
+  {
+   "code": "TU1",
+   "number": 161,
+   "type": "dynamic",
+   "depth": 0.6,
+   "load": {
+    "h1": 0.2,
+    "h10": 0.9,
+    "h100": 1.5,
+    "herb": 0.2,
+    "woody": 0.9
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": 1800.0,
+    "woody": 1600.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 20.0
+  },
+  {
+   "code": "TU2",
+   "number": 162,
+   "type": "static",
+   "depth": 1.0,
+   "load": {
+    "h1": 0.95,
+    "h10": 1.8,
+    "h100": 1.25,
+    "herb": 0.0,
+    "woody": 0.2
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": null,
+    "woody": 1600.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 30.0
+  },
+  {
+   "code": "TU3",
+   "number": 163,
+   "type": "dynamic",
+   "depth": 1.3,
+   "load": {
+    "h1": 1.1,
+    "h10": 0.15,
+    "h100": 0.25,
+    "herb": 0.65,
+    "woody": 1.1
+   },
+   "sav": {
+    "h1": 1800.0,
+    "herb": 1600.0,
+    "woody": 1400.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 30.0
+  },
+  {
+   "code": "TU4",
+   "number": 164,
+   "type": "static",
+   "depth": 0.5,
+   "load": {
+    "h1": 4.5,
+    "h10": 0.0,
+    "h100": 0.0,
+    "herb": 0.0,
+    "woody": 2.0
+   },
+   "sav": {
+    "h1": 2300.0,
+    "herb": null,
+    "woody": 2000.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 12.0
+  },
+  {
+   "code": "TU5",
+   "number": 165,
+   "type": "static",
+   "depth": 1.0,
+   "load": {
+    "h1": 4.0,
+    "h10": 4.0,
+    "h100": 3.0,
+    "herb": 0.0,
+    "woody": 3.0
+   },
+   "sav": {
+    "h1": 1500.0,
+    "herb": null,
+    "woody": 750.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 25.0
+  },
+  {
+   "code": "TL1",
+   "number": 181,
+   "type": "static",
+   "depth": 0.2,
+   "load": {
+    "h1": 1.0,
+    "h10": 2.2,
+    "h100": 3.6,
+    "herb": 0.0,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 30.0
+  },
+  {
+   "code": "TL2",
+   "number": 182,
+   "type": "static",
+   "depth": 0.2,
+   "load": {
+    "h1": 1.4,
+    "h10": 2.3,
+    "h100": 2.2,
+    "herb": 0.0,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 25.0
+  },
+  {
+   "code": "TL3",
+   "number": 183,
+   "type": "static",
+   "depth": 0.3,
+   "load": {
+    "h1": 0.5,
+    "h10": 2.2,
+    "h100": 2.8,
+    "herb": 0.0,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 20.0
+  },
+  {
+   "code": "TL4",
+   "number": 184,
+   "type": "static",
+   "depth": 0.4,
+   "load": {
+    "h1": 0.5,
+    "h10": 1.5,
+    "h100": 4.2,
+    "herb": 0.0,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 25.0
+  },
+  {
+   "code": "TL5",
+   "number": 185,
+   "type": "static",
+   "depth": 0.6,
+   "load": {
+    "h1": 1.15,
+    "h10": 2.5,
+    "h100": 4.4,
+    "herb": 0.0,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": null,
+    "woody": 1600.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 25.0
+  },
+  {
+   "code": "TL6",
+   "number": 186,
+   "type": "static",
+   "depth": 0.3,
+   "load": {
+    "h1": 2.4,
+    "h10": 1.2,
+    "h100": 1.2,
+    "herb": 0.0,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 25.0
+  },
+  {
+   "code": "TL7",
+   "number": 187,
+   "type": "static",
+   "depth": 0.4,
+   "load": {
+    "h1": 0.3,
+    "h10": 1.4,
+    "h100": 8.1,
+    "herb": 0.0,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 25.0
+  },
+  {
+   "code": "TL8",
+   "number": 188,
+   "type": "static",
+   "depth": 0.3,
+   "load": {
+    "h1": 5.8,
+    "h10": 1.4,
+    "h100": 1.1,
+    "herb": 0.0,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 1800.0,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 35.0
+  },
+  {
+   "code": "TL9",
+   "number": 189,
+   "type": "static",
+   "depth": 0.6,
+   "load": {
+    "h1": 6.65,
+    "h10": 3.3,
+    "h100": 4.15,
+    "herb": 0.0,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 1800.0,
+    "herb": null,
+    "woody": 1600.0
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 35.0
+  },
+  {
+   "code": "SB1",
+   "number": 201,
+   "type": "static",
+   "depth": 1.0,
+   "load": {
+    "h1": 1.5,
+    "h10": 3.0,
+    "h100": 11.0,
+    "herb": 0.0,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 25.0
+  },
+  {
+   "code": "SB2",
+   "number": 202,
+   "type": "static",
+   "depth": 1.0,
+   "load": {
+    "h1": 4.5,
+    "h10": 4.25,
+    "h100": 4.0,
+    "herb": 0.0,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 25.0
+  },
+  {
+   "code": "SB3",
+   "number": 203,
+   "type": "static",
+   "depth": 1.2,
+   "load": {
+    "h1": 5.5,
+    "h10": 2.75,
+    "h100": 3.0,
+    "herb": 0.0,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 25.0
+  },
+  {
+   "code": "SB4",
+   "number": 204,
+   "type": "static",
+   "depth": 2.7,
+   "load": {
+    "h1": 5.25,
+    "h10": 3.5,
+    "h100": 5.25,
+    "herb": 0.0,
+    "woody": 0.0
+   },
+   "sav": {
+    "h1": 2000.0,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000.0,
+    "live": 8000.0
+   },
+   "mx": 25.0
+  }
+ ]
+}
