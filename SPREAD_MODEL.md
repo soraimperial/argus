@@ -1077,6 +1077,8 @@ switchable and listed in the results when used.
   shrubland model of Anderson et al. (2015), developed from experimental fires in Australia, New
   Zealand, Europe and South Africa; and the Portuguese shrubland model of Fernandes (2001), whose
   author restricts its use to mild to moderate burning conditions.
+- **Grassland spread model:** the CSIRO grassland fire spread model, as an alternative for grass
+  fuels, run alongside Rothermel in the same way.
 - **Balbi operational model** (Balbi et al. 2026; Chatelon et al. 2026), a simplified physical model
   with algebraic equations, as a clearly labelled experimental second opinion.
 - **Canopy wind:** the canopy wind model of Massman et al. (2017), evaluated by Hung et al. (2024),
@@ -1085,7 +1087,8 @@ switchable and listed in the results when used.
   forests and shrublands in dry conditions is roughly 10% of the average 10 m open wind speed. Showing
   this value next to the model result would flag large disagreements.
 - **Data assimilation:** re-weighting ensemble members against satellite fire detections.
-- **Terrain-adjusted winds.**
+- **Terrain-adjusted winds** from a simplified diagnostic wind model in the spirit of WindNinja,
+  if it can be made light enough to run in the browser.
 
 ---
 
