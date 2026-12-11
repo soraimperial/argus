@@ -1,0 +1,96 @@
+// Fine dead fuel moisture from the tables of Rothermel (1983, Exhibit II-2, Tables A-F).
+// Method and limits: SPREAD_MODEL.md, sections 4.2 and 4.3. Table file: tables/rothermel-1983-fine-dead-moisture.json.
+// Inputs in metric (deg C, metres); the tables themselves are in deg F and ft.
+
+export class MoistureError extends Error {
+  constructor(detail) { super(`INVALID_INPUT: ${detail}`); this.name = 'MoistureError'; this.code = 'INVALID_INPUT'; this.detail = detail; }
+}
+const invalid = (msg) => { throw new MoistureError(msg); };
+
+const FT = 0.3048;
+const TEMP_KEYS = ['10-29', '30-49', '50-69', '70-89', '90-109', '109+'];
+const ASPECTS = ['N', 'E', 'S', 'W'];
+const CORRECTION_KEYS = { 1: 'novJanCorrections', 2: 'febAprAugOctCorrections', 3: 'febAprAugOctCorrections', 4: 'febAprAugOctCorrections',
+  5: 'mayJulyCorrections', 6: 'mayJulyCorrections', 7: 'mayJulyCorrections', 8: 'febAprAugOctCorrections', 9: 'febAprAugOctCorrections',
+  10: 'febAprAugOctCorrections', 11: 'novJanCorrections', 12: 'novJanCorrections' };
+
+const isList = (a, n, allowPlus) => Array.isArray(a) && a.length === n &&
+  a.every((v) => (Number.isFinite(v) && v >= 0 && v <= 100) || (allowPlus && v === '25+'));
+
+/** Checks a table file and returns it. A bad file is refused whole. */
+export function loadMoistureTables(json) {
+  if (json === null || typeof json !== 'object' || json.format !== 'argus-moisture-tables') invalid('not a moisture table file');
+  for (const [key, plus] of [['dayReference', false], ['nightReference', true]]) {
+    const t = json[key];
+    if (t === null || typeof t !== 'object') invalid(`${key} missing`);
+    for (const k of TEMP_KEYS) if (!isList(t[k], 21, plus)) invalid(`${key} ${k} must hold 21 values`);
+  }
+  for (const key of new Set(Object.values(CORRECTION_KEYS))) {
+    const t = json[key];
+    if (t === null || typeof t !== 'object' || !t.exposed || !t.shaded) invalid(`${key} missing`);
+    for (const a of ASPECTS) {
+      for (const s of ['0-30', '31+']) if (!isList(t.exposed[a]?.[s], 18)) invalid(`${key} exposed ${a} ${s} must hold 18 values`);
+      if (!isList(t.shaded[a], 18)) invalid(`${key} shaded ${a} must hold 18 values`);
+    }
+  }
+  const f = json.nightInversionCorrections;
+  for (const g of ['N+E', 'S+W']) if (!f || !Array.isArray(f[g]) || f[g].length !== 18 || !f[g].every(Number.isFinite)) invalid(`nightInversionCorrections ${g} must hold 18 values`);
+  return json;
+}
+
+const num = (v, name, lo, hi) => { if (typeof v !== 'number' || !(v >= lo && v <= hi)) invalid(`${name} must be a number from ${lo} to ${hi}`); return v; };
+
+/**
+ * Fine (1-h) dead fuel moisture, in percent, from the tables.
+ * in: tempC, rh (%), month (1-12), hour (0-23, local solar time), aspect (degrees, 0 = north), slopePercent, shaded (true = 50% or more shading),
+ *     elevationDiffM (site minus weather source), latitude (degrees), inversion (night only, true = strong inversion).
+ * Returns { percent, atLeast } or { percent: null, reason } when the tables do not apply (nothing is guessed).
+ */
+export function fineDeadMoisture(tables, p) {
+  if (p === null || typeof p !== 'object') invalid('input must be an object');
+  const tempF = num(p.tempC, 'tempC', -90, 70) * 1.8 + 32;
+  const rh = num(p.rh, 'rh', 0, 100);
+  const month = num(p.month, 'month', 1, 12);
+  const hour = Math.floor(num(p.hour, 'hour', 0, 23.999));
+  const aspect = ASPECTS[Math.round((((num(p.aspect, 'aspect', 0, 360) % 360) + 360) % 360) / 90) % 4];
+  const slope = num(p.slopePercent, 'slopePercent', 0, 1000);
+  const elevFt = num(p.elevationDiffM, 'elevationDiffM', -9000, 9000) / FT;
+  const lat = num(p.latitude, 'latitude', -90, 90);
+  if (!Number.isInteger(month)) invalid('month must be a whole number');
+  if (lat < 0) return { percent: null, reason: 'southern-hemisphere' };
+  if (Math.abs(elevFt) > 2000) return { percent: null, reason: 'elevation-difference' };
+  const elev = Math.abs(elevFt) <= 1000 ? 1 : elevFt < 0 ? 0 : 2;
+
+  const tf = Math.round(tempF);
+  if (tf < 10) return { percent: null, reason: 'temperature' };
+  const tKey = TEMP_KEYS[tf >= 110 ? 5 : Math.min(4, Math.floor((tf - 10) / 20))];
+  const rhIdx = rh >= 100 ? 20 : Math.min(19, Math.floor(rh / 5));
+  const day = hour >= 8 && hour < 20;
+
+  if (day) {
+    const base = tables.dayReference[tKey][rhIdx];
+    const t = tables[CORRECTION_KEYS[month]];
+    const at = Math.floor((hour - 8) / 2) * 3 + elev;
+    const add = p.shaded ? t.shaded[aspect][at] : t.exposed[aspect][Math.round(slope) <= 30 ? '0-30' : '31+'][at];
+    return { percent: base + add, atLeast: false };
+  }
+  const ref = tables.nightReference[tKey][rhIdx];
+  const block = Math.floor((hour >= 20 ? hour - 20 : hour + 4) / 2);
+  let add = 0;
+  if (p.inversion === true) {
+    const f = tables.nightInversionCorrections[aspect === 'N' || aspect === 'E' ? 'N+E' : 'S+W'];
+    add = f[block * 3 + elev] - f[block * 3 + 1];
+  }
+  if (ref === '25+') return { percent: 25 + add, atLeast: true };
+  return { percent: ref + add, atLeast: false };
+}
+
+/**
+ * 1-h, 10-h and 100-h dead moisture as fractions for rothermel.js. Rothermel (1983, p. 14): 10-h = 1-h + 1 point, 100-h = 1-h + 2 points
+ * (a first approximation). Returns null when the tables do not apply.
+ */
+export function deadFuelMoisture(tables, p) {
+  const r = fineDeadMoisture(tables, p);
+  if (r.percent === null) return { moisture: null, reason: r.reason };
+  return { moisture: { h1: r.percent / 100, h10: (r.percent + 1) / 100, h100: (r.percent + 2) / 100 }, atLeast: r.atLeast, approximation: ['h10', 'h100'] };
+}
