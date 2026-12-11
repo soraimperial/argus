@@ -116,3 +116,70 @@ test('variants: unknown variant or unknown model is refused', () => {
   g.variants[0].changes['V-Ha'].load.h1 = -3;
   assert.throws(() => loadFuelModels(g, 'simulation-files'), /h1 load/);
 });
+
+// Anderson (1982) models: Albini (1976, Table 7, p. 92) in lb/ft2 and 1/ft, and Anderson (1982, Table 1) in ton/ac.
+const an = JSON.parse(readFileSync(new URL('../fuels/anderson-1982.json', import.meta.url)));
+
+// model: SAV 1h, loads 1h 10h 100h live (lb/ft2), live SAV, depth ft, Mx %
+const ALBINI = `1 3500 .034 0 0 0 - 1.0 12
+2 3000 .092 .046 .023 .023 1500 1.0 15
+3 1500 .138 0 0 0 - 2.5 25
+4 2000 .230 .184 .092 .230 1500 6.0 20
+5 2000 .046 .023 0 .092 1500 2.0 20
+6 1750 .069 .115 .092 0 - 2.5 25
+7 1750 .052 .086 .069 .017 1500 2.5 40
+8 2000 .069 .046 .115 0 - 0.2 30
+9 2500 .134 .019 .007 0 - 0.2 25
+10 2000 .138 .092 .230 .092 1500 1.0 25
+11 1500 .069 .207 .253 0 - 1.0 15
+12 1500 .184 .644 .759 0 - 2.3 20
+13 1500 .322 1.058 1.288 0 - 3.0 25`;
+
+// ton/ac, 1h 10h 100h live (Anderson 1982, Table 1; model 9 10-h printed "41")
+const ANDERSON = `1 .74 0 0 0
+2 2.00 1.00 .50 .50
+3 3.01 0 0 0
+4 5.01 4.01 2.00 5.01
+5 1.00 .50 0 2.00
+6 1.50 2.50 2.00 0
+7 1.13 1.87 1.50 .37
+8 1.50 1.00 2.50 0
+9 2.92 .41 .15 0
+10 3.01 2.00 5.01 2.00
+11 1.50 4.51 5.51 0
+12 4.01 14.03 16.53 0
+13 7.01 23.04 28.05 0`;
+
+test('Anderson models reproduce Albini (1976, Table 7) and Anderson (1982, Table 1)', () => {
+  assert.deepEqual(checkFuelFile(an), []);
+  const models = loadFuelModels(an);
+  const rows = ALBINI.split('\n'), tons = ANDERSON.split('\n');
+  assert.equal(models.size, 13);
+  rows.forEach((line, i) => {
+    const [n, s1, h1, h10, h100, live, sl, depth, mx] = line.split(/\s+/).map((x) => (x === '-' ? null : Number(x)));
+    const m = models.get(`FM${n}`);
+    assert.ok(m, `FM${n} missing`);
+    assert.equal(m.number, n); assert.equal(m.type, 'static');
+    for (const [k, v] of [['h1', h1], ['h10', h10], ['h100', h100]]) assert.ok(Math.abs(m.load[k] - v) < 1e-5, `FM${n} ${k}`);
+    // live class: herbaceous for model 2, woody for the others (Andrews 2018, Table 8a, p. 31)
+    const cls = n === 2 ? 'herb' : 'woody', other = n === 2 ? 'woody' : 'herb';
+    assert.ok(Math.abs(m.load[cls] - live) < 1e-5, `FM${n} live`);
+    assert.equal(m.load[other], 0);
+    assert.equal(m.sav.h1, s1); assert.equal(m.sav[cls], sl); assert.equal(m.sav[other], null);
+    assert.equal(m.depth, depth); close(m.mx * 100, mx, `FM${n} Mx`);
+    assert.equal(m.heat.dead, 8000); assert.equal(m.heat.live, 8000);
+    // Anderson's table gives the same loads in ton/ac to two decimals
+    const t = tons[i].split(/\s+/).slice(1).map(Number);
+    [m.load.h1, m.load.h10, m.load.h100, m.load.herb + m.load.woody].forEach((v, j) => {
+      assert.ok(Math.abs(v / 0.0459137 - t[j]) <= 0.006, `FM${n} load ${j}: ${v / 0.0459137} vs ${t[j]}`);
+    });
+  });
+});
+
+test('Anderson file: bad changes are refused, and the load limit still holds', () => {
+  const bad = (edit) => { const f = structuredClone(an); edit(f); return checkFuelFile(f); };
+  assert.ok(bad((f) => { f.models[12].load.h100 = 40; }).length > 0, 'load of 40 ton/ac accepted');
+  assert.ok(bad((f) => { f.models[3].sav.woody = null; }).length > 0, 'live load without SAV accepted');
+  assert.ok(bad((f) => { f.models[0].number = 2; }).length > 0, 'duplicate number accepted');
+  assert.ok(bad((f) => { f.models[6].mx = 0.4; }).length > 0, 'Mx as fraction accepted');
+});

@@ -17,7 +17,7 @@ const TO_US = {
 };
 
 // Plausibility bounds in US units, wide enough for the standard and Portuguese sets.
-const BOUNDS = { depth: [0.01, 10], load: [0, 1.25], sav: [300, 4000], heat: [6000, 12000], mx: [0.05, 0.6], waf: [0.01, 1] };
+const BOUNDS = { depth: [0.01, 10], load: [0, 1.5], sav: [300, 4000], heat: [6000, 12000], mx: [0.05, 0.6], waf: [0.01, 1] };
 
 const LOADS = ['h1', 'h10', 'h100', 'herb', 'woody'];
 const SAVS = ['h1', 'herb', 'woody'];

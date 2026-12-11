@@ -153,7 +153,11 @@ herbaceous and woody.
 - **Anderson (1982), 13 models.** Loads and surface-area-to-volume ratios are taken from Albini
   (1976b, Table 7), which gives them in lb/ft² to three decimals. Andrews (2018, Table 8a) lists the
   same models in tons/acre rounded to one or two figures. The unrounded values are used because the
-  characteristic values tabulated by Andrews (2018) are reproduced with them (section 12).
+  characteristic values tabulated by Andrews (2018) are reproduced with them (section 12). The file
+  `fuels/anderson-1982.json` stores them as static models (codes FM1 to FM13) with one live class.
+  Albini (1976b) does not say whether it is herbaceous or woody; the class is taken from Andrews (2018,
+  Table 8a): herbaceous for model 2, woody for models 4, 5, 7 and 10. Anderson (1982, Table 1) gives the
+  same loads in tons/acre; the 10-h load of model 9 is printed there as "41" and is 0.41.
 - **Scott and Burgan (2005), 40 models.** Parameters from Scott and Burgan (2005, Table 7).
 - For all 53 models the 10-h surface-area-to-volume ratio is 109 ft⁻¹, the 100-h ratio 30 ft⁻¹,
   total mineral content 0.0555, effective mineral content 0.010 and particle density 32 lb/ft³

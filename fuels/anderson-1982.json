@@ -1,0 +1,328 @@
+{
+ "format": "argus-fuel-models",
+ "version": 1,
+ "name": "Anderson (1982) 13 fire behavior fuel models",
+ "source": "Albini, F.A. 1976. Estimating wildfire behavior and effects. Gen. Tech. Rep. INT-30, Table 7 (p. 92): loads (lb/ft2, converted here to ton/ac with 21.78), surface-area-to-volume ratios, bed depth, moisture of extinction. The same models are tabulated in Anderson, H.E. 1982, Gen. Tech. Rep. INT-122, Table 1 (p. 3), in ton/ac rounded to two decimals. Heat content 8000 Btu/lb for every model (Albini 1976, p. 91). Albini lists one live class (foliage) without saying herbaceous or woody; the class follows Andrews, P.L. 2018, Gen. Tech. Rep. RMRS-GTR-371, Table 8a (p. 31): herbaceous for model 2, woody for models 4, 5, 7 and 10. All models are static. Live ratio of model 7 is 1500 as in Andrews (Albini prints 1550; see SPREAD_MODEL.md section 2.2).",
+ "licence": "Public domain (US Government work)",
+ "units": {
+  "depth": "ft",
+  "load": "ton/ac",
+  "sav": "1/ft",
+  "heat": "Btu/lb",
+  "mx": "%"
+ },
+ "models": [
+  {
+   "code": "FM1",
+   "number": 1,
+   "type": "static",
+   "name": "Short grass (1 ft)",
+   "depth": 1,
+   "load": {
+    "h1": 0.74052,
+    "h10": 0,
+    "h100": 0,
+    "herb": 0,
+    "woody": 0
+   },
+   "sav": {
+    "h1": 3500,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000,
+    "live": 8000
+   },
+   "mx": 12
+  },
+  {
+   "code": "FM2",
+   "number": 2,
+   "type": "static",
+   "name": "Timber (grass and understory)",
+   "depth": 1,
+   "load": {
+    "h1": 2.00376,
+    "h10": 1.00188,
+    "h100": 0.50094,
+    "herb": 0.50094,
+    "woody": 0
+   },
+   "sav": {
+    "h1": 3000,
+    "herb": 1500,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000,
+    "live": 8000
+   },
+   "mx": 15
+  },
+  {
+   "code": "FM3",
+   "number": 3,
+   "type": "static",
+   "name": "Tall grass (2.5 ft)",
+   "depth": 2.5,
+   "load": {
+    "h1": 3.00564,
+    "h10": 0,
+    "h100": 0,
+    "herb": 0,
+    "woody": 0
+   },
+   "sav": {
+    "h1": 1500,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000,
+    "live": 8000
+   },
+   "mx": 25
+  },
+  {
+   "code": "FM4",
+   "number": 4,
+   "type": "static",
+   "name": "Chaparral (6 ft)",
+   "depth": 6,
+   "load": {
+    "h1": 5.0094,
+    "h10": 4.00752,
+    "h100": 2.00376,
+    "herb": 0,
+    "woody": 5.0094
+   },
+   "sav": {
+    "h1": 2000,
+    "herb": null,
+    "woody": 1500
+   },
+   "heat": {
+    "dead": 8000,
+    "live": 8000
+   },
+   "mx": 20
+  },
+  {
+   "code": "FM5",
+   "number": 5,
+   "type": "static",
+   "name": "Brush (2 ft)",
+   "depth": 2,
+   "load": {
+    "h1": 1.00188,
+    "h10": 0.50094,
+    "h100": 0,
+    "herb": 0,
+    "woody": 2.00376
+   },
+   "sav": {
+    "h1": 2000,
+    "herb": null,
+    "woody": 1500
+   },
+   "heat": {
+    "dead": 8000,
+    "live": 8000
+   },
+   "mx": 20
+  },
+  {
+   "code": "FM6",
+   "number": 6,
+   "type": "static",
+   "name": "Dormant brush, hardwood slash",
+   "depth": 2.5,
+   "load": {
+    "h1": 1.50282,
+    "h10": 2.5047,
+    "h100": 2.00376,
+    "herb": 0,
+    "woody": 0
+   },
+   "sav": {
+    "h1": 1750,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000,
+    "live": 8000
+   },
+   "mx": 25
+  },
+  {
+   "code": "FM7",
+   "number": 7,
+   "type": "static",
+   "name": "Southern rough",
+   "depth": 2.5,
+   "load": {
+    "h1": 1.13256,
+    "h10": 1.87308,
+    "h100": 1.50282,
+    "herb": 0,
+    "woody": 0.37026
+   },
+   "sav": {
+    "h1": 1750,
+    "herb": null,
+    "woody": 1500
+   },
+   "heat": {
+    "dead": 8000,
+    "live": 8000
+   },
+   "mx": 40
+  },
+  {
+   "code": "FM8",
+   "number": 8,
+   "type": "static",
+   "name": "Closed timber litter",
+   "depth": 0.2,
+   "load": {
+    "h1": 1.50282,
+    "h10": 1.00188,
+    "h100": 2.5047,
+    "herb": 0,
+    "woody": 0
+   },
+   "sav": {
+    "h1": 2000,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000,
+    "live": 8000
+   },
+   "mx": 30
+  },
+  {
+   "code": "FM9",
+   "number": 9,
+   "type": "static",
+   "name": "Hardwood litter",
+   "depth": 0.2,
+   "load": {
+    "h1": 2.91852,
+    "h10": 0.41382,
+    "h100": 0.15246,
+    "herb": 0,
+    "woody": 0
+   },
+   "sav": {
+    "h1": 2500,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000,
+    "live": 8000
+   },
+   "mx": 25
+  },
+  {
+   "code": "FM10",
+   "number": 10,
+   "type": "static",
+   "name": "Timber (litter and understory)",
+   "depth": 1,
+   "load": {
+    "h1": 3.00564,
+    "h10": 2.00376,
+    "h100": 5.0094,
+    "herb": 0,
+    "woody": 2.00376
+   },
+   "sav": {
+    "h1": 2000,
+    "herb": null,
+    "woody": 1500
+   },
+   "heat": {
+    "dead": 8000,
+    "live": 8000
+   },
+   "mx": 25
+  },
+  {
+   "code": "FM11",
+   "number": 11,
+   "type": "static",
+   "name": "Light logging slash",
+   "depth": 1,
+   "load": {
+    "h1": 1.50282,
+    "h10": 4.50846,
+    "h100": 5.51034,
+    "herb": 0,
+    "woody": 0
+   },
+   "sav": {
+    "h1": 1500,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000,
+    "live": 8000
+   },
+   "mx": 15
+  },
+  {
+   "code": "FM12",
+   "number": 12,
+   "type": "static",
+   "name": "Medium logging slash",
+   "depth": 2.3,
+   "load": {
+    "h1": 4.00752,
+    "h10": 14.02632,
+    "h100": 16.53102,
+    "herb": 0,
+    "woody": 0
+   },
+   "sav": {
+    "h1": 1500,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000,
+    "live": 8000
+   },
+   "mx": 20
+  },
+  {
+   "code": "FM13",
+   "number": 13,
+   "type": "static",
+   "name": "Heavy logging slash",
+   "depth": 3,
+   "load": {
+    "h1": 7.01316,
+    "h10": 23.04324,
+    "h100": 28.05264,
+    "herb": 0,
+    "woody": 0
+   },
+   "sav": {
+    "h1": 1500,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 8000,
+    "live": 8000
+   },
+   "mx": 25
+  }
+ ]
+}
