@@ -280,8 +280,17 @@ the 10 m to 20 ft step of section 5.1.
 | 0.30, or 0.35 in sparse forest or without trees | V-MAb, V-MMb, V-MH, V-Hb, V-Ha |
 | 0.40, or 0.45 in sparse forest or without trees | V-MAa, V-MMa |
 
-The document does not state how these factors were derived. They are not used yet: both modes
-compute the wind adjustment as in section 5.2.
+The document does not state how these factors were derived. In earlier work the same author
+computed wind adjustment factors for Portuguese forest types with the equations of Finney (1998), the
+method of section 5.2, from typical stand height, crown ratio and crown cover (Fernandes 2009). The
+factors therefore apply that method to typical Portuguese stands. **Argus mode** uses them for the
+Portuguese models (section 5.2); **Reference mode** does not.
+
+The guide does not define "sparse forest". Argus decides from the land cover class from which a cell's
+V- model is assigned. Shrubland, grassland and agricultural classes count as "without trees" and use
+the second value. Forest classes use the first value; the guide lists open or young stands among the
+places where V- models apply (Fernandes and Loureiro 2025, pp. 2–3). The November to April value of
+F-FOL and M-CAD is chosen from the date of the simulated hour.
 
 **Also in the 2025 edition**, not used by the spread model:
 - ranges of fine fuel load per model observed in the inventory plots;
@@ -292,8 +301,9 @@ compute the wind adjustment as in section 5.2.
 ### 2.5 Custom fuel models
 
 A region pack may add fuel models or replace standard ones by code. A model is accepted only if
-every field listed in 2.1 is present and within the range found in the standard sets; a file with
-any invalid model is refused as a whole.
+every field listed in 2.1 is present and within plausible ranges wide enough for the standard and
+Portuguese sets; a file with any invalid model is refused as a whole. The file format is described in
+docs/FORMATS.md.
 
 ### 2.6 Rate of spread adjustment factors
 
@@ -656,8 +666,10 @@ unsheltered WAF.
 $CR = 1$ where crown ratio is not known (the FARSITE assumption). Where no canopy data are available,
 all cells are treated as unsheltered.
 
-The Portuguese fuel models come with their own published factors (section 2.4). These are not used
-yet, in either mode.
+For the Portuguese fuel models, **Argus mode** uses the factors published with the models
+(Fernandes and Loureiro 2025; section 2.4). They multiply the 10 m wind directly, so the division by
+1.15 of section 5.1 is not applied, and no canopy correction is added: the choice of model and
+factor already accounts for the stand. **Reference mode** uses the rules above, as FlamMap would.
 
 ### 5.3 Wind limit
 
@@ -952,7 +964,7 @@ Each concession below changes the numerical method, not the physics, and its eff
 | Surface spread | Rothermel (1972) + Albini (1976a) | Same | — |
 | Fuel models | Standard 53; regional sets (Portugal: reference document, or simulation-file variant for comparisons) | Same | — |
 | 10 m → 20 ft wind | ÷ 1.15 | Same | — |
-| Wind adjustment factor | FARSITE/FlamMap rule | BehavePlus rule (sheltered only if $f > 0.05$) | Andrews (2012, p. 32) |
+| Wind adjustment factor | FARSITE/FlamMap rule | BehavePlus rule (sheltered only if $f > 0.05$); Portuguese models: published factors | Andrews (2012, p. 32); Fernandes and Loureiro (2025) |
 | Wind limit | Imposed on effective wind, $U_E \le 0.9\,I_R$ | Not imposed; $R_H \le U_E$ | Andrews et al. (2013) |
 | Wind–slope | Vector addition | Same | — |
 | Fire shape | Finney (1998), capped at 8 | Same | — |
@@ -1058,8 +1070,6 @@ switchable and listed in the results when used.
   This needs canopy layers: canopy base height, canopy bulk density, cover and height, and foliar
   moisture content.
 - **Spotting** from burning trees (Albini 1979).
-- **Portuguese wind adjustment factors** (section 2.4), as an option for the Portuguese models,
-  once their derivation is documented.
 - **Shrubland spread models** run alongside Rothermel, never replacing it silently: the generic
   shrubland model of Anderson et al. (2015), developed from experimental fires in Australia, New
   Zealand, Europe and South Africa; and the Portuguese shrubland model of Fernandes (2001), whose
@@ -1151,6 +1161,8 @@ original reports (section 1.4).
   simulação* (version v2). Zenodo. Licence CC BY 4.0. https://doi.org/10.5281/zenodo.15031117
 - Fernandes, P.; Gonçalves, H.; Loureiro, C.; Fernandes, M.; Costa, T.; Cruz, M.G.; Botelho, H. 2009.
   Modelos de combustível florestal para Portugal. Conference poster, theme 3, pp. 348–354.
+- Fernandes, P.M. 2009. Combining forest structure data and fuel modelling to classify fire hazard
+  in Portugal. *Annals of Forest Science* 66: 415. https://doi.org/10.1051/forest/2009013
 - Fernandes, P.; Loureiro, C. 2021. *Modelos de combustível florestal para Portugal. Documento de
   referência, versão de 2021.* Vila Real: Universidade de Trás-os-Montes e Alto Douro, Departamento
   de Ciências Florestais e Arquitetura Paisagista.

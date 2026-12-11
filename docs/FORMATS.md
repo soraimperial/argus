@@ -49,3 +49,16 @@ Written by `tools/calibration/calibrate.py`: `params` (inside the ranges in `PAR
 
 ## Translations: `site/locales/en.json` and `pt.json`
 Same keys in both, none empty. Nothing on screen is written directly in the code.
+
+## Fuel models: `regions/<id>/fuels.json`
+Read by `site/js/fuels.js`; a file with any problem is refused as a whole. Fields:
+- `format` `"argus-fuel-models"`, `version` 1, `name`, `source` (where every value comes from), optional `licence`, `typeSource`.
+- `units`: exactly `{"depth":"m","load":"t/ha","sav":"1/m","heat":"kJ/kg","mx":"%"}` or
+  `{"depth":"ft","load":"ton/ac","sav":"1/ft","heat":"Btu/lb","mx":"%"}`.
+- `models`: list of `{code, number, type ("static"|"dynamic"), depth, load {h1,h10,h100,herb,woody},
+  sav {h1,herb,woody} (null where there is no load), heat {dead,live}, mx, waf?}`.
+  `waf` (optional): `{value}` plus at most one of `novToApr` or `noTrees`; multiplies the 10 m open wind.
+- 10-h and 100-h SAV, mineral contents and particle density are not in the file: the Scott and
+  Burgan (2005) constants apply to every model.
+- `variants` (optional): `[{name, source, changes: {code: {field: value}}}]`, changes to named models,
+  used for comparisons with other systems.
