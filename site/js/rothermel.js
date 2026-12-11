@@ -22,7 +22,7 @@ function checkMoisture(m) {
 function particles(model, m) {
   const { load, sav } = model;
   let T = 0;
-  if (model.type === 'dynamic' && load.herb > 0) T = Math.min(1, Math.max(0, -1.11 * m.herb + 1.33));
+  if (model.type === 'dynamic' && load.herb > 0) T = Math.min(1, Math.max(0, (1.2 - m.herb) / 0.9));
   const dead = [
     { w: load.h1, s: sav.h1, M: m.h1 },
     { w: load.h10, s: model.sav10, M: m.h10 },

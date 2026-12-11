@@ -30,13 +30,24 @@ test('GR1 wind limit example of Andrews (2018, p. 83)', () => {
   assert.equal(Number((0.9 * ref.reactionIntensity / MPH).toFixed(1)), 1.6, 'wind limit 1.6 mi/h');
   assert.ok(ref.windLimited);
   assert.equal(Number(ref.rateHead.toFixed(1)), 0.7, 'with the limit');
-  // Andrews prints 8.2 ft/min; Argus gives 8.12. Within one unit of the printed digit; to be
-  // settled against BehavePlus 7 (SPREAD_MODEL.md, section 12).
-  assert.ok(Math.abs(arg.rateHead - 8.2) <= 0.1, `without the limit: ${arg.rateHead}`);
+  // Andrews prints 8.2 ft/min; BehavePlus 7.1.4 gives 59.5 ch in 8 h, i.e. 8.18 ft/min.
+  assert.ok(Math.abs(arg.rateHead - 8.18) <= 0.03, `without the limit: ${arg.rateHead}`);
   assert.ok(!arg.windLimited);
   // with the limit, rate is the same for any wind above it
   const ref20 = surfaceFire({ model: sb.get('GR1'), moisture: dry, wind: 20 * MPH, mode: 'reference' });
   assert.ok(Math.abs(ref20.rateHead - ref.rateHead) < 1e-9);
+});
+
+test('herbaceous curing transfer: exact formula, limits, bad input', () => {
+  const gr1 = sb.get('GR1');
+  const T = (herb) => surfaceFire({ model: gr1, moisture: { ...dry, herb } }).herbTransferred;
+  assert.ok(Math.abs(T(0.6) - 2 / 3) < 1e-12);
+  assert.ok(Math.abs(T(0.3) - 1) < 1e-12);
+  assert.equal(T(0.2), 1);
+  assert.equal(T(1.2), 0);
+  assert.equal(T(2), 0);
+  assert.throws(() => surfaceFire({ model: gr1, moisture: { ...dry, herb: 'x' } }));
+  assert.throws(() => surfaceFire({ model: gr1, moisture: { ...dry, herb: 5 } }));
 });
 
 test('no wind and no slope: a circle, no direction, no division by zero', () => {

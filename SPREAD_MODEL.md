@@ -174,12 +174,16 @@ In dynamic models (Scott and Burgan 2005) part of the live herbaceous load is mo
 herbaceous class as the herbaceous fuel cures. The fraction transferred is
 
 $$
-T \;=\; -1.11\,M_{\text{herb}} \;+\; 1.33, \qquad 0 \le T \le 1,
+T \;=\; \frac{1.2 - M_{\text{herb}}}{0.9}, \qquad 0 \le T \le 1,
 $$
 
-where $M_{\text{herb}}$ is live herbaceous moisture as a fraction (Burgan 1979, as given in Andrews
-2018, Table 7). The formula takes a fraction, not a percentage: 60% is entered as 0.60, which gives
-$T = 0.664$. All load is transferred at 30% moisture or less ($T = 1$), none at 120% or more ($T = 0$). The transferred load keeps the live herbaceous surface-area-to-volume ratio and takes
+where $M_{\text{herb}}$ is live herbaceous moisture as a fraction. The formula takes a fraction, not a
+percentage: 60% is entered as 0.60, which gives $T = 0.667$. Andrews (2018, Table 7) prints the
+rounded form $T = -1.11\,M_{\text{herb}} + 1.33$ and credits Burgan (1979), which was not read. The
+exact form used here is the straight line through the two end points that Scott and Burgan (2005)
+state (all load at 30%, none at 120%). It reproduces their 67% transferred at 60% moisture and the
+BehavePlus 7.1.4 result for GR1 (section 12); the rounded form gives 66.4% and 0.7% less spread
+rate. The exact form is used in both Reference and Argus modes (section 11). All load is transferred at 30% moisture or less ($T = 1$), none at 120% or more ($T = 0$). The transferred load keeps the live herbaceous surface-area-to-volume ratio and takes
 the moisture of the dead 1-h class (Scott and Burgan 2005). Static models never transfer load.
 
 ### 2.4 Regional fuel models: Portugal
@@ -965,6 +969,7 @@ Each concession below changes the numerical method, not the physics, and its eff
 |---|---|---|---|
 | Surface spread | Rothermel (1972) + Albini (1976a) | Same | — |
 | Fuel models | Standard 53; regional sets (Portugal: reference document, or simulation-file variant for comparisons) | Same | — |
+| Herbaceous curing transfer (dynamic models) | $T = (1.2 - M)/0.9$, not the rounded printed form | Same | Scott and Burgan (2005) end points; BehavePlus 7.1.4 run (2.3) |
 | 10 m → 20 ft wind | ÷ 1.15 | Same | — |
 | Wind adjustment factor | FARSITE/FlamMap rule | BehavePlus rule (sheltered only if $f > 0.05$); Portuguese models: published factors | Andrews (2012, p. 32); Fernandes and Loureiro (2025) |
 | Wind limit | Imposed on effective wind, $U_E \le 0.9\,I_R$ | Not imposed; $R_H \le U_E$ | Andrews et al. (2013) |
@@ -1010,7 +1015,7 @@ grid are counted and reported, because their area is underestimated.
 |---|---|---|
 | Characteristic surface-area-to-volume ratio, bulk density and relative packing ratio, models 1–13 | Values of Table 8a | Andrews (2018, p. 31) |
 | Same for the 40 Scott and Burgan models | Values of Tables 8b–8c | Andrews (2018) |
-| GR1, 8% dead, 100% live moisture, no slope, 9 mi/h midflame wind | 8.2 ft/min without wind limit; 0.7 ft/min with it; limit 1.6 mi/h. Argus: 8.12, 0.69 and 1.62. The 1% difference without the limit is open, to be settled against BehavePlus 7 | Andrews (2018, p. 83) |
+| GR1, 8% dead, 100% live moisture, no slope, 9 mi/h midflame wind | 8.2 ft/min without wind limit; 0.7 ft/min with it; limit 1.6 mi/h. Argus: 8.17, 0.70 and 1.63. BehavePlus 7.1.4 (20-ft wind 9 mi/h, wind adjustment factor 1, 8 h): spread distance 59.5 ch, i.e. 8.17–8.19 ft/min; Argus is 0.1% below the lower bound of that rounding range | Andrews (2018, p. 83); BehavePlus 7.1.4 |
 | GR1 characteristic surface-area-to-volume ratio and bulk density | 2,054 ft⁻¹ and 0.05 lb/ft³ | Andrews (2018, Table 8b) |
 | Daytime 1-h moisture: 80 °F, 20% RH, 35% north slope, exposed, August, 13:00 | 6%; 4% at 1200 ft lower on an east slope; 7% if shaded | Rothermel (1983, p. 20) |
 | Nighttime 1-h moisture: 60 °F, 50% RH, north aspect, 23:00 | 10%; 9% at 700 ft higher on a south slope; 22% at 1500 ft lower under an inversion | Rothermel (1983, p. 20) |
