@@ -62,3 +62,17 @@ Read by `site/js/fuels.js`; a file with any problem is refused as a whole. Field
   Burgan (2005) constants apply to every model.
 - `variants` (optional): `[{name, source, changes: {code: {field: value}}}]`, changes to named models,
   used for comparisons with other systems.
+
+## Moisture tables: `tables/rothermel-1983-fine-dead-moisture.json`
+Read by `site/js/moisture.js`; a file with any problem is refused as a whole. Fields:
+- `format` `"argus-moisture-tables"`, `version` 1, `name`, `source`, `licence`, `units` (temperature in °F, elevation in ft, moisture in percent).
+- `dayReference` and `nightReference`: six temperature classes, each with 21 humidity values (classes of 5%, then 100% on its own). Night values may be the text `"25+"`.
+- `mayJulyCorrections`, `febAprAugOctCorrections`, `novJanCorrections`: daytime corrections. `exposed` is by aspect (`N`, `E`, `S`, `W`) and slope class (`"0-30"`, `"31+"`). `shaded` is by aspect. Each list has 18 values: six two-hour blocks from 08:00, each with three elevation classes (below, within, above the weather site).
+- `nightInversionCorrections`: `{"N+E": [...], "S+W": [...]}`, 18 values each (six two-hour blocks from 20:00 × three elevation classes). Used only under a stated inversion.
+
+## Moisture scenarios: `tables/scott-burgan-2005-moisture-scenarios.json`
+Read by `site/js/moisture.js`; a file with any problem is refused as a whole. Fields:
+- `format` `"argus-moisture-scenarios"`, `version` 1, `name`, `source`, `licence`, `units`.
+- `dead`: scenarios `D1` to `D4`, each `{label, h1, h10, h100}`.
+- `live`: scenarios `L1` to `L4`, each `{label, herb, woody}`.
+- All values are percent of dry weight, from 1 to 300.
