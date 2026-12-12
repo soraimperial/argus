@@ -131,3 +131,57 @@ test('burnt bounds: the box around reached cells; null when nothing burnt', () =
   assert.throws(() => burntBounds(T, 5, 5));
   assert.throws(() => burntBounds(null, 6, 6));
 });
+
+const { classes } = read('regions/portugal/crosswalk-cos2025.json');
+const cl = (code) => classes.findIndex((c) => c.code === code);
+// 31 x 31 cells of one class, changed where paint(x, y) returns another code (or -1: nothing on the map).
+const cover = (code, paint = () => null) => ({
+  classes, group: 'portugal',
+  cls: Int16Array.from({ length: 961 }, (_, i) => {
+    const other = paint(i % 31, Math.floor(i / 31));
+    return other === -1 ? -1 : cl(other || code);
+  }),
+});
+const mapped = (landcover, over = {}) => buildJob({ choice, choices, grid, terrain, weather, startIndex: 0, landcover, ...over });
+
+test('land cover: each cell takes the model and tree mark of its class', () => {
+  const job = mapped(cover('6.1.1.1', (x) => (x > 20 ? '5.1.2.1' : null)));
+  assert.deepEqual(job.models.map((m) => m.code), ['V-MAa', 'M-PIN']);
+  assert.deepEqual([job.fuel[0], job.fuel[30]], [1, 2]);
+  assert.deepEqual([job.noTrees[0], job.noTrees[30]], [1, 0]); // shrubland: scattered trees at most; pine forest
+  const T = simulateRothermel(job);
+  assert.equal(T[15 * 31 + 15], 0);
+  assert.ok(T[15 * 31 + 17] < 1e9);
+});
+
+test('land cover: the fuel menu is not used', () => {
+  const job = mapped(cover('6.1.1.1'), { choice: { ...choice, fuelId: undefined, noTrees: undefined } });
+  assert.deepEqual(job.models.map((m) => m.code), ['V-MAa']);
+});
+
+test('land cover: water, ground outside the map and cells without height do not burn', () => {
+  const noData = new Uint8Array(961); noData[15 * 31 + 14] = 1;
+  // A river north to south east of the start, and nothing mapped along the northern rows.
+  const job = mapped(cover('6.1.1.1', (x, y) => (y < 3 ? -1 : x === 18 ? '9.1.1.1' : null)), { terrain: { Z: terrain.Z, noData } });
+  assert.deepEqual([job.fuel[0], job.fuel[15 * 31 + 18], job.fuel[15 * 31 + 14]], [0, 0, 0]);
+  const T = simulateRothermel(job);
+  for (let y = 3; y < 31; y++) assert.equal(T[y * 31 + 25], 1e9, `row ${y}: across the river`);
+  assert.equal(T[1 * 31 + 15], 1e9);
+});
+
+test('land cover: a fire cannot start where nothing burns, and bad input is refused', () => {
+  const start = (other) => cover('6.1.1.1', (x, y) => (x === 15 && y === 15 ? other : null));
+  assert.throws(() => mapped(start('7.1.2.1')), (e) => e.code === 'NO_FUEL');
+  assert.throws(() => mapped(start(-1)), (e) => e.code === 'OUTSIDE_MAP');
+  assert.throws(() => mapped(cover('9.3.4.1')), (e) => e.code === 'NO_FUEL');
+  const ok = cover('6.1.1.1');
+  assert.throws(() => mapped({ ...ok, cls: new Int16Array(10) }), /match the grid/);
+  assert.throws(() => mapped({ ...ok, cls: undefined }), /match the grid/);
+  assert.throws(() => mapped({ ...ok, classes: null }), /missing/);
+  assert.throws(() => mapped({ ...ok, cls: new Int16Array(961).fill(500) }), /unknown land cover class/);
+  assert.throws(() => mapped({ ...ok, group: 'nowhere' }), /not loaded/);
+});
+
+test('land cover: every burnable class of the COS2025 crosswalk has a loaded model', () => {
+  for (const c of classes.filter((k) => k.fuel !== null)) assert.equal(mapped(cover(c.code)).models[0].code, c.fuel, c.code);
+});
