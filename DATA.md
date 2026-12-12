@@ -16,7 +16,7 @@ Each source keeps its own licence. Nothing goes into Argus before it has a row h
 | Burnt-area perimeters, Portugal | ICNF | Not confirmed as open. Keep in your own browser, never in this repository | To check |
 | Fire danger (FWI), Portugal | IPMA | Not confirmed as open | To check |
 | Aerial photos, Portugal | DGT Ortofotos 25 cm 2025, WMS (shown, not read) | CC BY 4.0, credit DGT | Yes: dados.gov.pt record read 2026-12-12 |
-| Recent satellite pictures, world | NASA GIBS, Harmonized Landsat Sentinel-2 (shown, not read) | NASA open data; acknowledgment requested | Partly: acknowledgment wording from search results; read the GIBS page |
+| Recent satellite pictures, world | NASA GIBS, Harmonized Landsat Sentinel-2 (shown, not read) | NASA open data; acknowledgment requested | Partly: the GIBS page itself not read yet |
 | Terrain | Mapterhorn elevation tiles (Copernicus GLO-30 worldwide; DGT for mainland Portugal) | No licence of its own: each source keeps its licence (GLO-30 free with a required notice; DGT CC BY 4.0). Endpoint may be used by other sites, no rate limit, no uptime promise; keeps request data up to 30 days | Partly: Mapterhorn FAQ and Copernicus notice read 2026-12-12; DGT licence to check |
 
 The machine-readable list is in `regions/*/layers.json`; run the access check in `tools/probe` before marking a layer as checked.

@@ -1,5 +1,3 @@
-import { checkCrosswalk } from '../site/js/validate.js';
-import { maskIrrigated, withIrrigated } from '../site/js/irrigation.js';
 // Land cover reading, with made-up pictures: no network and no browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,6 +6,8 @@ import {
   pixelsPerCell, mapUrl, classifyPixels, cellClasses, gridLandcover, MAX_PICTURE_BYTES,
 } from '../site/js/landcover.js';
 import { gridAround } from '../site/js/geo.js';
+import { checkCrosswalk } from '../site/js/validate.js';
+import { maskIrrigated, withIrrigated } from '../site/js/irrigation.js';
 
 const classes = [{ colour: '#FF0000' }, { colour: '#00ff00' }, { colour: '#0000FF' }];
 const COLOURS = { a: [255, 0, 0, 255], b: [0, 255, 0, 255], c: [0, 0, 255, 255], '.': [0, 0, 0, 0], '?': [9, 9, 9, 255] };

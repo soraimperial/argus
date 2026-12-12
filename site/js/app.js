@@ -43,7 +43,7 @@ const state = {
   countries: null, terrain: null, tiles: new Map(), terrainCtrl: null, height: null, slope: null, startMarker: null,
   pictureDate: daysAgo(NEWEST_DAYS_BACK), pictureNote: '', pictureCtrl: null, mapIds: new Map(), // mapIds: layer id -> ids of its layers on the map
   run: null, // { start, hours } of the last run at this point: the weather table then shows those hours
-  land: null, cover: null, // land: { url, crosswalk, attribution }; cover: what is at the clicked point
+  land: null, cover: null, // land: { url, crosswalk, classes, irrigated }; cover: what is at the clicked point
 };
 
 /** boxed: a red warning box, for a fire that cannot start where the point is. */
