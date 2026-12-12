@@ -455,10 +455,15 @@ misstates the grass fuels.
 **Irrigated farmland** should not burn. COS does not separate it from rainfed temporary crops (class 2.1.1.1),
 so this needs a second layer (Sá et al. use CORINE Land Cover); until then the class takes V-Hb.
 
-**Tree cover** for the second wind factor of the V- models (section 2.4): agroforestry, shrubland, grassland and
-farmland use the value for sparse forest or no trees; forest classes use the first value.
+**Tree cover** for the second wind factor of the V- models (section 2.4) follows the class definitions of COS2025
+(Direção-Geral do Território, 2026). Forest classes (5.x: trees of at least 5 m covering at least 10 %, or able to)
+use the first value. All other burnable classes use the value for sparse forest or no trees, many of which do hold
+trees: agroforestry and silvopastoral land (4.x, trees covering at least 10 %), orchards and olive groves, alone or
+over crops (2.2.2.x, 2.2.3.x, 2.3.1.2, 2.3.1.3), and pasture, shrubland and sparse vegetation (scattered trees under
+10 %). Temporary crops and vineyards (2.1.1.1, 2.2.1.1, 2.3.1.1) are taken as treeless.
 
-**Not yet covered:** fuel changes after fire, open stands within forest classes, and land outside mainland
+**Not yet covered:** fuel changes after fire, forest left without trees by cutting or fire (COS keeps it as forest),
+open stands within forest classes, and land outside mainland
 Portugal. Fuel models that follow stand structure measured by airborne lidar or satellite, instead of a fixed
 value per class, are future work.
 
@@ -1486,6 +1491,8 @@ original reports (section 1.4).
 - Cruz, M.G.; Alexander, M.E. 2019. The 10% wind speed rule of thumb for estimating a wildfire's
   forward rate of spread in forests and shrublands. *Annals of Forest Science* 76: 44.
   https://doi.org/10.1007/s13595-019-0829-8
+- Direção-Geral do Território. 2026. *Especificações técnicas da Série 2 da Carta de Uso e Ocupação
+  do Solo (COS) de Portugal Continental.* Relatório Técnico. Direção-Geral do Território.
 - Fernandes, P.A.M. 2001. Fire spread prediction in shrub fuels in Portugal. *Forest Ecology and
   Management* 144: 67–74.
 - Fernandes, P. 2025. *Modelos nacionais de combustível: documento de referência e ficheiros para

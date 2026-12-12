@@ -89,8 +89,51 @@ export function checkRegion(r, knownLayerIds = null) {
       if (knownLayerIds) need(knownLayerIds.has(id), `${name}: layer "${id}" is not in any layers file`);
     }
   }
-  need(r.fuel === null || (isObj(r.fuel) && isStr(r.fuel.crosswalk)), `${name}: fuel must be null or { crosswalk: "file.csv" }`);
+  need(r.fuel === null || (isObj(r.fuel) && isStr(r.fuel.crosswalk)), `${name}: fuel must be null or { crosswalk: "file.json" }`);
   need(r.calibration === null || isStr(r.calibration), `${name}: calibration must be null or a file name`);
+  return problems;
+}
+
+const LANDCOVER_KEYS = ['format', 'version', 'name', 'source', 'layer', 'classes'];
+const CLASS_KEYS = ['code', 'name', 'colour', 'fuel', 'trees'];
+const CODE_RE = /^\d{1,2}(\.\d{1,2}){0,5}$/;
+const COLOUR_RE = /^#[0-9a-f]{6}$/i;
+
+/**
+ * A crosswalk from land cover classes to fuel models. fuelCodes: a Set of the model codes it may use.
+ * The map is read by colour, so every class needs its own.
+ */
+export function checkCrosswalk(x, fuelCodes) {
+  if (!isObj(x)) return ['crosswalk is not an object'];
+  const { problems, need } = collector();
+  for (const k of Object.keys(x)) need(LANDCOVER_KEYS.includes(k), `unknown field "${k}"`);
+  need(x.format === 'argus-landcover' && x.version === 1, 'format must be argus-landcover, version 1');
+  for (const k of ['name', 'source', 'layer']) need(isStr(x[k]), `${k} must be text`);
+  if (!Array.isArray(x.classes) || x.classes.length < 1 || x.classes.length > 1000) {
+    problems.push('classes must be a list of 1 to 1000 classes');
+    return problems;
+  }
+  const codes = new Set();
+  const colours = new Set();
+  x.classes.forEach((c, i) => {
+    if (!isObj(c)) { problems.push(`class ${i + 1} is not an object`); return; }
+    const at = `class ${typeof c.code === 'string' ? c.code : i + 1}`;
+    for (const k of Object.keys(c)) need(CLASS_KEYS.includes(k), `${at}: unknown field "${k}"`);
+    need(typeof c.code === 'string' && CODE_RE.test(c.code), `${at}: code must be numbers joined by dots`);
+    need(!codes.has(c.code), `${at}: code used twice`);
+    codes.add(c.code);
+    need(isStr(c.name), `${at}: name must be text`);
+    if (typeof c.colour !== 'string' || !COLOUR_RE.test(c.colour)) problems.push(`${at}: colour must look like #1a2b3c`);
+    else {
+      need(!colours.has(c.colour.toLowerCase()), `${at}: colour used twice`);
+      colours.add(c.colour.toLowerCase());
+    }
+    if (c.fuel === null) need(c.trees === undefined, `${at}: a class that does not burn has no trees field`);
+    else {
+      need(typeof c.fuel === 'string' && fuelCodes.has(c.fuel), `${at}: fuel must be null (does not burn) or a known fuel model`);
+      need(['forest', 'sparse', 'none'].includes(c.trees), `${at}: trees must be forest, sparse or none`);
+    }
+  });
   return problems;
 }
 

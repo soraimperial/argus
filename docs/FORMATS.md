@@ -1,6 +1,6 @@
 # Argus formats
 
-Five small formats hold the project together. Each has a checker in `site/js/validate.js`,
+Small formats hold the project together. Most have a checker in `site/js/validate.js`,
 and `npm test` checks every file in the repository against them.
 
 ## Region pack: `regions/<id>/region.json`
@@ -16,7 +16,7 @@ Where a pack applies and what it switches on. Portugal is a pack under `world`; 
 | `defaultLanguage` | `en` or `pt` |
 | `features` | On/off switches: layers, simulator, inspector, risk, statistics, early_warning, news, cameras, radio |
 | `layers` | Ids from any `layers.json` |
-| `fuel` | `null` or `{ "crosswalk": "file.csv" }` |
+| `fuel` | `null` or `{ "crosswalk": "file.json" }`, a land cover crosswalk in the same folder |
 | `calibration` | `null` or a calibration file in the same folder |
 
 Features not listed are off. This is how Argus starts as "layers + simulator" and grows without rewrites.
@@ -61,6 +61,16 @@ Read by `site/js/fuels.js`; a file with any problem is refused as a whole. Field
   Burgan (2005) constants apply to every model.
 - `variants` (optional): `[{name, source, changes: {code: {field: value}}}]`, changes to named models,
   used for comparisons with other systems.
+
+## Land cover crosswalk: `regions/<id>/crosswalk-*.json`
+Turns the classes of a land cover map into fuel models. Checked by `checkCrosswalk`; a file with any problem is
+refused as a whole. Fields:
+- `format` `"argus-landcover"`, `version` 1, `name`, `source`, `layer` (the map service layer it was made for).
+- `classes`: list of `{code, name, colour, fuel, trees}`. `colour` is the class colour in the map legend (`#rrggbb`);
+  the map is read by colour, so each class has its own. `fuel` is a model code from the region's `fuels.json`, or
+  `null` where the ground does not burn.
+- `trees`, only where `fuel` is not `null`: `forest`, `sparse` (scattered or orchard trees) or `none`, from the
+  class definition. `sparse` and `none` take the second wind factor of models that have one (`noTrees`).
 
 ## Moisture tables: `tables/rothermel-1983-fine-dead-moisture.json`
 Read by `site/js/moisture.js`; a file with any problem is refused as a whole. Fields:

@@ -10,6 +10,6 @@
     "simulator": true
   },
   "layers": [],
-  "fuel": null,
+  "fuel": { "crosswalk": "crosswalk-cos2025.json" },
   "calibration": null
 }

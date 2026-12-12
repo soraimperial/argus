@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { checkRegion, checkLayer, checkLocales, checkFire, isHttpsUrl } from '../site/js/validate.js';
+import { checkRegion, checkLayer, checkLocales, checkFire, checkCrosswalk, isHttpsUrl } from '../site/js/validate.js';
 
 const root = new URL('../', import.meta.url);
 const read = (p) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
@@ -51,4 +51,50 @@ test('validators reject bad things', () => {
   assert.ok(checkFire({ id: 'a', lon: -8, lat: 40, time: '2026-08-01 14:30', source: 'viirs' }).length, 'time without zone');
   assert.ok(checkFire({ id: 'a', lon: 200, lat: 40, time: '2026-08-01T14:30:00Z', source: 'x' }).length);
   assert.ok(checkLocales({ a: 'x' }, { b: 'y' }).length === 2);
+});
+
+test('land cover crosswalk files', () => {
+  for (const r of regions) {
+    const { fuel } = read(`regions/${r}/region.json`);
+    if (!fuel) continue;
+    const codes = new Set(read(`regions/${r}/fuels.json`).models.map((m) => m.code));
+    assert.deepEqual(checkCrosswalk(read(`regions/${r}/${fuel.crosswalk}`), codes), [], r);
+  }
+});
+
+test('COS2025 crosswalk: all classes, trees as the class definitions allow', () => {
+  const { classes } = read('regions/portugal/crosswalk-cos2025.json');
+  assert.equal(classes.length, 102);
+  const of = (code) => classes.find((c) => c.code === code);
+  for (const c of classes.filter((k) => k.fuel !== null)) {
+    assert.equal(c.trees === 'forest', c.code.startsWith('5.'), c.code);
+    if (/^(4\.|2\.2\.2\.|2\.2\.3\.)/.test(c.code)) assert.equal(c.trees, 'sparse', c.code);
+  }
+  assert.equal(of('2.2.1.1').trees, 'none');
+  assert.equal(of('5.1.1.1').fuel, 'M-ESC');
+  assert.equal(of('5.1.1.3').fuel, 'M-CAD');
+  assert.equal(of('9.3.4.1').fuel, null);
+});
+
+test('crosswalk check rejects bad files', () => {
+  const codes = new Set(['V-Hb']);
+  const cls = { code: '1.1', name: 'x', colour: '#010203', fuel: 'V-Hb', trees: 'none' };
+  const file = { format: 'argus-landcover', version: 1, name: 'x', source: 'x', layer: 'x', classes: [cls] };
+  assert.deepEqual(checkCrosswalk(file, codes), []);
+  const bad = (change, what) => assert.ok(checkCrosswalk({ ...file, classes: [{ ...cls, ...change }] }, codes).some((p) => what.test(p)), String(what));
+  bad({ fuel: 'M-XXX' }, /known fuel model/);
+  bad({ fuel: undefined }, /known fuel model/);
+  bad({ fuel: null }, /no trees field/);
+  bad({ trees: undefined }, /forest, sparse or none/);
+  bad({ colour: 'red' }, /colour must look/);
+  bad({ code: '<b>' }, /numbers joined/);
+  bad({ name: '' }, /name must be text/);
+  bad({ extra: 1 }, /unknown field/);
+  const two = (change) => checkCrosswalk({ ...file, classes: [cls, { ...cls, code: '1.2', colour: '#040506', ...change }] }, codes);
+  assert.deepEqual(two({}), []);
+  assert.ok(two({ code: '1.1' }).some((p) => /code used twice/.test(p)));
+  assert.ok(two({ colour: '#010203' }).some((p) => /colour used twice/.test(p)));
+  for (const x of [null, [], { ...file, classes: [] }, { ...file, classes: [null] }, { ...file, version: 2 }]) {
+    assert.ok(checkCrosswalk(x, codes).length);
+  }
 });
