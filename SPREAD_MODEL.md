@@ -1053,7 +1053,10 @@ over all paths from the ignition.
 
 There is no upper limit on slope: a near-vertical cell has a large $\tan\varphi_k$ and a long ground
 distance, and Rothermel's slope factor grows with $\tan^2\varphi_k$. No published ceiling for cliffs
-is known to the authors; none is applied.
+is known to the authors; none is applied. No published model describes fire spread on a wall, so the
+rates a model gives on slopes steeper than about 70° (a rise of three over one) are formal
+extrapolations of the equations, not predictions. Read them as "the fire crosses at once". In Argus
+mode the rate cap of section 5.3 limits them, but they stay far above any rate seen in reality.
 
 FlamMap computes travel times between cell corners, on a lattice whose spacing the user chooses
 independently of the input data (Finney 2006, p. 215). Argus places nodes at cell centres, with the
