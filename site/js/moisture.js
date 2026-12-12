@@ -86,6 +86,25 @@ export function fineDeadMoisture(tables, p) {
 }
 
 /**
+ * Dead moisture for every hour of a weather series (the shape returned by weather.js parseForecast: time in ms UTC, temp, rh).
+ * The tables want local time of day and month, so each UTC time is moved to mean solar time (longitude / 15 hours).
+ * site: { latitude, longitude, aspect, slopePercent, shaded, elevationDiffM, inversion }.
+ * Returns one entry per hour: { time, moisture, atLeast, approximation } or { time, moisture: null, reason }.
+ */
+export function moistureSeries(tables, wx, site) {
+  if (wx === null || typeof wx !== 'object' || !Array.isArray(wx.time) || !Array.isArray(wx.temp) || !Array.isArray(wx.rh) ||
+    wx.time.length < 1 || wx.temp.length !== wx.time.length || wx.rh.length !== wx.time.length) invalid('weather needs time, temp and rh of equal length');
+  if (site === null || typeof site !== 'object') invalid('site must be an object');
+  const lon = num(site.longitude, 'longitude', -180, 180);
+  return wx.time.map((t, i) => {
+    if (typeof t !== 'number' || !Number.isFinite(t)) invalid('weather time must be a number');
+    const solar = new Date(t + (lon / 15) * 3600_000);
+    const r = deadFuelMoisture(tables, { ...site, tempC: wx.temp[i], rh: wx.rh[i], month: solar.getUTCMonth() + 1, hour: solar.getUTCHours() });
+    return { time: t, ...r };
+  });
+}
+
+/**
  * 1-h, 10-h and 100-h dead moisture as fractions for rothermel.js. Rothermel (1983, p. 14): 10-h = 1-h + 1 point, 100-h = 1-h + 2 points
  * (a first approximation). Returns null when the tables do not apply.
  */

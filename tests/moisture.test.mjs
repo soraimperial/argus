@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loadMoistureTables, fineDeadMoisture, deadFuelMoisture, MoistureError } from '../site/js/moisture.js';
+import { loadMoistureTables, fineDeadMoisture, deadFuelMoisture, moistureSeries, MoistureError } from '../site/js/moisture.js';
 
 const json = JSON.parse(readFileSync(new URL('../tables/rothermel-1983-fine-dead-moisture.json', import.meta.url), 'utf8'));
 const T = loadMoistureTables(json);
@@ -81,6 +81,50 @@ test('bad table files are refused whole', () => {
   assert.throws(() => loadMoistureTables(bad), MoistureError);
   bad = copy(); delete bad.nightInversionCorrections['S+W'];
   assert.throws(() => loadMoistureTables(bad), MoistureError);
+});
+
+// Hourly series: UTC times are moved to mean solar time (longitude / 15 hours) before the tables are read.
+const site = { latitude: 40, longitude: -8, aspect: 0, slopePercent: 10, shaded: false, elevationDiffM: 0, inversion: false };
+const wxAt = (iso, temp = 25, rh = 30) => ({ time: [Date.parse(iso)], temp: [temp], rh: [rh] });
+
+test('series: same weather, one entry per hour, with the time kept', () => {
+  const wx = { time: [Date.parse('2026-08-10T12:00:00Z'), Date.parse('2026-08-10T13:00:00Z')], temp: [25, 27], rh: [30, 25] };
+  const s = moistureSeries(T, wx, site);
+  assert.equal(s.length, 2);
+  assert.equal(s[1].time, wx.time[1]);
+  // 13:00 UTC at 8 W is 12:28 solar time: hour 12.
+  assert.deepEqual(s[1].moisture, deadFuelMoisture(T, { ...site, tempC: 27, rh: 25, month: 8, hour: 12 }).moisture);
+});
+
+test('series: UTC is converted to solar time (08:00 UTC is 07:28 at 8 W, night table; at 0 E it is 08:00, day table)', () => {
+  const wx = wxAt('2026-08-10T08:00:00Z');
+  const west = moistureSeries(T, wx, { ...site, longitude: -8 })[0];
+  const east = moistureSeries(T, wx, { ...site, longitude: 0 })[0];
+  assert.deepEqual(west.moisture, deadFuelMoisture(T, { ...site, tempC: 25, rh: 30, month: 8, hour: 7 }).moisture);
+  assert.deepEqual(east.moisture, deadFuelMoisture(T, { ...site, tempC: 25, rh: 30, month: 8, hour: 8 }).moisture);
+});
+
+test('series: the month follows the solar date, not the UTC date', () => {
+  // 31 July 22:00 UTC at 150 E is 1 August 08:00 solar time: August group, day table.
+  const s = moistureSeries(T, wxAt('2026-07-31T22:00:00Z'), { ...site, longitude: 150 })[0];
+  assert.deepEqual(s.moisture, deadFuelMoisture(T, { ...site, tempC: 25, rh: 30, month: 8, hour: 8 }).moisture);
+});
+
+test('series: where the tables do not apply the hour has no value and a reason', () => {
+  const s = moistureSeries(T, wxAt('2026-08-10T12:00:00Z', 25, 30), { ...site, latitude: -20 })[0];
+  assert.equal(s.moisture, null);
+  assert.equal(s.reason, 'southern-hemisphere');
+});
+
+test('series: bad input is refused', () => {
+  const ok = wxAt('2026-08-10T12:00:00Z');
+  for (const bad of [null, 'x', {}, { ...ok, rh: [] }, { ...ok, temp: [20, 21] }, { time: [], temp: [], rh: [] },
+    { ...ok, time: [NaN] }, { ...ok, time: ['2026'] }, { ...ok, temp: ['20'] }, { ...ok, rh: [101] }]) {
+    assert.throws(() => moistureSeries(T, bad, site), MoistureError);
+  }
+  for (const badSite of [null, 'x', { ...site, longitude: 181 }, { ...site, longitude: NaN }, { ...site, longitude: undefined }, { ...site, aspect: -1e9 * Infinity }]) {
+    assert.throws(() => moistureSeries(T, ok, badSite), MoistureError);
+  }
 });
 
 test('month groups match the published sheets', () => {
