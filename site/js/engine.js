@@ -5,6 +5,8 @@
 // returning nonsense. SIMULATION != REALITY.
 
 import { checkParams } from './validate.js';
+import { cellBehaviour } from './behaviour.js';
+import { slopeAspect } from './terrain.js';
 
 export const DEFAULTS = Object.freeze({
   kr: 1.44, bw: 0.275, pw: 1.0, km: 0.5, ew: 1.0, slope_c: 2.2, lwmax: 8.0,
@@ -137,13 +139,13 @@ function checkTable(tab) {
 }
 
 /** Checks a grid once; returns typed copies safe to reuse across runs. */
-function checkGrid({ Z, fuel, nx, ny, cs, src }, lim) {
+function checkGrid({ Z, fuel, nx, ny, cs, src }, lim, fuelMax = 10) {
   if (!isInt(nx) || !isInt(ny) || nx < 1 || ny < 1) invalid('grid size nx and ny must be positive whole numbers');
   const cells = nx * ny;
   if (cells > lim.maxCells) throw new EngineError('TOO_LARGE', `${cells} cells, the limit is ${lim.maxCells}`);
   if (!(cs > 0 && cs <= 10000)) invalid('cell size must be between 0 and 10,000 m');
   const Zt = toNumbers(Z, 'terrain height', cells, { min: -500, max: 9000 });
-  const Ft = toNumbers(fuel, 'fuel', cells, { min: 0, max: 10 });
+  const Ft = toNumbers(fuel, 'fuel', cells, { min: 0, max: fuelMax });
   if (!Array.isArray(src) || src.length < 1) invalid('at least one ignition point is needed');
   if (src.length > lim.maxIgnitions) throw new EngineError('TOO_LARGE', `more than ${lim.maxIgnitions} ignition cells`);
   const S = new Int32Array(src.length);
@@ -356,4 +358,132 @@ function mulberry32(a) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rothermel engine (SPREAD_MODEL.md, sections 3-9): the same minimum travel time search, but every
+// cell gets its own head rate, direction and ellipse from its fuel model, slope, aspect, tree cover,
+// wind and moisture (behaviour.js). As in Finney (2002), the fire behaviour used for a step is that of
+// the cell the fire spreads from, and the step length is the distance along the ground.
+// ---------------------------------------------------------------------------------------------
+
+const MOISTURE_KEYS = ['h1', 'h10', 'h100', 'herb', 'woody'];
+
+function checkMoistureSet(m, name) {
+  if (m === null || typeof m !== 'object' || Array.isArray(m)) invalid(`${name} must be an object with ${MOISTURE_KEYS.join(', ')}`);
+  for (const k of MOISTURE_KEYS) if (typeof m[k] !== 'number' || !(m[k] >= 0.01 && m[k] <= 3)) invalid(`${name}.${k} must be a fraction from 0.01 to 3`);
+  return m;
+}
+
+function perCell(a, name, n, { min, max }) {
+  return a === undefined || a === null ? null : toNumbers(a, name, n, { min, max });
+}
+
+// Turns errors from the point calculation into the engine's own error, so the page shows one kind of message.
+function asEngineError(e) {
+  if (e instanceof EngineError) return e;
+  if (e && e.code === 'INVALID_INPUT') return new EngineError('INVALID_INPUT', e.detail || e.message);
+  return e;
+}
+
+function runRothermel(g, c, tmax, deadline) {
+  const { Z, fuel, nx, ny, cs, src } = g;
+  const cells = nx * ny;
+  const T = new Float64Array(cells).fill(1e9);
+  const dist = new Float64Array(NOFF);
+  for (let k = 0; k < NOFF; k++) dist[k] = cs * Math.hypot(OFFX[k], OFFY[k]);
+  const ceiling = 17 * cells + src.length;
+  const heap = new Heap(Math.min(1 << 14, ceiling), ceiling);
+  for (let i = 0; i < src.length; i++) { T[src[i]] = 0; heap.push(0, src[i]); }
+  let pops = 0;
+  while (heap.n > 0) {
+    if ((++pops & 1023) === 0 && deadline !== undefined && now() > deadline) {
+      throw new EngineError('TIMEOUT', 'time budget used up');
+    }
+    const idx = heap.pop(), t = heap.topKey;
+    if (t > T[idx] + 1e-9) continue;
+    const y = (idx / nx) | 0, x = idx - y * nx;
+    const hour = c.argus ? Math.min(Math.floor(t / 60), c.hours - 1) : 0;
+    const b = cellBehaviour({
+      mode: c.mode,
+      model: c.models[fuel[idx] - 1],
+      moisture: c.moisture(hour),
+      wind10Kmh: c.speed[hour],
+      windFromDeg: c.wdir[hour],
+      slope: c.slope[idx],
+      aspectDeg: c.aspect[idx],
+      canopy: c.cover === null ? null : { coverPercent: c.cover[idx], heightFt: c.height[idx] / 0.3048 },
+      month: c.month,
+      noTrees: c.noTrees === null ? undefined : c.noTrees[idx] > 0,
+    });
+    if (!(b.rateHead > 0)) continue;
+    const e = b.eccentricity, head = b.rateHead, tow = b.bearing, z0 = Z[idx];
+    for (let k = 0; k < NOFF; k++) {
+      const x2 = x + OFFX[k], y2 = y + OFFY[k];
+      if (x2 < 0 || y2 < 0 || x2 >= nx || y2 >= ny) continue;
+      const i2 = y2 * nx + x2;
+      if (fuel[i2] <= 0 || stepBlocked(fuel, nx, x, y, k)) continue;
+      const phi = (BEAR[k] - tow) * Math.PI / 180;
+      const r = head * (1 - e) / (1 - e * Math.cos(phi));
+      if (!(r > 0)) continue;
+      const tt = t + Math.hypot(dist[k], Z[i2] - z0) / r;
+      if (tt < T[i2] && tt <= tmax) { T[i2] = tt; heap.push(tt, i2); }
+    }
+  }
+  return T;
+}
+
+/**
+ * One run with Rothermel fire behaviour in every cell. Returns minutes until each cell burns (1e9 = never).
+ *   mode: 'reference' (first hour of weather, one moisture set) or 'argus' (hourly weather; moisture one set or one per hour).
+ *   Z (m, row 0 at the top), nx, ny, cs (m); fuel: nx*ny whole numbers, 0 = cannot burn, k = models[k - 1];
+ *   models: fuel models from fuels.js; src: [[x, y], ...].
+ *   weather: { wind10Kmh: [...], windFromDeg: [...] } one value per hour (wind from this direction).
+ *   moisture: { h1, h10, h100, herb, woody } as fractions (argus: or a list of these, one per hour).
+ *   month: 1-12 (needed by models whose wind adjustment depends on the season).
+ *   canopy: optional { coverPercent: nx*ny values 0-100, heightM: nx*ny values }; noTrees: optional nx*ny of 0 / 1.
+ * Slope and aspect are computed from Z (terrain.js); there is no upper limit on slope.
+ */
+export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weather, moisture, month, canopy, noTrees, minutes = 360, limits, budgetMs }) {
+  if (mode !== 'reference' && mode !== 'argus') invalid('mode must be "reference" or "argus"');
+  const lim = limitsFrom(limits);
+  if (!Array.isArray(models) || models.length < 1) invalid('models must be a list of fuel models');
+  const g = checkGrid({ Z, fuel, nx, ny, cs, src }, lim, models.length);
+  const cells = nx * ny;
+  for (let i = 0; i < cells; i++) if (!isInt(g.fuel[i])) invalid(`fuel at cell ${i} must be a whole number (0 = cannot burn, k = model k)`);
+  if (weather === null || typeof weather !== 'object') invalid('weather must be an object with wind10Kmh and windFromDeg');
+  const hours = weather.wind10Kmh && weather.wind10Kmh.length;
+  if (!(hours >= 1)) invalid('weather needs at least one hour');
+  if (hours > lim.maxWeatherHours) throw new EngineError('TOO_LARGE', `more than ${lim.maxWeatherHours} weather hours`);
+  const speed = toNumbers(weather.wind10Kmh, 'wind speed', hours, { min: 0, max: 250 });
+  const wdir = toNumbers(weather.windFromDeg, 'wind direction', hours, { min: -3600, max: 3600 });
+  if (month !== undefined && (!isInt(month) || month < 1 || month > 12)) invalid('month must be a whole number from 1 to 12');
+
+  let moistureAt;
+  if (Array.isArray(moisture)) {
+    if (mode === 'reference') invalid('Reference mode takes one moisture set, not an hourly series');
+    if (moisture.length < 1 || moisture.length > lim.maxWeatherHours) invalid('moisture series must have between 1 and the maximum number of hours');
+    moisture.forEach((m, i) => checkMoistureSet(m, `moisture[${i}]`));
+    moistureAt = (h) => moisture[Math.min(h, moisture.length - 1)];
+  } else {
+    const m = checkMoistureSet(moisture, 'moisture');
+    moistureAt = () => m;
+  }
+
+  let cover = null, height = null;
+  if (canopy !== undefined && canopy !== null) {
+    if (typeof canopy !== 'object') invalid('canopy must be an object with coverPercent and heightM');
+    cover = toNumbers(canopy.coverPercent, 'canopy cover', cells, { min: 0, max: 100 });
+    height = toNumbers(canopy.heightM, 'canopy height', cells, { min: 0, max: 200 });
+  }
+  const nt = perCell(noTrees, 'noTrees', cells, { min: 0, max: 1 });
+
+  const { slope, aspect } = slopeAspect({ Z: g.Z, nx, ny, csx: cs, csy: cs });
+  const ctx = { mode, argus: mode === 'argus', models, hours, speed, wdir, moisture: moistureAt, month, slope, aspect, cover, height, noTrees: nt };
+  try {
+    const deadline = deadlineFrom(budgetMs);
+    return runRothermel(g, ctx, checkMinutes(minutes, lim), deadline);
+  } catch (e) {
+    throw asEngineError(e);
+  }
 }

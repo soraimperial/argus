@@ -107,7 +107,8 @@ test('bad input is refused with a clear message', () => {
     { windFromDeg: 'north' },
     { aspectDeg: NaN },
     { slope: -0.1 },
-    { slope: 6 },
+    { slope: Infinity },
+    { slope: NaN },
     { slope: 'steep' },
   ];
   for (const b of bad) assert.throws(() => cellBehaviour({ ...base, ...b }), /INVALID_INPUT/, JSON.stringify(b));

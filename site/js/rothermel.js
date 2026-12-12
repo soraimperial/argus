@@ -66,7 +66,7 @@ export function surfaceFire({ model, moisture, wind = 0, slope = 0, windToUpslop
   if (!model || typeof model !== 'object' || !model.load || !model.sav) invalid('fuel model missing');
   checkMoisture(moisture);
   if (typeof wind !== 'number' || !(wind >= 0 && wind <= 10000)) invalid('wind must be 0 to 10000 ft/min');
-  if (typeof slope !== 'number' || !(slope >= 0 && slope <= 5)) invalid('slope must be 0 to 5 (rise over run)');
+  if (typeof slope !== 'number' || !(slope >= 0 && Number.isFinite(slope))) invalid('slope must be a finite number from 0 (rise over run, no upper limit: cliffs are allowed)');
   if (typeof windToUpslope !== 'number' || !Number.isFinite(windToUpslope)) invalid('windToUpslope must be a number');
   if (mode !== 'reference' && mode !== 'argus') invalid('mode must be "reference" or "argus"');
 

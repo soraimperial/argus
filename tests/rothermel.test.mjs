@@ -87,6 +87,21 @@ test('wind blowing downslope: the fire runs downhill when the wind wins, uphill 
   assert.ok(Math.abs(strong.rateHead - strong.rate0 - opp) < 1e-9 * flat.rateHead);
 });
 
+test('cliffs: very steep slopes are accepted and give finite, uphill-pointing results', () => {
+  for (const model of [sb.get('SH5'), pt.get('V-MAa'), sb.get('GR2')]) {
+    for (const mode of ['reference', 'argus']) {
+      let before = 0;
+      for (const slope of [1, 5, 20, 100, 1000]) {
+        const r = surfaceFire({ model, moisture: dry, slope, mode });
+        for (const [k, v] of Object.entries(r)) if (typeof v === 'number') assert.ok(Number.isFinite(v), `${model.code} ${mode} slope ${slope} ${k}`);
+        assert.ok(Math.abs(r.direction) < 1e-6, 'no wind: uphill');
+        assert.ok(r.rateHead >= before, `${model.code} ${mode}: rate does not fall as the slope rises`);
+        before = r.rateHead;
+      }
+    }
+  }
+});
+
 test('wetter fuel spreads slower; dead fuel above extinction does not spread', () => {
   const m = sb.get('TL3');
   const a = surfaceFire({ model: m, moisture: dry, wind: 3 * MPH });
@@ -113,7 +128,7 @@ test('bad input is refused', () => {
   const bad = [
     {}, { model }, { model, moisture: { ...dry, h1: 8 } }, { model, moisture: { ...dry, h1: -0.1 } },
     { model, moisture: { ...dry, herb: NaN } }, { model, moisture: dry, wind: -1 },
-    { model, moisture: dry, wind: '5' }, { model, moisture: dry, slope: 9 }, { model, moisture: dry, mode: 'fast' },
+    { model, moisture: dry, wind: '5' }, { model, moisture: dry, slope: Infinity }, { model, moisture: dry, slope: -0.1 }, { model, moisture: dry, mode: 'fast' },
     { model, moisture: dry, windToUpslope: Infinity },
   ];
   for (const args of bad) assert.throws(() => surfaceFire(args), /INVALID_INPUT/, JSON.stringify(args).slice(0, 60));

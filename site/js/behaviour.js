@@ -20,7 +20,7 @@ const norm180 = (d) => { const x = norm360(d); return x > 180 ? x - 360 : x; };
  * Behaviour of one cell.
  *   mode: 'reference' or 'argus'. model: from loadFuelModels. moisture: {h1,h10,h100,herb,woody} as fractions.
  *   wind10Kmh: 10 m wind speed, km/h. windFromDeg: compass bearing the wind comes from (as weather data gives it).
- *   slope: rise over run (tan, 0 to 5). aspectDeg: compass bearing the slope faces (downhill direction); not needed when slope is 0.
+ *   slope: rise over run (tan, 0 and up, no upper limit). aspectDeg: compass bearing the slope faces (downhill direction); not needed when slope is 0.
  *   canopy, month, noTrees: as in wind.js midflameWind.
  * Returns rates in m/min, bearings in degrees clockwise from north (0 to 360):
  *   { rateHead, rateBack, rateFlank, bearing, eccentricity, lengthToBreadth, flameLength (m), firelineIntensity (kW/m),
@@ -30,7 +30,7 @@ export function cellBehaviour({ mode, model, moisture, wind10Kmh, windFromDeg = 
   if (mode !== 'reference' && mode !== 'argus') invalid('mode must be "reference" or "argus"');
   finite(windFromDeg, 'windFromDeg');
   finite(aspectDeg, 'aspectDeg');
-  if (typeof slope !== 'number' || !(slope >= 0 && slope <= 5)) invalid('slope must be 0 to 5 (rise over run)');
+  if (typeof slope !== 'number' || !(slope >= 0 && Number.isFinite(slope))) invalid('slope must be a finite number from 0 (rise over run, no upper limit)');
 
   const mw = midflameWind({ mode, model, canopy, month, noTrees, wind10Kmh });
   const upslope = norm360(aspectDeg + 180);
