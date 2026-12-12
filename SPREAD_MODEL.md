@@ -554,7 +554,16 @@ six classes) and relative humidity (5% classes). A correction is then added from
 
 **Night (20:00–07:59).** A reference moisture is read from Table E. When there is no strong
 inversion, no correction is applied (Rothermel 1983, p. 14). Under a strong inversion, the
-difference between the Table F corrections for the site and for the weather source is added.
+correction is the Table F value for the site (its aspect and elevation class) minus the Table F value
+for the weather source (its aspect, level ground), as in Exhibit II-2, lines q–w. Table F therefore
+also corrects for a difference of aspect between the two places.
+
+The worked example of p. 20 (a south slope 700 ft higher than a weather site on a north aspect: 9%)
+is such an aspect correction. The example does not mention an inversion, although the printed
+procedure restricts Table F to strong inversions. Argus applies Table F only when an inversion is
+stated. The aspect of the weather source is not known for a forecast grid point; unless it is
+supplied, Argus takes it to be the aspect of the cell, so no aspect correction is made. This
+correction is applied in Argus mode only.
 
 **Inputs in Argus.** Temperature and relative humidity come from the hourly forecast. Cloud cover
 from the forecast and canopy cover from land cover data decide exposure. Aspect and slope come from
@@ -1023,7 +1032,8 @@ grid are counted and reported, because their area is underestimated.
 | GR1, 8% dead, 100% live moisture, no slope, 9 mi/h midflame wind | 8.2 ft/min without wind limit (0.7 ft/min with it; limit value 1.6 mi/h, not applied). Argus: 8.17 ft/min and limit value 1.63 mi/h. BehavePlus 7.1.4 (20-ft wind 9 mi/h, wind adjustment factor 1, 8 h): spread distance 59.5 ch, i.e. 8.17–8.19 ft/min; Argus is 0.1% below the lower bound of that rounding range | Andrews (2018, p. 83); BehavePlus 7.1.4 |
 | GR1 characteristic surface-area-to-volume ratio and bulk density | 2,054 ft⁻¹ and 0.05 lb/ft³ | Andrews (2018, Table 8b) |
 | Daytime 1-h moisture: 80 °F, 20% RH, 35% north slope, exposed, August, 13:00 | 6%; 4% at 1200 ft lower on an east slope; 7% if shaded | Rothermel (1983, p. 20) |
-| Nighttime 1-h moisture: 60 °F, 50% RH, north aspect, 23:00 | 10%; 9% at 700 ft higher on a south slope; 22% at 1500 ft lower under an inversion | Rothermel (1983, p. 20) |
+| Nighttime 1-h moisture: 60 °F, 50% RH, north aspect, 23:00 | 10%; 9% on a south slope 700 ft higher, weather site on a north aspect, inversion stated (Table F aspect change); 22% at 1500 ft lower under an inversion | Rothermel (1983, p. 20) |
+| Hourly moisture series: UTC times moved to mean solar time (longitude ÷ 15 h); month taken from the solar date; hours outside the tables marked without a value | Equal to a direct table lookup for the same solar hour and month | — |
 | Finney L/B with no wind | 1.000 | Finney (1998, eq. 13) |
 | Ellipse: transect rate from Finney (2002, eqs. 1–4) against the polar form of 7.2 | Equal to rounding error | — |
 | Portuguese models: values in the code against the reference table, after unit conversion | Every value of Fernandes and Loureiro (2025, p. 4) recovered | Fernandes and Loureiro (2025) |

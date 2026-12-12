@@ -90,6 +90,35 @@ export function fineDeadMoisture(tables, p) {
   return { percent: ref + add, atLeast: false };
 }
 
+const DEAD_IDS = ['D1', 'D2', 'D3', 'D4'];
+const LIVE_IDS = ['L1', 'L2', 'L3', 'L4'];
+const pct = (v) => typeof v === 'number' && v >= 1 && v <= 300;
+
+/** Checks a moisture scenario file (Scott and Burgan 2005, Tables 3 and 4) and returns it. A bad file is refused whole. */
+export function loadMoistureScenarios(json) {
+  if (json === null || typeof json !== 'object' || json.format !== 'argus-moisture-scenarios') invalid('not a moisture scenario file');
+  for (const [key, ids, fields] of [['dead', DEAD_IDS, ['h1', 'h10', 'h100']], ['live', LIVE_IDS, ['herb', 'woody']]]) {
+    const t = json[key];
+    if (t === null || typeof t !== 'object') invalid(`${key} scenarios missing`);
+    for (const id of ids) {
+      const s = t[id];
+      if (s === null || typeof s !== 'object') invalid(`scenario ${id} missing`);
+      for (const f of fields) if (!pct(s[f])) invalid(`scenario ${id} ${f} must be a percent from 1 to 300`);
+    }
+  }
+  return json;
+}
+
+/**
+ * Moisture set for rothermel.js (fractions) from a dead scenario (D1-D4) and a live scenario (L1-L4).
+ * Same in both modes: these are fixed published values, not an estimate from weather.
+ */
+export function scenarioMoisture(scenarios, dead, live) {
+  const d = DEAD_IDS.includes(dead) ? scenarios.dead[dead] : invalid(`unknown dead scenario "${dead}"`);
+  const l = LIVE_IDS.includes(live) ? scenarios.live[live] : invalid(`unknown live scenario "${live}"`);
+  return { h1: d.h1 / 100, h10: d.h10 / 100, h100: d.h100 / 100, herb: l.herb / 100, woody: l.woody / 100 };
+}
+
 /**
  * Dead moisture for every hour of a weather series (the shape returned by weather.js parseForecast: time in ms UTC, temp, rh).
  * The tables want local time of day and month, so each UTC time is moved to mean solar time (longitude / 15 hours).

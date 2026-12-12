@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loadMoistureTables, fineDeadMoisture, deadFuelMoisture, moistureSeries, MoistureError } from '../site/js/moisture.js';
+import { loadMoistureTables, fineDeadMoisture, deadFuelMoisture, moistureSeries, loadMoistureScenarios, scenarioMoisture, MoistureError } from '../site/js/moisture.js';
 
 const json = JSON.parse(readFileSync(new URL('../tables/rothermel-1983-fine-dead-moisture.json', import.meta.url), 'utf8'));
 const T = loadMoistureTables(json);
@@ -138,6 +138,43 @@ test('series: bad input is refused', () => {
   for (const badSite of [null, 'x', { ...site, longitude: 181 }, { ...site, longitude: NaN }, { ...site, longitude: undefined }, { ...site, aspect: -1e9 * Infinity }]) {
     assert.throws(() => moistureSeries(T, ok, badSite), MoistureError);
   }
+});
+
+const scJson = JSON.parse(readFileSync(new URL('../tables/scott-burgan-2005-moisture-scenarios.json', import.meta.url), 'utf8'));
+const SC = loadMoistureScenarios(scJson);
+
+test('scenarios: values equal Scott and Burgan (2005) Tables 3 and 4, as in SPREAD_MODEL 4.1', () => {
+  assert.deepEqual(scenarioMoisture(SC, 'D1', 'L1'), { h1: 0.03, h10: 0.04, h100: 0.05, herb: 0.3, woody: 0.6 });
+  assert.deepEqual(scenarioMoisture(SC, 'D2', 'L2'), { h1: 0.06, h10: 0.07, h100: 0.08, herb: 0.6, woody: 0.9 });
+  assert.deepEqual(scenarioMoisture(SC, 'D3', 'L3'), { h1: 0.09, h10: 0.1, h100: 0.11, herb: 0.9, woody: 1.2 });
+  assert.deepEqual(scenarioMoisture(SC, 'D4', 'L4'), { h1: 0.12, h10: 0.13, h100: 0.14, herb: 1.2, woody: 1.5 });
+  // dead and live are chosen independently
+  assert.deepEqual(scenarioMoisture(SC, 'D2', 'L4'), { h1: 0.06, h10: 0.07, h100: 0.08, herb: 1.2, woody: 1.5 });
+});
+
+test('scenarios: unknown names are refused, not guessed', () => {
+  for (const [d, l] of [['D5', 'L1'], ['D1', 'L0'], ['d1', 'L1'], [undefined, 'L1'], ['D1', null], ['L1', 'D1'], ['__proto__', 'L1']]) {
+    assert.throws(() => scenarioMoisture(SC, d, l), MoistureError);
+  }
+});
+
+test('scenarios: bad files are refused whole', () => {
+  const copy = () => JSON.parse(JSON.stringify(scJson));
+  assert.throws(() => loadMoistureScenarios(null), MoistureError);
+  assert.throws(() => loadMoistureScenarios({}), MoistureError);
+  assert.throws(() => loadMoistureScenarios({ ...copy(), format: 'other' }), MoistureError);
+  let bad = copy(); delete bad.live.L3;
+  assert.throws(() => loadMoistureScenarios(bad), MoistureError);
+  bad = copy(); bad.dead.D2.h10 = '7';
+  assert.throws(() => loadMoistureScenarios(bad), MoistureError);
+  bad = copy(); bad.dead.D1.h1 = 0;
+  assert.throws(() => loadMoistureScenarios(bad), MoistureError);
+  bad = copy(); bad.live.L4.woody = 301;
+  assert.throws(() => loadMoistureScenarios(bad), MoistureError);
+  bad = copy(); bad.live.L1.herb = NaN;
+  assert.throws(() => loadMoistureScenarios(bad), MoistureError);
+  bad = copy(); delete bad.dead;
+  assert.throws(() => loadMoistureScenarios(bad), MoistureError);
 });
 
 test('month groups match the published sheets', () => {
