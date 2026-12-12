@@ -18,7 +18,7 @@ published improvements).**
 > | Dead fine fuel moisture: tables, scenarios, hourly series (4) | Built; weather-driven moisture models and live moisture estimates are not (14) |
 > | Terrain: slope and aspect from an elevation grid (6.2) | Built; checked against `gdaldem` |
 > | Grid growth with Rothermel behaviour in every cell, both modes (9, 11) | Built as an engine; not yet connected to the web page |
-> | Stencil error against the analytic ellipse (C1, 12.2) | 16 steps measured; 32 steps planned |
+> | Stencil error against the analytic ellipse (C1, 12.2) | Measured for 16 and 32 steps |
 > | Forecast ensembles (11.1) | Planned |
 > | Comparison with FlamMap on real landscapes (12.3) | Planned |
 
@@ -1076,18 +1076,22 @@ of a straight line between cell centres:
 | One cell along a row or column | start, end | half the step in each |
 | One cell diagonally | start, end; the line passes through the corner shared with the two side cells | half in each of start and end, none in the side cells |
 | Knight's move (two along, one across) | start, the two cells between, end | a quarter of the step in each of the four |
+| Three along, one across | start, the two cells between, end | 1/6, 1/3, 1/3 and 1/6 of the step |
+| Three along, two across | start, four cells between, end | 1/6, 1/12, 1/4, 1/4, 1/12 and 1/6 of the step |
 
-A step is blocked if any cell crossed cannot burn. A diagonal step is also blocked when **both** side
+The lengths follow from clipping the line against each cell; the engine computes them in this way for every step. A step is blocked if any cell crossed cannot burn. A diagonal step is also blocked when **both** side
 cells cannot burn, so that a diagonal line of non-burnable cells touching at their corners holds
 fire. It is not blocked by a single non-burnable side cell. This corner rule is a choice made for
 Argus; it is needed because the exact line touches the two side cells only at a point.
 
 ### 9.3 Search
 
-Arrival times are found with Dijkstra's shortest-path algorithm over a 16-neighbour stencil (the
-eight adjacent cells and the eight cells reached by one-by-two steps). Finney (2002) places no
-restriction on path direction or length; the stencil is a concession to computation in a browser
-(section 10, C1).
+Arrival times are found with Dijkstra's shortest-path algorithm over a 32-neighbour stencil: the eight
+adjacent cells, the eight cells reached by one-by-two steps, and the sixteen reached by three-by-one and
+three-by-two steps. The directions are at most 18.4° apart. A 16-neighbour stencil (without the
+three-by steps, at most 26.6° apart) can be chosen instead; it takes about half the time. Finney (2002)
+places no restriction on path direction or length; the stencil is a concession to computation in a
+browser (section 10, C1).
 
 ### 9.4 Weather during the run
 
@@ -1107,7 +1111,7 @@ Each concession below changes the numerical method, not the physics, and its eff
 
 | # | Concession | Reference systems | Effect and how it is measured |
 |---|---|---|---|
-| C1 | 16-neighbour stencil | FlamMap: unrestricted transects (Finney 2002) | Spread directions are limited to 16, at most 26.6° apart. Shape error is measured against the analytic ellipse on a uniform landscape. |
+| C1 | 32-neighbour stencil (16 selectable) | FlamMap: unrestricted transects (Finney 2002) | Spread directions are limited to 32, at most 18.4° apart (16 and 26.6° with the smaller stencil). Shape error is measured against the analytic ellipse on a uniform landscape (12.2): about half that of 16 steps, and still large for very narrow ellipses. |
 | C2 | Nodes at cell centres, spaced as the input grid; one fuel, slope and aspect value per cell | FlamMap MTT: nodes at cell corners, spacing chosen by the user (Finney 2006) | Results depend on cell size, which is stated with every result. Compared with FlamMap at the same resolution. |
 | C3 | Hourly conditions applied per segment at its start time (Argus mode) | FARSITE: continuous time steps; FlamMap MTT: constant conditions | A segment that crosses an hour boundary uses the earlier hour. Segments are at most √5 cells long. |
 | C4 | Wind–slope angle in the horizontal plane | FARSITE: surface plane | Differs only where wind direction and aspect are not aligned on steep slopes. Compared with FlamMap runs on real terrain. |
@@ -1229,6 +1233,7 @@ The inputs of every test are in the `tests/` folder of the repository.
 | Step across the boundary of two fuels; diagonal and one-by-two steps; a one-by-two step blocked by a cell that cannot burn | Half-and-half sum of the two head rates; √2 and √5 cell lengths over the rate; the blocked step is not used | Matches | Sections 9.1, 9.2 |
 | Slope up to a rise of 1000 over 1 (cliffs); hourly weather in Argus mode; moisture series in Reference mode | Finite arrival times; Argus faster than Reference after the wind rises; Reference refuses the series | Matches | Sections 9.4, 11 |
 | Uniform flat grid at $L/B$ about 1, 2, 4 and 8: arrival time along each of the 16 step directions, against distance over the rate of the polar ellipse (7.2) | The exact ellipse | To 10⁻⁹; no cell is reached faster than the ellipse allows | Section 7.2; Finney (2002) |
+| Uniform flat grid with wind: arrival time along each of the 32 step directions; a 3×1 step across two fuels; shares of the cells crossed | The exact ellipse; unequal shares (1/6, 1/3, 1/3, 1/6) | To 10⁻⁹; 16 steps cannot reach the cell, 32 steps do; never slower than 16 steps | Sections 7.2, 9.2 |
 | Tilted plane (rise 12 m per 30 m cell), wind across the slope: the same, along the 16 step directions, with the ground length of 9.1 | The exact ellipse on the ground | To 10⁻⁶ (slope is stored in 32 bits) | Sections 7.2, 9.1 |
 | Very steep ground (rise of 3 over 1; a wall of 8000 m between two cells), GR7, dry fuel, no wind: Argus against Reference | Argus capped at the effective wind (5.3), Reference not | Argus arrives later than Reference; all times finite; the fire crosses the wall | Section 5.3; Andrews et al. (2013) |
 | Reference and Argus modes on a Portuguese model with its own wind adjustment factor | Each mode runs on the rate of its own point calculation | To 10⁻⁹; the two modes differ | Sections 5.2, 11 |
@@ -1240,27 +1245,33 @@ Done (section 12.1):
   over the head and back rate of the point calculation;
 - steps across the boundary of two fuels, diagonal steps and one-by-two steps;
 - a non-burnable cell stops the fire, and stops a one-by-two step that crosses it;
-- arrival times along the 16 step directions equal the exact ellipse, flat and tilted ground.
+- arrival times along the 16 step directions equal the exact ellipse, flat and tilted ground; along all 32 with the larger stencil.
 
-Shape error of the 16-step stencil (C1), measured as baseline. Uniform flat grid of 141 × 141 cells of
-30 m, one ignition at the centre, fuel GR4, Reference mode. For every cell between 10 and 65 cells from
-the ignition, reached within 80% of the simulated time, the relative difference between the engine's
-arrival time and the exact time of the ellipse (distance over the rate of section 7.2) is taken. The
-engine is never faster than the ellipse.
+Shape error of the stencil (C1). Uniform flat grid of 141 × 141 cells of 30 m, one ignition at the
+centre, fuel GR4, Reference mode. For every cell between 10 and 65 cells from the ignition, reached
+within 80% of the simulated time, the relative difference between the engine's arrival time and the
+exact time of the ellipse (distance over the rate of section 7.2) is taken. The engine is never faster
+than the ellipse.
 
-| $L/B$ | 10 m wind (km/h) | Largest error | Mean error |
+| $L/B$ | 10 m wind (km/h) | 16 steps: largest / mean | 32 steps: largest / mean |
 |---|---|---|---|
-| 1.00 | 0 | 2.8% | 1.4% |
-| 2.00 | 31.5 | 17.9% | 3.0% |
-| 3.99 | 58 | 56% | 6.4% |
-| 8.00 | 84.25 | 145% | 16% |
+| 1.00 | 0 | 2.7% / 1.4% | 1.3% / 0.5% |
+| 2.00 | 31.5 | 17.9% / 3.0% | 9.1% / 1.1% |
+| 3.99 | 58 | 56% / 6.4% | 32% / 2.5% |
+| 8.00 | 84.25 | 145% / 16% | 89% / 7.4% |
 
 The error grows with $L/B$: the narrower the ellipse, the faster the rate changes with direction, and
-steps up to 26.6° apart follow it badly. The wind speeds for $L/B$ of 4 and 8 are extreme; 8 is the
-upper limit of the Finney ratio (section 7.1).
+steps up to 26.6° (16 steps) or 18.4° (32 steps) apart follow it badly. The wind speeds for $L/B$ of 4
+and 8 are extreme; 8 is the upper limit of the Finney ratio (section 7.1). The 32-step stencil roughly
+halves the error; a fire this narrow would need a method that is not limited to a grid of directions
+(section 14).
+
+Run time on a 1000 × 1000 grid (the engine's limit) over 72 hours of hourly weather in Argus mode,
+measured in Node.js on a desktop computer: about 5.2 s with 32 steps and 2.7 s with 16. On 141 × 141
+cells: 0.06–0.08 s with 16 steps and 0.09–0.15 s with 32. The time is mostly the fire behaviour
+calculation and the search; both scale with the number of cells.
 
 Planned:
-- the same measurement with 32 steps (3×1 and 3×2 moves added), to decide whether C1 is worth removing;
 - more wind never gives a smaller fire, other inputs equal.
 
 ### 12.3 Comparison with BehavePlus and FlamMap
@@ -1308,6 +1319,7 @@ switchable and listed in the results when used.
   (Rothermel 1991), and the linking of surface and crown fire models of Scott and Reinhardt (2001).
   This needs canopy layers: canopy base height, canopy bulk density, cover and height, and foliar
   moisture content.
+- **Fire growth not limited to a grid of directions**, to reduce the shape error of very narrow fires (12.2); perimeter expansion as in FARSITE (Finney 1998) is the reference, and any method used must be fast enough for the browser.
 - **Spotting** from burning trees (Albini 1979).
 - **Shrubland spread models** run alongside Rothermel, never replacing it silently: the generic
   shrubland model of Anderson et al. (2015), developed from experimental fires in Australia, New

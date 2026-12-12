@@ -502,12 +502,12 @@ function runRothermel(g, c, tmax, deadline) {
  *   models: fuel models from fuels.js; src: [[x, y], ...].
  *   weather: { wind10Kmh: [...], windFromDeg: [...] } one value per hour (wind from this direction).
  *   moisture: { h1, h10, h100, herb, woody } as fractions (argus: or a list of these, one per hour).
- *   neighbours: 16 (default) or 32 steps per cell (adds the 3x1 and 3x2 steps; SPREAD_MODEL.md, C1).
+ *   neighbours: 32 (default) or 16 steps per cell (32 adds the 3x1 and 3x2 steps; about twice the time; SPREAD_MODEL.md, C1).
  *   month: 1-12 (needed by models whose wind adjustment depends on the season).
  *   canopy: optional { coverPercent: nx*ny values 0-100, heightM: nx*ny values }; noTrees: optional nx*ny of 0 / 1.
  * Slope and aspect are computed from Z (terrain.js); there is no upper limit on slope.
  */
-export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weather, moisture, month, canopy, noTrees, minutes = 360, neighbours = 16, limits, budgetMs }) {
+export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weather, moisture, month, canopy, noTrees, minutes = 360, neighbours = 32, limits, budgetMs }) {
   if (mode !== 'reference' && mode !== 'argus') invalid('mode must be "reference" or "argus"');
   if (neighbours !== 16 && neighbours !== 32) invalid('neighbours must be 16 or 32');
   const lim = limitsFrom(limits);

@@ -37,7 +37,7 @@ function windFor(target) { // wind speed giving the length-to-breadth ratio near
 function run(wind, Z) {
   return simulateRothermel({
     mode: 'reference', models: [model], nx: N, ny: N, cs: CS, Z: Z || new Float64Array(N * N), fuel: new Float64Array(N * N).fill(1),
-    src: [[C, C]], weather: { wind10Kmh: [wind], windFromDeg: [270] }, moisture: dry, month: 7, minutes: MINUTES,
+    src: [[C, C]], weather: { wind10Kmh: [wind], windFromDeg: [270] }, moisture: dry, month: 7, minutes: MINUTES, neighbours: 16,
   });
 }
 

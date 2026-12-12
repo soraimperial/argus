@@ -75,6 +75,7 @@ test('the number of steps must be 16 or 32', () => {
     assert.throws(() => simulateRothermel({ ...base, neighbours: bad }), (e) => e.code === 'INVALID_INPUT', String(bad));
   }
   assert.doesNotThrow(() => simulateRothermel({ ...base, neighbours: 32 }));
+  assert.deepEqual(simulateRothermel(base), simulateRothermel({ ...base, neighbours: 32 }), '32 steps are the default');
 });
 
 test('shape error against the exact ellipse: 32 steps roughly halve the error of 16 steps at every length-to-breadth ratio', () => {
