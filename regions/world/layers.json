@@ -22,26 +22,27 @@
     "note": "The OSM tile usage policy limits heavy use; a busy site should move to another tile provider."
   },
   {
-    "id": "terrain-terrarium",
+    "id": "terrain-mapterhorn",
     "title": {
-      "en": "Terrain height (Terrain Tiles)",
-      "pt": "Altimetria (Terrain Tiles)"
+      "en": "Terrain height (Mapterhorn)",
+      "pt": "Altimetria (Mapterhorn)"
     },
     "kind": "xyz",
-    "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+    "url": "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp",
     "role": "simulator",
     "variable": "elevation",
     "refresh": "static",
-    "status": "candidate",
+    "status": "checked",
     "licence": {
-      "name": "Terrain Tiles, AWS Open Data (mixed sources)",
-      "attribution": "Terrain Tiles: Mapzen and AWS Open Data"
+      "name": "Source licences (Copernicus GLO-30; mainland Portugal DGT, CC BY 4.0)",
+      "url": "https://mapterhorn.com/attribution",
+      "attribution": "Terrain: Mapterhorn. Direção-Geral do Território (CC BY 4.0). Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved."
     },
     "access": {
       "key": "none",
-      "via": "action"
+      "via": "direct"
     },
-    "note": "Access check 2026-12-10: tiles show but the page may not read them (no CORS), on both S3 addresses. A one-off job prepares terrain for each region pack."
+    "note": "Heights coded in the pixel colours (Terrarium), 512 px tiles. The worldwide base is a surface model (includes trees and buildings)."
   },
   {
     "id": "esa-worldcover-2021",

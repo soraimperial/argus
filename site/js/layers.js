@@ -31,8 +31,9 @@ export async function loadRegion(id, { fetcher = fetchJson } = {}) {
   return { region, chain, features, layers: ids.map((i) => layers.get(i)).filter(Boolean), problems };
 }
 
-/** Map source for a display layer, or null if this kind is not drawn as a picture. */
+/** Map source for a display layer, or null if it is not drawn as a picture (simulator data never is). */
 export function toRasterSource(layer) {
+  if (layer.role === 'simulator') return null;
   if (layer.kind === 'xyz') {
     return { type: 'raster', tiles: [layer.url.replace('{s}', 'a')], tileSize: 256, attribution: layer.licence.attribution };
   }

@@ -94,6 +94,12 @@ test('layers: region chain, inheritance and map sources', async () => {
   assert.match(src.tiles[0], /BBOX=\{bbox-epsg-3857\}$/);
 });
 
+test('simulator data is never drawn on the map', () => {
+  const layer = { kind: 'xyz', url: 'https://x.test/{z}/{x}/{y}.webp', licence: { attribution: 'att' } };
+  assert.equal(toRasterSource({ ...layer, role: 'simulator' }), null);
+  assert.equal(toRasterSource({ ...layer, role: 'display' }).type, 'raster');
+});
+
 test('network guard: timeout, HTTP error, size and JSON', async () => {
   const resp = (body, status = 200, headers = {}) => async () => new Response(body, { status, headers });
   assert.deepEqual(await fetchJson('https://x.test', { fetchImpl: resp('{"a":1}') }), { a: 1 });
