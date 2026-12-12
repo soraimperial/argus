@@ -18,11 +18,15 @@
     "theme_dark": "Modo normal"
   },
   "layers": {
-    "title": "Camadas"
+    "title": "Camadas",
+    "relief": "Sombreado do relevo"
   },
   "point": {
     "title": "Ponto",
-    "hint": "Clique no mapa para escolher um ponto."
+    "hint": "Clique no mapa para escolher um ponto.",
+    "height": "altitude {m} m",
+    "height_none": "sem altitude aqui",
+    "height_error": "altitude indisponível"
   },
   "weather": {
     "hour": "Hora",
@@ -42,6 +46,10 @@
     "cancel": "Cancelar",
     "running": "A correr a simulação…",
     "cancelled": "Simulação cancelada.",
+    "loading_terrain": "A obter as altitudes do terreno…",
+    "terrain_error": "Não foi possível obter as altitudes do terreno, por isso nada foi simulado. Tente de novo dentro de momentos.",
+    "no_height_here": "Não há altitude do terreno neste ponto (mar alto, por exemplo). Escolha outro ponto.",
+    "no_height_cells": "{n} células não têm altitude do terreno e não arderam.",
     "no_weather": "A previsão não cobre as horas escolhidas.",
     "too_far_north": "A simulação não funciona tão perto de um polo (além de 85 graus de latitude). Escolha outro ponto.",
     "view_arrival": "Hora de chegada (horas após o início)",
@@ -51,7 +59,7 @@
     "area_unit": "ha",
     "hours_after": "+{n} h",
     "hours_mark": "{n} h",
-    "sample_note": "Por agora o terreno é plano e o combustível é igual em todo o lado, com humidade dos cenários padrão. O relevo, a ocupação do solo e a humidade calculada a partir do tempo vêm a seguir.",
+    "sample_note": "As altitudes do terreno são reais. O combustível ainda é igual em todo o lado, por isso a água, as povoações e as estradas ainda não são reconhecidas e o fogo pode atravessá-las. A humidade vem dos cenários padrão.",
     "edge": "O fogo chegou ao limite da área simulada, por isso a área está subestimada. Experimente menos horas.",
     "mode": "Modo",
     "mode_reference": "Referência",

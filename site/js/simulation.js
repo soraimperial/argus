@@ -41,10 +41,11 @@ export function moisturePercents(scenarios, dead, live) {
 /**
  * The job for the worker's `rothermel` kind.
  *   choice: { mode, fuelId, dead, live, hours, noTrees (true: no trees over the fuel; some models have a second wind adjustment for that) }; choices: from loadChoices; grid: { nx, ny, cs, centreCell };
+ *   terrain: { Z, noData } from gridElevation; a cell with no height cannot burn.
  *   weather: parseForecast result; startIndex: first forecast hour of the run.
  * The month is the UTC month of the first hour. Reference mode takes the first hour of weather only (the engine does that).
  */
-export function buildJob({ choice, choices, grid, weather, startIndex }) {
+export function buildJob({ choice, choices, grid, terrain, weather, startIndex }) {
   if (!choice || !MODES.includes(choice.mode)) invalid('mode must be reference or argus');
   if (!HOURS.includes(choice.hours)) invalid(`hours must be one of ${HOURS.join(', ')}`);
   if (typeof choice.noTrees !== 'boolean') invalid('noTrees must be true or false');
@@ -56,13 +57,14 @@ export function buildJob({ choice, choices, grid, weather, startIndex }) {
   const month = new Date(weather.time[startIndex]).getUTCMonth() + 1;
   if (!(month >= 1 && month <= 12)) invalid('the forecast time is not valid');
   const cells = grid.nx * grid.ny;
+  if (!terrain || !terrain.Z || !terrain.noData || terrain.Z.length !== cells || terrain.noData.length !== cells) invalid('the ground heights do not match the grid');
   const end = startIndex + choice.hours;
   return {
     mode: choice.mode,
     models: [fuel.model],
     nx: grid.nx, ny: grid.ny, cs: grid.cs,
-    Z: new Float64Array(cells),
-    fuel: new Float64Array(cells).fill(1),
+    Z: Float64Array.from(terrain.Z),
+    fuel: Float64Array.from(terrain.noData, (none) => (none ? 0 : 1)),
     noTrees: new Float64Array(cells).fill(choice.noTrees ? 1 : 0),
     src: [grid.centreCell],
     weather: { wind10Kmh: weather.speed.slice(startIndex, end), windFromDeg: weather.wdir.slice(startIndex, end) },

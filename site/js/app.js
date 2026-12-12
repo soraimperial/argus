@@ -1,8 +1,10 @@
 // Argus page: map, layers, point weather and the simulator. All text comes from site/locales.
 import { makeT, applyTranslations, compass, LANGS } from './i18n.js';
-import { loadRegion, toRasterSource } from './layers.js';
+import { loadRegion, toRasterSource, toReliefSource } from './layers.js';
 import { getForecast, currentHourIndex } from './weather.js';
 import { gridAround } from './geo.js';
+import { zoomFor, MAX_ZOOM } from './elevation.js';
+import { gridElevation } from './elevation-load.js';
 import { arrivalPixels, hourColours } from './render.js';
 import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds } from './simulation.js';
 import { fetchJson } from './net.js';
@@ -28,6 +30,7 @@ const state = {
   region: null, layers: [], map: null, marker: null,
   point: null, weather: null, weatherCtrl: null,
   worker: null, jobId: 0, running: false, result: null, imageUrl: null, choices: null,
+  terrain: null, tiles: new Map(), terrainCtrl: null, height: null,
 };
 
 function setStatus(text, isError = false) {
@@ -54,6 +57,7 @@ function setLang(lang) {
   if (state.region) $('region-name').textContent = state.region.name[state.lang];
   renderLayerList();
   renderThemeButton();
+  renderPointInfo();
   if (state.weather) renderWeather();
   if (state.choices) groupLabels();
   renderChoiceNotes();
@@ -85,6 +89,14 @@ function buildStyle(layers) {
     style.layers.push({ id: l.id, type: 'raster', source: l.id, layout: { visibility: visible ? 'visible' : 'none' },
       paint: { 'raster-opacity': l.id === 'osm-basemap' ? 1 : 0.7 } });
   }
+  // Relief shading goes over the pictures and under the fire. Off until switched on.
+  for (const l of layers) {
+    const src = toReliefSource(l);
+    if (!src || l.status !== 'checked' || l.access.via !== 'direct') continue;
+    style.sources[l.id] = src;
+    const visible = store.load('layer.' + l.id, false);
+    style.layers.push({ id: l.id, type: 'hillshade', source: l.id, layout: { visibility: visible ? 'visible' : 'none' } });
+  }
   return style;
 }
 
@@ -105,7 +117,7 @@ function renderLayerList() {
       state.map.setLayoutProperty(l.id, 'visibility', box.checked ? 'visible' : 'none');
       store.save('layer.' + l.id, box.checked);
     });
-    label.append(box, ' ', l.title[state.lang]);
+    label.append(box, ' ', l.variable === 'elevation' ? state.t('layers.relief') : l.title[state.lang]);
     li.append(label, el('span', l.licence.attribution, 'attr'));
     list.append(li);
   }
@@ -122,10 +134,12 @@ async function pickPoint(lngLat) {
   $('weather-box').hidden = true;
   if (!state.marker) state.marker = new ml.Marker({ color: '#ff7a1a' });
   state.marker.setLngLat([lon, lat]).addTo(state.map);
-  $('point-info').textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+  state.height = null;
+  renderPointInfo();
   if (state.weatherCtrl) state.weatherCtrl.abort();
   const ctrl = new AbortController();
   state.weatherCtrl = ctrl;
+  showHeight(lon, lat, ctrl.signal);
   setStatus(state.t('weather.loading'));
   try {
     const w = await getForecast(lat, lon, { signal: ctrl.signal });
@@ -139,6 +153,32 @@ async function pickPoint(lngLat) {
     console.warn(err);
     setStatus(state.t('weather.error'), true);
   }
+}
+
+function renderPointInfo() {
+  if (!state.point) return; // the hint from the locale file stays
+  const { lat, lon } = state.point, h = state.height;
+  const where = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+  const height = h === null ? '' : typeof h === 'number' ? state.t('point.height', { m: Math.round(h) }) : state.t('point.height_' + h);
+  $('point-info').textContent = height ? `${where} · ${height}` : where;
+}
+
+/** Ground height at the clicked point: a number, 'none' (no data there) or 'error'. */
+async function showHeight(lon, lat, signal) {
+  if (!state.terrain) return;
+  let h;
+  try {
+    const { corners } = gridAround(lon, lat, 1, 1, 10);
+    const r = await gridElevation({ template: state.terrain.url, corners, nx: 1, ny: 1, z: MAX_ZOOM, cache: state.tiles, signal });
+    h = r.noData[0] ? 'none' : r.Z[0];
+  } catch (err) {
+    if (signal.aborted) return;
+    console.warn(err);
+    h = 'error';
+  }
+  if (signal.aborted) return;
+  state.height = h;
+  renderPointInfo();
 }
 
 function renderWeather() {
@@ -216,9 +256,10 @@ function groupLabels() {
   for (const g of document.querySelectorAll('#sim-fuel optgroup')) g.label = state.t('sim.fuel_group_' + g.dataset.group);
 }
 
-function runSimulation() {
+async function runSimulation() {
   if (state.running || !state.point || !state.weather) return;
   if (!state.choices) { setStatus(state.t('sim.data_error', { detail: state.dataError || '' }), true); return; }
+  if (!state.terrain) { setStatus(state.t('sim.terrain_error'), true); return; }
   const hours = Number($('sim-hours').value);
   const w = state.weather, i0 = currentHourIndex(w.time);
   const size = GRIDS[hours];
@@ -232,21 +273,42 @@ function runSimulation() {
     return;
   }
   const choice = { mode: currentMode(), fuelId: $('sim-fuel').value, dead: $('sim-dead').value, live: $('sim-live').value, hours, noTrees: $('sim-notrees').checked };
+  state.jobId += 1;
+  const job = state.jobId;
+  state.running = true;
+  $('sim-run').disabled = true;
+  $('sim-cancel').hidden = false;
+  setStatus(state.t('sim.loading_terrain'));
+  state.terrainCtrl = new AbortController();
+  let terrain;
+  try {
+    terrain = await gridElevation({ template: state.terrain.url, corners: grid.corners, nx, ny, z: zoomFor(cs, state.point.lat),
+      cache: state.tiles, signal: state.terrainCtrl.signal });
+  } catch (err) {
+    if (job !== state.jobId) return; // cancelled
+    console.warn(err);
+    finishRun();
+    setStatus(state.t('sim.terrain_error'), true);
+    return;
+  }
+  if (job !== state.jobId) return;
+  if (terrain.noData[grid.centreCell[1] * nx + grid.centreCell[0]]) {
+    finishRun();
+    setStatus(state.t('sim.no_height_here'), true);
+    return;
+  }
   let args;
   try {
-    args = buildJob({ choice, choices: state.choices, grid: { nx, ny, cs, centreCell: grid.centreCell }, weather: w, startIndex: i0 });
+    args = buildJob({ choice, choices: state.choices, grid: { nx, ny, cs, centreCell: grid.centreCell }, terrain, weather: w, startIndex: i0 });
   } catch (err) {
+    finishRun();
     setStatus(state.t('engine.error.INVALID_INPUT', { detail: err.message }), true);
     return;
   }
   args.budgetMs = BUDGET_MS;
   for (const [k, v] of [['mode', choice.mode], ['fuel', choice.fuelId], ['dead', choice.dead], ['live', choice.live], ['notrees', choice.noTrees]]) store.save('sim.' + k, v);
   if (!state.worker) state.worker = newWorker();
-  state.jobId += 1;
-  state.running = true;
-  state.pending = { grid, hours, nx, ny, cs, start: w.time[i0] };
-  $('sim-run').disabled = true;
-  $('sim-cancel').hidden = false;
+  state.pending = { grid, hours, nx, ny, cs, start: w.time[i0], noHeight: terrain.missing };
   setStatus(state.t('sim.running'));
   state.worker.postMessage({ id: state.jobId, kind: 'rothermel', args });
 }
@@ -266,7 +328,10 @@ function onWorkerMessage(e) {
     return;
   }
   state.result = { ...state.pending, T: msg.result };
-  setStatus(reachedEdge(state.result.T, state.result.nx, state.result.ny) ? state.t('sim.edge') : '');
+  const notes = [];
+  if (reachedEdge(state.result.T, state.result.nx, state.result.ny)) notes.push(state.t('sim.edge'));
+  if (state.result.noHeight) notes.push(state.t('sim.no_height_cells', { n: state.result.noHeight }));
+  setStatus(notes.join(' '));
   renderResult();
   zoomToFire();
 }
@@ -284,7 +349,8 @@ function zoomToFire() {
 
 function cancelSimulation() {
   if (!state.running) return;
-  state.worker.terminate();
+  if (state.terrainCtrl) state.terrainCtrl.abort();
+  if (state.worker) state.worker.terminate();
   state.worker = null;
   state.jobId += 1;
   finishRun();
@@ -349,6 +415,8 @@ async function init() {
   if (loaded.problems.length) console.warn('Region data problems:', loaded.problems);
   state.region = loaded.region;
   state.layers = loaded.layers;
+  state.terrain = loaded.layers.find((l) => l.variable === 'elevation' && l.status === 'checked') || null;
+  $('terrain-credit').textContent = state.terrain ? state.terrain.licence.attribution : '';
 
   try {
     const [pt, sb, sc] = await Promise.all([DATA.portugalFuels, DATA.scottBurgan, DATA.scenarios].map((u) => fetchJson(u, { timeoutMs: 10000 })));

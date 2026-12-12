@@ -1,6 +1,7 @@
 // Reads region packs and turns their display layers into map sources.
 import { checkRegion, checkLayer } from './validate.js';
 import { fetchJson } from './net.js';
+import { TILE_SIZE, MAX_ZOOM } from './elevation.js';
 
 const DATA_ROOT = new URL('../../regions/', import.meta.url);
 
@@ -44,4 +45,10 @@ export function toRasterSource(layer) {
     return { type: 'raster', tiles: [base + q + '&BBOX={bbox-epsg-3857}'], tileSize: 256, attribution: layer.licence.attribution };
   }
   return null;
+}
+
+/** Map source for relief shading drawn from the elevation tiles, or null if the layer is not elevation. */
+export function toReliefSource(layer) {
+  if (layer.variable !== 'elevation' || layer.kind !== 'xyz') return null;
+  return { type: 'raster-dem', tiles: [layer.url], tileSize: TILE_SIZE, maxzoom: MAX_ZOOM, encoding: 'terrarium', attribution: layer.licence.attribution };
 }

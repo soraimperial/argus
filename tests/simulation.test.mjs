@@ -13,6 +13,7 @@ const files = () => [
 const scenarios = () => read('tables/scott-burgan-2005-moisture-scenarios.json');
 const choices = loadChoices(files(), scenarios());
 const grid = { nx: 31, ny: 31, cs: 30, centreCell: [15, 15] };
+const terrain = { Z: new Float64Array(961), noData: new Uint8Array(961) }; // flat, every cell with a height
 const T0 = Date.UTC(2026, 6, 15, 10); // 15 July 2026, 10:00 UTC
 const weather = { time: Array.from({ length: 48 }, (_, i) => T0 + i * 3600e3), speed: Array(48).fill(15), wdir: Array(48).fill(270) };
 const choice = { mode: 'reference', fuelId: 'scott-burgan:GR4', dead: 'D2', live: 'L2', hours: 3, noTrees: false };
@@ -39,7 +40,7 @@ test('choices: a bad file is refused whole', () => {
 
 test('job: the worker runs it, in both modes, and the ignition burns first', () => {
   for (const mode of ['reference', 'argus']) {
-    const job = buildJob({ choice: { ...choice, mode }, choices, grid, weather, startIndex: 2 });
+    const job = buildJob({ choice: { ...choice, mode }, choices, grid, terrain, weather, startIndex: 2 });
     assert.equal(job.month, 7);
     assert.equal(job.weather.wind10Kmh.length, 3);
     const T = simulateRothermel(job);
@@ -49,15 +50,29 @@ test('job: the worker runs it, in both modes, and the ignition burns first', () 
 });
 
 test('job: bad input is refused with a clear message', () => {
-  const ok = { choice, choices, grid, weather, startIndex: 0 };
+  const ok = { choice, choices, grid, terrain, weather, startIndex: 0 };
   const cases = [
     { ...ok, choice: { ...choice, mode: 'fast' } }, { ...ok, choice: { ...choice, hours: 5 } }, { ...ok, choice: { ...choice, noTrees: 'no' } }, { ...ok, choice: { ...choice, noTrees: undefined } }, { ...ok, choice: { ...choice, fuelId: 'x' } },
     { ...ok, choice: { ...choice, dead: 'D9' } }, { ...ok, choice: null }, { ...ok, grid: null }, { ...ok, grid: { ...grid, cs: 0 } },
     { ...ok, startIndex: -1 }, { ...ok, startIndex: 46 }, { ...ok, startIndex: 1.5 }, { ...ok, weather: null },
     { ...ok, weather: { ...weather, time: [Number.NaN, 1, 2, 3, 4] } },
+    { ...ok, terrain: undefined }, { ...ok, terrain: { Z: new Float64Array(10), noData: terrain.noData } }, { ...ok, terrain: { Z: terrain.Z } },
   ];
   for (const c of cases) assert.throws(() => buildJob(c), (e) => e instanceof Error, JSON.stringify(Object.keys(c)));
   assert.deepEqual(HOURS, [3, 6, 12, 24]);
+});
+
+test('job: real heights reach the engine, and a cell without height cannot burn', () => {
+  const Z = Float64Array.from({ length: 961 }, (_, i) => 100 + 10 * (i % 31)); // rising to the east
+  const noData = new Uint8Array(961); noData[15 * 31 + 16] = 1;
+  const job = buildJob({ choice, choices, grid, terrain: { Z, noData }, weather, startIndex: 0 });
+  assert.equal(job.Z[30], 400);
+  assert.equal(job.fuel[15 * 31 + 16], 0);
+  assert.equal(job.fuel[0], 1);
+  const T = simulateRothermel(job);
+  assert.equal(T[15 * 31 + 16], 1e9);
+  const flat = simulateRothermel(buildJob({ choice, choices, grid, terrain, weather, startIndex: 0 }));
+  assert.notDeepEqual(T, flat);
 });
 
 test('burnt area: cumulative hectares from arrival times; never-reached and bad values are not counted', () => {
@@ -79,7 +94,7 @@ test('edge check: finds a burnt cell on any side, ignores the inside', () => {
 });
 
 test('a Portuguese model with a second wind adjustment for no trees runs in both modes, and the choice changes the fire', () => {
-  const run = (mode, noTrees) => simulateRothermel(buildJob({ choice: { ...choice, mode, fuelId: 'portugal:V-MMa', noTrees }, choices, grid, weather, startIndex: 0 }));
+  const run = (mode, noTrees) => simulateRothermel(buildJob({ choice: { ...choice, mode, fuelId: 'portugal:V-MMa', noTrees }, choices, grid, terrain, weather, startIndex: 0 }));
   for (const mode of ['reference', 'argus']) {
     const withTrees = run(mode, false), without = run(mode, true);
     assert.equal(withTrees[15 * 31 + 15], 0);
