@@ -38,12 +38,14 @@ export function loadMoistureTables(json) {
   return json;
 }
 
+const aspectClass = (deg) => ASPECTS[Math.round((((deg % 360) + 360) % 360) / 90) % 4];
 const num = (v, name, lo, hi) => { if (typeof v !== 'number' || !(v >= lo && v <= hi)) invalid(`${name} must be a number from ${lo} to ${hi}`); return v; };
 
 /**
  * Fine (1-h) dead fuel moisture, in percent, from the tables.
  * in: tempC, rh (%), month (1-12), hour (0-23, local solar time), aspect (degrees, 0 = north), slopePercent, shaded (true = 50% or more shading),
- *     elevationDiffM (site minus weather source), latitude (degrees), inversion (night only, true = strong inversion).
+ *     elevationDiffM (site minus weather source), latitude (degrees), inversion (night only, true = strong inversion),
+ *     siteAspect (optional, degrees, aspect of the weather site; night inversion method only, default = aspect).
  * Returns { percent, atLeast } or { percent: null, reason } when the tables do not apply (nothing is guessed).
  */
 export function fineDeadMoisture(tables, p) {
@@ -52,7 +54,9 @@ export function fineDeadMoisture(tables, p) {
   const rh = num(p.rh, 'rh', 0, 100);
   const month = num(p.month, 'month', 1, 12);
   const hour = Math.floor(num(p.hour, 'hour', 0, 23.999));
-  const aspect = ASPECTS[Math.round((((num(p.aspect, 'aspect', 0, 360) % 360) + 360) % 360) / 90) % 4];
+  const aspect = aspectClass(num(p.aspect, 'aspect', 0, 360));
+  // Optional: aspect of the weather site (Exhibit II-2, line r). Used only in the night inversion method; absent = same as the cell.
+  const siteAspect = p.siteAspect === undefined ? aspect : aspectClass(num(p.siteAspect, 'siteAspect', 0, 360));
   const slope = num(p.slopePercent, 'slopePercent', 0, 1000);
   const elevFt = num(p.elevationDiffM, 'elevationDiffM', -9000, 9000) / FT;
   const lat = num(p.latitude, 'latitude', -90, 90);
@@ -78,8 +82,9 @@ export function fineDeadMoisture(tables, p) {
   const block = Math.floor((hour >= 20 ? hour - 20 : hour + 4) / 2);
   let add = 0;
   if (p.inversion === true) {
-    const f = tables.nightInversionCorrections[aspect === 'N' || aspect === 'E' ? 'N+E' : 'S+W'];
-    add = f[block * 3 + elev] - f[block * 3 + 1];
+    // Table F: correction at the projection point (its aspect and elevation) minus the correction at the weather site (its aspect, level).
+    const group = (a) => tables.nightInversionCorrections[a === 'N' || a === 'E' ? 'N+E' : 'S+W'];
+    add = group(aspect)[block * 3 + elev] - group(siteAspect)[block * 3 + 1];
   }
   if (ref === '25+') return { percent: 25 + add, atLeast: true };
   return { percent: ref + add, atLeast: false };

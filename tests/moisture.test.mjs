@@ -24,6 +24,19 @@ test('published nighttime examples', () => {
   assert.equal(fineDeadMoisture(T, { ...night, inversion: true, elevationDiffM: -1500 * FT }).percent, 22);
 });
 
+test('night aspect change through Table F (Rothermel 1983, p. 20, example 2b): south slope 700 ft higher, weather site on a north aspect', () => {
+  // 700 ft is within +-1000 ft (class L). South-and-west L = 0 minus north-and-east L = 1 gives -1: 10 - 1 = 9.
+  const south = { ...night, aspect: 180, inversion: true, elevationDiffM: 700 * FT, siteAspect: 0 };
+  assert.equal(fineDeadMoisture(T, south).percent, 9);
+  // Without a site aspect the cell is taken to share the site's aspect: no aspect change, no correction.
+  assert.equal(fineDeadMoisture(T, { ...south, siteAspect: undefined }).percent, 10);
+  // The site aspect only matters under a stated inversion.
+  assert.equal(fineDeadMoisture(T, { ...south, inversion: false }).percent, 10);
+  // The inversion example (c) is unchanged by an explicit site aspect equal to the cell aspect.
+  assert.equal(fineDeadMoisture(T, { ...night, inversion: true, elevationDiffM: -1500 * FT, siteAspect: 0 }).percent, 22);
+  for (const bad of [NaN, -1, 361, '0', null, Infinity]) assert.throws(() => fineDeadMoisture(T, { ...south, siteAspect: bad }), MoistureError);
+});
+
 test('no inversion means no night correction at any elevation', () => {
   assert.equal(fineDeadMoisture(T, { ...night, elevationDiffM: -1500 * FT }).percent, 10);
 });
