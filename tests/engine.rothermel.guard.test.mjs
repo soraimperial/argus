@@ -69,3 +69,30 @@ test('time budget stops a long run', () => {
   fails('TIMEOUT', () => simulate({ ...good(), Z: new Float64Array(N * N), fuel: new Float64Array(N * N).fill(1), nx: N, ny: N, src: [[300, 300]],
     weather: { wind10Kmh: [20], windFromDeg: [0] }, cs: 30, minutes: 72 * 60, budgetMs: 1 }));
 });
+
+test('canopy height: refused where there is cover and no usable height; unburnable and open cells are not checked', () => {
+  const canopy = (cover, h) => ({ coverPercent: new Float64Array(n * n).fill(cover), heightM: new Float64Array(n * n).fill(h) });
+  assert.ok(simulate({ ...good(), canopy: canopy(50, 5) }).some((t) => t > 0 && t < 1e8));
+  for (const h of [0, 0.2, 160, 200]) fails('INVALID_INPUT', () => simulate({ ...good(), canopy: canopy(50, h) }), /canopy height/);
+  assert.ok(simulate({ ...good(), canopy: canopy(0, 0) }), 'no cover: height is not needed');
+  const g = good(); g.fuel.fill(0); g.fuel[10 * n + 10] = 1;
+  const c = canopy(50, 0); c.coverPercent[10 * n + 10] = 0;
+  assert.ok(simulate({ ...g, canopy: c }), 'cells that cannot burn are not checked');
+  fails('INVALID_INPUT', () => simulate({ ...good(), canopy: canopy(50, 201) }), /canopy height/);
+});
+
+test('fuel model numbers are checked at the engine entrance', () => {
+  const gr4 = sb.get('GR4');
+  const with_ = (patch) => ({ ...good(), models: [{ ...gr4, ...patch }] });
+  fails('INVALID_INPUT', () => simulate(with_({ mx: 0 })), /moisture of extinction/);
+  fails('INVALID_INPUT', () => simulate(with_({ mx: NaN })), /moisture of extinction/);
+  fails('INVALID_INPUT', () => simulate(with_({ depth: 0 })), /depth/);
+  fails('INVALID_INPUT', () => simulate(with_({ sav: { ...gr4.sav, h1: -5 } })), /surface-area/);
+  fails('INVALID_INPUT', () => simulate(with_({ load: { ...gr4.load, h1: 0 } })), /1-h load/);
+  fails('INVALID_INPUT', () => simulate(with_({ load: { ...gr4.load, herb: -1 } })), /herb load/);
+  fails('INVALID_INPUT', () => simulate(with_({ heat: { dead: 0, live: gr4.heat.live } })), /heat/);
+  fails('INVALID_INPUT', () => simulate(with_({ rhop: undefined })), /rhop/);
+  fails('INVALID_INPUT', () => simulate(with_({ waf: { value: 5 } })), /waf/);
+  fails('INVALID_INPUT', () => simulate({ ...good(), models: [null] }), /fuel model 1/);
+  fails('INVALID_INPUT', () => simulate(with_({ load: null })), /objects/);
+});

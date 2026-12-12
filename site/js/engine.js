@@ -5,6 +5,8 @@
 
 import { cellBehaviour } from './behaviour.js';
 import { slopeAspect } from './terrain.js';
+import { CANOPY_HEIGHT_FT } from './wind.js';
+import { checkLoadedModel } from './fuels.js';
 
 // Hard limits. A page may pass smaller ones (a phone, for example), never larger.
 export const LIMITS = Object.freeze({
@@ -274,6 +276,7 @@ export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weat
   if (neighbours !== 16 && neighbours !== 32) invalid('neighbours must be 16 or 32');
   const lim = limitsFrom(limits);
   if (!Array.isArray(models) || models.length < 1) invalid('models must be a list of fuel models');
+  models.forEach((m, i) => { const p = checkLoadedModel(m); if (p.length) invalid(`fuel model ${i + 1}${m && m.code ? ` (${m.code})` : ''}: ${p.join('; ')}`); });
   const g = checkGrid({ Z, fuel, nx, ny, cs, src }, lim, models.length);
   const cells = nx * ny;
   for (let i = 0; i < cells; i++) if (!isInt(g.fuel[i])) invalid(`fuel at cell ${i} must be a whole number (0 = cannot burn, k = model k)`);
@@ -301,6 +304,13 @@ export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weat
     if (typeof canopy !== 'object') invalid('canopy must be an object with coverPercent and heightM');
     cover = toNumbers(canopy.coverPercent, 'canopy cover', cells, { min: 0, max: 100 });
     height = toNumbers(canopy.heightM, 'canopy height', cells, { min: 0, max: 200 });
+    // Where there is canopy, its height must be one the wind formula can use; a missing height is not guessed.
+    const lo = CANOPY_HEIGHT_FT[0] * 0.3048, hi = CANOPY_HEIGHT_FT[1] * 0.3048;
+    for (let i = 0; i < cells; i++) {
+      if (cover[i] > 0 && g.fuel[i] > 0 && !(height[i] >= lo && height[i] <= hi)) {
+        invalid(`canopy height at cell ${i} is ${height[i]} m; where there is canopy cover it must be from ${lo.toFixed(2)} to ${hi.toFixed(0)} m`);
+      }
+    }
   }
   const nt = perCell(noTrees, 'noTrees', cells, { min: 0, max: 1 });
 

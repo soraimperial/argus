@@ -107,6 +107,42 @@ function convertModel(m, sys, problems) {
   return problems.length === before ? Object.freeze(out) : null;
 }
 
+const FORBIDDEN_KEYS = ['__proto__', 'constructor', 'prototype'];
+
+/** True if any key, at any depth, could reach the object prototype when merged. */
+function hasForbiddenKey(o) {
+  if (!isObj(o)) return false;
+  return Object.keys(o).some((k) => FORBIDDEN_KEYS.includes(k) || hasForbiddenKey(o[k]));
+}
+
+/**
+ * Problems with a model that is already in US units (the output of loadFuelModels, or a model passed straight to the engine).
+ * Same bounds as the file check. Empty list = the numbers are usable.
+ */
+export function checkLoadedModel(m) {
+  const problems = [];
+  if (!isObj(m)) return ['model must be an object'];
+  const within = (v, [lo, hi]) => isNum(v) && v >= lo && v <= hi;
+  if (!within(m.depth, BOUNDS.depth)) problems.push('depth is missing or outside the plausible range');
+  if (!within(m.mx, BOUNDS.mx)) problems.push('moisture of extinction is missing or outside the plausible range');
+  if (!isObj(m.load) || !isObj(m.sav) || !isObj(m.heat)) return [...problems, 'load, sav and heat must be objects'];
+  for (const k of LOADS) if (!within(m.load[k], BOUNDS.load)) problems.push(`${k} load is missing or outside the plausible range`);
+  if (!(m.load.h1 > 0)) problems.push('1-h load must be more than 0');
+  for (const k of SAVS) {
+    if (m.sav[k] === null || m.sav[k] === undefined) { if (m.load[k] > 0) problems.push(`${k} has load but no surface-area-to-volume ratio`); }
+    else if (!within(m.sav[k], BOUNDS.sav)) problems.push(`${k} surface-area-to-volume ratio is outside the plausible range`);
+  }
+  for (const k of ['dead', 'live']) if (!within(m.heat[k], BOUNDS.heat)) problems.push(`${k} heat content is missing or outside the plausible range`);
+  for (const [k, lo, hi] of [['sav10', 1, 4000], ['sav100', 1, 4000], ['st', 0.001, 1], ['se', 0.0001, 1], ['rhop', 1, 100]]) {
+    if (!within(m[k], [lo, hi])) problems.push(`${k} is missing or outside the plausible range`);
+  }
+  if (m.waf !== undefined) {
+    if (!isObj(m.waf)) problems.push('waf must be an object');
+    else for (const k of WAF_KEYS) if ((k === 'value' || m.waf[k] !== undefined) && !within(m.waf[k], BOUNDS.waf)) problems.push(`waf ${k} is outside the plausible range`);
+  }
+  return problems;
+}
+
 function applyChanges(model, change) {
   const out = structuredClone(model);
   for (const [k, v] of Object.entries(change)) {
@@ -136,6 +172,7 @@ function readFile(file, variant) {
     const v = Array.isArray(file.variants) ? file.variants.find((x) => isObj(x) && x.name === variant) : undefined;
     if (!v || !isObj(v.changes)) return { problems: [`variant "${variant}" not found`] };
     const codes = new Set(raw.map((m) => isObj(m) && m.code));
+    if (hasForbiddenKey(v.changes)) return { problems: [`variant "${variant}" uses a field name that is not allowed`] };
     for (const c of Object.keys(v.changes)) if (!codes.has(c)) problems.push(`variant "${variant}" changes unknown model ${c}`);
     raw = raw.map((m) => (isObj(m) && isObj(v.changes[m.code]) ? applyChanges(m, v.changes[m.code]) : m));
   }

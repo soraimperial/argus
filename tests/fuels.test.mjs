@@ -117,6 +117,16 @@ test('variants: unknown variant or unknown model is refused', () => {
   assert.throws(() => loadFuelModels(g, 'simulation-files'), /h1 load/);
 });
 
+test('variants: names that reach the object prototype are refused and nothing is polluted', () => {
+  for (const bad of ['{"V-Ha":{"__proto__":{"polluted":"yes"}}}', '{"V-Ha":{"load":{"__proto__":{"polluted":"yes"}}}}',
+    '{"__proto__":{"polluted":"yes"}}', '{"V-Ha":{"constructor":{"prototype":{"polluted":"yes"}}}}']) {
+    const f = structuredClone(pt);
+    f.variants[0].changes = JSON.parse(bad); // JSON.parse makes "__proto__" a real own key, as a file would
+    assert.throws(() => loadFuelModels(f, 'simulation-files'), /not allowed/, bad);
+    assert.equal({}.polluted, undefined, bad);
+  }
+});
+
 // Anderson (1982) models: Albini (1976, Table 7, p. 92) in lb/ft2 and 1/ft, and Anderson (1982, Table 1) in ton/ac.
 const an = JSON.parse(readFileSync(new URL('../fuels/anderson-1982.json', import.meta.url)));
 

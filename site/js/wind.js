@@ -18,9 +18,12 @@ export function wafUnsheltered(depthFt) {
   return 1.83 / Math.log((20 + 0.36 * h) / (0.13 * h));
 }
 
+// Canopy heights (ft) accepted by the sheltered form: a plausibility range chosen for Argus, not a limit published with eq. 12.
+export const CANOPY_HEIGHT_FT = Object.freeze([1, 500]);
+
 /** WAF for fuel under a canopy (eq. 12). canopyHeightFt: canopy height; f: crown fill portion (0 < f <= 1). */
 export function wafSheltered(canopyHeightFt, f) {
-  const h = num(canopyHeightFt, 'canopyHeightFt', 1, 500);
+  const h = num(canopyHeightFt, 'canopyHeightFt', CANOPY_HEIGHT_FT[0], CANOPY_HEIGHT_FT[1]);
   if (typeof f !== 'number' || !(f > 0 && f <= 1)) invalid('f must be a number above 0 and up to 1');
   return 0.555 / (Math.sqrt(f * h) * Math.log((20 + 0.36 * h) / (0.13 * h)));
 }

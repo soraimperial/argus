@@ -224,7 +224,13 @@ function runSimulation() {
   const size = GRIDS[hours];
   if (!size || i0 < 0 || i0 + hours > w.time.length) { setStatus(state.t('sim.no_weather'), true); return; }
   const { nx, ny, cs } = size;
-  const grid = gridAround(state.point.lon, state.point.lat, nx, ny, cs);
+  let grid;
+  try {
+    grid = gridAround(state.point.lon, state.point.lat, nx, ny, cs);
+  } catch {
+    setStatus(state.t('sim.too_far_north'), true);
+    return;
+  }
   const choice = { mode: currentMode(), fuelId: $('sim-fuel').value, dead: $('sim-dead').value, live: $('sim-live').value, hours, noTrees: $('sim-notrees').checked };
   let args;
   try {
@@ -298,7 +304,7 @@ function renderResult() {
   for (const h of steps) {
     const sw = el('span', undefined, 'sw');
     sw.style.background = `rgb(${cols[h].join(',')})`;
-    legend.append(sw, el('span', `${h + 1} h`, 'lab'));
+    legend.append(sw, el('span', state.t('sim.hours_mark', { n: h + 1 }), 'lab'));
   }
   const rows = $('result-rows');
   rows.replaceChildren();
@@ -306,7 +312,7 @@ function renderResult() {
   const area = burntAreaPerHour(r.T, r.hours, r.cs);
   for (let h = 0; h < r.hours; h++) {
     const tr = el('tr');
-    tr.append(el('td', `+${h + 1} h`), el('td', nf.format(area[h])));
+    tr.append(el('td', state.t('sim.hours_after', { n: h + 1 })), el('td', nf.format(area[h])));
     rows.append(tr);
   }
   $('result').hidden = false;
