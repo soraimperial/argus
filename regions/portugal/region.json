@@ -9,7 +9,7 @@
     "layers": true,
     "simulator": true
   },
-  "layers": [],
+  "layers": ["cos2025", "dgt-ortos-2025"],
   "fuel": { "crosswalk": "crosswalk-cos2025.json" },
   "calibration": null
 }

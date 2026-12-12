@@ -58,7 +58,10 @@ test('land cover crosswalk files', () => {
     const { fuel } = read(`regions/${r}/region.json`);
     if (!fuel) continue;
     const codes = new Set(read(`regions/${r}/fuels.json`).models.map((m) => m.code));
-    assert.deepEqual(checkCrosswalk(read(`regions/${r}/${fuel.crosswalk}`), codes), [], r);
+    const crosswalk = read(`regions/${r}/${fuel.crosswalk}`);
+    assert.deepEqual(checkCrosswalk(crosswalk, codes), [], r);
+    const map = read(`regions/${r}/layers.json`).find((l) => l.variable === 'fuel');
+    assert.equal(map.params.layers, crosswalk.layer, `${r}: the crosswalk was made for another map layer`);
   }
 });
 

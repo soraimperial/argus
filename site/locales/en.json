@@ -15,11 +15,18 @@
   "ui": {
     "switch_language": "Mudar para português",
     "theme_light": "Blinding mode",
-    "theme_dark": "Normal mode"
+    "theme_dark": "Normal mode",
+    "view_3d": "3D view (drag with the right button to turn and tilt)",
+    "hint_3d": "Ctrl + drag to turn and tilt"
   },
   "layers": {
     "title": "Layers",
-    "relief": "Relief shading"
+    "relief": "Relief shading",
+    "previous_day": "Previous day with a picture here",
+    "next_day": "Next day with a picture here",
+    "looking": "Looking for a day with a picture…",
+    "no_picture": "No picture of this area in those 30 days.",
+    "picture_error": "Could not reach the picture service."
   },
   "point": {
     "slope": "slope {deg}° ({pct} %), aspect {dir}",
@@ -29,7 +36,12 @@
     "height": "height {m} m",
     "height_none": "no height here",
     "height_error": "height not available",
-    "height_blocked": "height blocked by the browser"
+    "height_blocked": "height blocked by the browser",
+    "cover": "{name}, fuel model {fuel}",
+    "cover_no_fuel": "{name}, does not burn",
+    "cover_outside": "no land cover map here",
+    "cover_error": "land cover not available",
+    "cover_blocked": "land cover blocked by the browser"
   },
   "weather": {
     "hour": "Hour",
@@ -40,7 +52,8 @@
     "loading": "Getting the weather…",
     "error": "Could not get the weather for this point. Try again in a moment.",
     "filled": "{n} missing weather values were filled from the nearest hour.",
-    "compass": "N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW"
+    "compass": "N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW",
+    "arrow_note": "Letters: where the wind comes from. Arrow: where it blows to."
   },
   "sim": {
     "title": "Simulate",
@@ -50,8 +63,8 @@
     "running": "Running the simulation…",
     "cancelled": "Simulation cancelled.",
     "start_note": "The blue marker is where the fire started.",
-    "loading_terrain": "Getting the ground heights…",
-    "terrain_altered": "This browser changes what the page reads from pictures (fingerprinting protection), so the ground heights would be wrong and nothing was simulated. Allow this site in the browser privacy settings, or use another browser.",
+    "loading_terrain": "Getting the ground heights and land cover…",
+    "terrain_altered": "This browser changes what the page reads from pictures (fingerprinting protection), so the ground heights and land cover would be wrong and nothing was simulated. Allow this site in the browser privacy settings, or use another browser.",
     "terrain_error": "Could not get the ground heights, so nothing was simulated. Try again in a moment.",
     "no_height_here": "There is no ground height at this point (open sea, for example). Choose another point.",
     "no_height_cells": "{n} cells have no ground height and were not burnt.",
@@ -64,21 +77,19 @@
     "area_unit": "ha",
     "hours_after": "+{n} h",
     "hours_mark": "{n} h",
-    "sample_note": "Ground heights are real. The fuel is still the same everywhere, so water, towns and roads are not recognised yet and a fire can cross them. Moisture comes from the standard scenarios.",
+    "sample_note": "Ground heights are real. Fuel comes from the COS2025 land cover map, with one fuel model per class, for summer conditions. Narrow roads and streams can be lost, irrigated farmland still burns, and Reference mode is too fast in forest because tree canopy is not included yet. Moisture comes from the standard scenarios.",
     "edge": "The fire reached the edge of the simulated area, so the area is cut short. Try fewer hours.",
     "mode": "Mode",
     "mode_reference": "Reference",
     "mode_argus": "Argus",
     "mode_note_reference": "Reference follows the published methods of FlamMap and BehavePlus. It uses the first forecast hour of wind for the whole run.",
     "mode_note_argus": "Argus adds published improvements: wind of every forecast hour and the fuel model's own wind adjustment where it has one.",
-    "fuel": "Fuel model",
-    "fuel_group_portugal": "Portugal",
-    "fuel_group_scott-burgan": "Scott and Burgan",
     "dead": "Dead fuel moisture",
     "live": "Live fuel moisture",
     "moisture_values": "1 h {h1}%, 10 h {h10}%, 100 h {h100}%, herbaceous {herb}%, woody {woody}%",
     "data_error": "Could not load the fuel and moisture data: {detail}",
-    "no_trees": "No trees over the fuel",
-    "no_trees_note": "Only some Portuguese models change their wind adjustment with tree cover."
+    "landcover_error": "Could not get the land cover map, so nothing was simulated. Try again in a moment.",
+    "no_fuel_here": "That doesn't quite burn. Rocks have yet to catch fire.",
+    "outside_map": "For now Argus only has a land cover map for mainland Portugal. Choose a point there."
   }
 }

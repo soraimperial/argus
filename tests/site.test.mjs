@@ -6,7 +6,9 @@ import { parseForecast, forecastUrl, currentHourIndex } from '../site/js/weather
 import { makeT, compass } from '../site/js/i18n.js';
 import { gridAround } from '../site/js/geo.js';
 import { arrivalPixels, probabilityPixels, rampColour } from '../site/js/render.js';
-import { loadRegion, toRasterSource, toReliefSource } from '../site/js/layers.js';
+import { loadRegion, toRasterSource, toReliefSource, toDatedSource, isDated } from '../site/js/layers.js';
+import { findPictureDay, mercatorBox, shiftDate, LOOK_PX, MAX_DAYS } from '../site/js/pictures.js';
+import { checkLayer } from '../site/js/validate.js';
 import { fetchJson, NetError } from '../site/js/net.js';
 
 const hourly = (n, f = {}) => ({ hourly: {
@@ -134,4 +136,61 @@ test('page sends its origin to tile servers (OSM blocks requests with no referre
   const html = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8');
   assert.match(html, /<meta name="referrer" content="strict-origin-when-cross-origin">/);
   assert.doesNotMatch(html, /no-referrer/);
+});
+
+const layerFile = (r) => JSON.parse(readFileSync(new URL(`../regions/${r}/layers.json`, import.meta.url)));
+
+const dated = () => layerFile('world').find((l) => l.id === 'nasa-hls-recent');
+
+test('dated pictures: one request for both satellites, for one day', () => {
+  const layer = dated();
+  assert.ok(isDated(layer));
+  const src = toDatedSource(layer, '2026-03-02');
+  assert.equal(src.tileSize, 512);
+  assert.equal(src.tiles.length, 1);
+  assert.match(src.tiles[0], /LAYERS=HLS_L30_\w+%2CHLS_S30_\w+&TIME=2026-03-02&BBOX=\{bbox-epsg-3857\}$/);
+  for (const bad of ['', '2026-13-01', '2026-3-2', null]) assert.throws(() => toDatedSource(layer, bad), RangeError, String(bad));
+  for (const change of [{ maxzoom: 'x' }, { dated: 'yes' }]) assert.ok(checkLayer({ ...layer, params: { ...layer.params, ...change } }).length);
+});
+
+test('dated pictures: the arrows find the nearest day with a picture of the area', async () => {
+  const has = new Set(['2026-03-01', '2026-03-06']);
+  const asked = [];
+  const picture = (share) => Uint8ClampedArray.from({ length: LOOK_PX * LOOK_PX * 4 }, (_, i) => (i % 4 === 3 && i / 4 < share * LOOK_PX * LOOK_PX ? 255 : 0));
+  const run = (over) => findPictureDay({
+    layer: dated(), bounds: [-8, 40, -7, 41], last: '2026-03-08', ...over,
+    fetchImpl: async (url) => {
+      const u = new URL(url);
+      assert.equal(u.searchParams.get('WIDTH'), String(LOOK_PX));
+      assert.equal(u.searchParams.get('FORMAT'), 'image/png');
+      asked.push(u.searchParams.get('TIME'));
+      return new Response(u.searchParams.get('TIME'), { headers: { 'content-type': 'image/png' } });
+    },
+    readPixels: async (blob) => picture(has.has(await blob.text()) ? 0.6 : 0.1),
+  });
+  assert.equal(await run({ from: '2026-03-04', step: -1 }), '2026-03-01');
+  assert.deepEqual(asked, ['2026-03-04', '2026-03-03', '2026-03-02', '2026-03-01']);
+  assert.equal(await run({ from: '2026-03-02', step: 1 }), '2026-03-06');
+  asked.length = 0;
+  assert.equal(await run({ from: '2026-03-07', step: 1 }), null);
+  assert.equal(asked.length, 2); // never past the last day
+  asked.length = 0;
+  assert.equal(await run({ from: '2025-12-31', step: -1 }), null);
+  assert.equal(asked.length, MAX_DAYS);
+});
+
+test('dated pictures: a failing service is an error, a text answer is a day without picture', async () => {
+  const run = (fetchImpl) => findPictureDay({ layer: dated(), bounds: [-8, 40, -7, 41], from: '2026-03-01', step: 1, last: '2026-03-01', fetchImpl });
+  await assert.rejects(run(async () => new Response('', { status: 500 })), (e) => e.code === 'HTTP');
+  assert.equal(await run(async () => new Response('<x/>', { headers: { 'content-type': 'text/xml' } })), null);
+  await assert.rejects(findPictureDay({ layer: dated(), bounds: [0, 0, 0, 0], from: '2026-03-01', step: 1, last: '2026-03-01' }), RangeError);
+  assert.equal(shiftDate('2026-03-01', -1), '2026-02-28');
+  assert.throws(() => shiftDate('x', 1), RangeError);
+  assert.ok(mercatorBox([-180, -90, 180, 90]).every(Number.isFinite));
+});
+
+test('aerial photos are asked for as JPEG, and only known formats pass', () => {
+  const photo = layerFile('portugal').find((l) => l.id === 'dgt-ortos-2025');
+  assert.match(toRasterSource(photo).tiles[0], /FORMAT=image%2Fjpeg.*LAYERS=Ortos2025-RGB/);
+  assert.ok(checkLayer({ ...photo, params: { ...photo.params, format: 'text/html' } }).length);
 });

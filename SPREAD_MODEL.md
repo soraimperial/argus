@@ -405,7 +405,7 @@ No factors are applied unless they come from a documented calibration on observe
 
 ### 2.7 Fuel models from land cover: Portugal
 
-**Status: defined, not yet used by the page**, which still applies one fuel model to the whole grid.
+**Status: used by the page** in mainland Portugal (table: `regions/portugal/crosswalk-cos2025.json`).
 
 Each cell of the grid takes its fuel model from its class in the national land cover map, COS2025 (Direção-Geral
 do Território). The starting points are the correspondence of Sá et al. (2023, Table 2), made for COS2018, and the
@@ -448,6 +448,14 @@ The same table serves both modes, since fuel is part of the landscape.
   montado as its own agroforestry classes, so it is not mixed with closed oak forest.
 - **Pasture: V-Hb if improved** (grazed or cut, short) **and V-Ha if natural** (tall, cured grass in summer).
   Sá et al. assign the two the other way round. V-Ha is not yet confirmed against BehavePlus (section 12.3).
+
+**How the map is read.** The browser cannot download the class data, so Argus asks the map service of the
+Direção-Geral do Território for a picture of the simulated area and reads the class of each pixel from its legend
+colour. Pixels are at most 30 m on every grid the page uses. Each cell takes the most common class among its
+pixels. Narrow gaps between areas are filled from the nearest class, only where there are classes on two opposite sides within two
+cells; the rest of the ground without a class (sea, other countries) does not burn. A picture with more than 1 %
+of unknown colours is refused. These thresholds are choices of Argus, not published values. Features narrower than
+a cell, such as roads and streams, can be lost.
 
 **Season.** The table describes cured summer conditions. Applied to spring, or to a standing cereal crop, it
 misstates the grass fuels.

@@ -111,5 +111,34 @@
       "via": "action"
     },
     "note": "Needs a free map key. A scheduled job fetches it and publishes a small file; the key never reaches the page."
+  },
+  {
+    "id": "nasa-hls-recent",
+    "title": {
+      "en": "Recent satellite (NASA, about 30 m)",
+      "pt": "Satélite recente (NASA, cerca de 30 m)"
+    },
+    "kind": "wms",
+    "url": "https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi",
+    "params": {
+      "layers": "HLS_L30_Nadir_BRDF_Adjusted_Reflectance,HLS_S30_Nadir_BRDF_Adjusted_Reflectance",
+      "format": "image/jpeg",
+      "photo": true,
+      "dated": true,
+      "maxzoom": 11
+    },
+    "role": "display",
+    "refresh": "daily",
+    "status": "checked",
+    "licence": {
+      "name": "NASA open data; acknowledgment requested",
+      "url": "https://www.earthdata.nasa.gov/earth-observation-data/data-use-policy",
+      "attribution": "Imagery from NASA's Global Imagery Browse Services (GIBS), part of NASA's ESDIS."
+    },
+    "access": {
+      "key": "none",
+      "via": "direct"
+    },
+    "note": "Harmonized Landsat and Sentinel-2. One day at a time: only that day's satellite passes, clouds included; the rest is black."
   }
 ]

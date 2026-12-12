@@ -1,1 +1,54 @@
-[]
+[
+  {
+    "id": "cos2025",
+    "title": {
+      "en": "Land cover (COS2025)",
+      "pt": "Ocupação do solo (COS2025)"
+    },
+    "kind": "wms",
+    "url": "https://geo2.dgterritorio.gov.pt/geoserver/COS-S2/wms",
+    "params": {
+      "layers": "cos2025v1-s2"
+    },
+    "role": "simulator",
+    "variable": "fuel",
+    "refresh": "static",
+    "status": "checked",
+    "licence": {
+      "name": "Licence text not yet checked",
+      "attribution": "Land cover: COS2025, Direção-Geral do Território."
+    },
+    "access": {
+      "key": "none",
+      "via": "direct"
+    },
+    "note": "The simulator reads the class colours of the map pictures (regions/portugal/crosswalk-cos2025.json). Mainland Portugal only."
+  },
+  {
+    "id": "dgt-ortos-2025",
+    "title": {
+      "en": "Aerial photos 2025 (DGT, 25 cm)",
+      "pt": "Fotografia aérea 2025 (DGT, 25 cm)"
+    },
+    "kind": "wms",
+    "url": "https://geo.dgterritorio.gov.pt/wms/ortos2025",
+    "params": {
+      "layers": "Ortos2025-RGB",
+      "format": "image/jpeg",
+      "photo": true
+    },
+    "role": "display",
+    "refresh": "static",
+    "status": "checked",
+    "licence": {
+      "name": "CC BY 4.0",
+      "url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Aerial photos 2025: Direção-Geral do Território (CC BY 4.0)."
+    },
+    "access": {
+      "key": "none",
+      "via": "direct"
+    },
+    "note": "Mainland Portugal only."
+  }
+]

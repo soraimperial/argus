@@ -16,7 +16,7 @@
     "cameras": false,
     "radio": false
   },
-  "layers": ["osm-basemap", "terrain-mapterhorn", "esa-worldcover-2021", "open-meteo-forecast", "firms-viirs-noaa20"],
+  "layers": ["osm-basemap", "terrain-mapterhorn", "esa-worldcover-2021", "nasa-hls-recent", "open-meteo-forecast", "firms-viirs-noaa20"],
   "fuel": null,
   "calibration": null
 }

@@ -54,6 +54,13 @@ export function checkLayer(l) {
     need(access.via === 'action', `${name}: a secret key may only be used by a scheduled job, never in the page`);
   }
   if (l.kind === 'wms') need(isObj(l.params) && isStr(l.params.layers), `${name}: a WMS layer needs params.layers`);
+  if (isObj(l.params) && l.params.format !== undefined) {
+    need(['image/png', 'image/jpeg'].includes(l.params.format), `${name}: params.format must be image/png or image/jpeg`);
+  }
+  if (isObj(l.params) && l.params.dated !== undefined) {
+    need(l.params.dated === true && l.kind === 'wms', `${name}: params.dated is true, and only for a WMS layer`);
+    need(Number.isInteger(l.params.maxzoom) && l.params.maxzoom >= 0 && l.params.maxzoom <= 22, `${name}: dated pictures need params.maxzoom`);
+  }
   if (l.probe !== undefined) need(isHttpsUrl(l.probe), `${name}: probe must be an https address`);
   return problems;
 }

@@ -15,11 +15,18 @@
   "ui": {
     "switch_language": "Switch to English",
     "theme_light": "Modo ofuscante",
-    "theme_dark": "Modo normal"
+    "theme_dark": "Modo normal",
+    "view_3d": "Vista 3D (arraste com o botão direito para rodar e inclinar)",
+    "hint_3d": "Ctrl + arrastar para rodar e inclinar"
   },
   "layers": {
     "title": "Camadas",
-    "relief": "Sombreado do relevo"
+    "relief": "Sombreado do relevo",
+    "previous_day": "Dia anterior com imagem aqui",
+    "next_day": "Dia seguinte com imagem aqui",
+    "looking": "À procura de um dia com imagem…",
+    "no_picture": "Sem imagem desta zona nesses 30 dias.",
+    "picture_error": "Não foi possível contactar o serviço de imagens."
   },
   "point": {
     "slope": "declive {deg}° ({pct} %), virado a {dir}",
@@ -29,7 +36,12 @@
     "height": "altitude {m} m",
     "height_none": "sem altitude aqui",
     "height_error": "altitude indisponível",
-    "height_blocked": "altitude bloqueada pelo navegador"
+    "height_blocked": "altitude bloqueada pelo navegador",
+    "cover": "{name}, modelo de combustível {fuel}",
+    "cover_no_fuel": "{name}, não arde",
+    "cover_outside": "sem carta de ocupação do solo aqui",
+    "cover_error": "ocupação do solo indisponível",
+    "cover_blocked": "ocupação do solo bloqueada pelo navegador"
   },
   "weather": {
     "hour": "Hora",
@@ -40,7 +52,8 @@
     "loading": "A obter a meteorologia…",
     "error": "Não foi possível obter a meteorologia deste ponto. Tente de novo dentro de momentos.",
     "filled": "{n} valores meteorológicos em falta foram preenchidos com a hora mais próxima.",
-    "compass": "N NNE NE ENE E ESE SE SSE S SSO SO OSO O ONO NO NNO"
+    "compass": "N NNE NE ENE E ESE SE SSE S SSO SO OSO O ONO NO NNO",
+    "arrow_note": "Letras: de onde vem o vento. Seta: para onde sopra."
   },
   "sim": {
     "title": "Simular",
@@ -50,8 +63,8 @@
     "running": "A correr a simulação…",
     "cancelled": "Simulação cancelada.",
     "start_note": "O marcador azul indica onde o fogo começou.",
-    "loading_terrain": "A obter as altitudes do terreno…",
-    "terrain_altered": "Este navegador altera o que a página lê das imagens (proteção contra identificação por impressão digital), por isso as altitudes estariam erradas e nada foi simulado. Autorize este site nas definições de privacidade do navegador ou use outro navegador.",
+    "loading_terrain": "A obter as altitudes do terreno e a ocupação do solo…",
+    "terrain_altered": "Este navegador altera o que a página lê nas imagens (proteção contra identificação), por isso as altitudes e a ocupação do solo estariam erradas e nada foi simulado. Autorize este sítio nas definições de privacidade do navegador, ou use outro navegador.",
     "terrain_error": "Não foi possível obter as altitudes do terreno, por isso nada foi simulado. Tente de novo dentro de momentos.",
     "no_height_here": "Não há altitude do terreno neste ponto (mar alto, por exemplo). Escolha outro ponto.",
     "no_height_cells": "{n} células não têm altitude do terreno e não arderam.",
@@ -64,21 +77,19 @@
     "area_unit": "ha",
     "hours_after": "+{n} h",
     "hours_mark": "{n} h",
-    "sample_note": "As altitudes do terreno são reais. O combustível ainda é igual em todo o lado, por isso a água, as povoações e as estradas ainda não são reconhecidas e o fogo pode atravessá-las. A humidade vem dos cenários padrão.",
+    "sample_note": "As altitudes do terreno são reais. O combustível vem da carta de ocupação do solo COS2025, com um modelo de combustível por classe, para condições de verão. As estradas e linhas de água estreitas podem perder-se, o regadio ainda arde, e o modo Referência é demasiado rápido na floresta porque o coberto arbóreo ainda não é considerado. A humidade vem dos cenários padrão.",
     "edge": "O fogo chegou ao limite da área simulada, por isso a área está subestimada. Experimente menos horas.",
     "mode": "Modo",
     "mode_reference": "Referência",
     "mode_argus": "Argus",
     "mode_note_reference": "A Referência segue os métodos publicados do FlamMap e do BehavePlus. Usa a primeira hora de vento da previsão em toda a simulação.",
     "mode_note_argus": "O Argus acrescenta melhorias publicadas: vento de cada hora da previsão e o fator de ajuste do vento do próprio modelo de combustível, quando existe.",
-    "fuel": "Modelo de combustível",
-    "fuel_group_portugal": "Portugal",
-    "fuel_group_scott-burgan": "Scott e Burgan",
     "dead": "Humidade do combustível morto",
     "live": "Humidade do combustível vivo",
     "moisture_values": "1 h {h1}%, 10 h {h10}%, 100 h {h100}%, herbáceo {herb}%, lenhoso {woody}%",
     "data_error": "Não foi possível carregar os dados de combustível e humidade: {detail}",
-    "no_trees": "Sem árvores sobre o combustível",
-    "no_trees_note": "Só alguns modelos portugueses mudam o ajuste do vento com o coberto arbóreo."
+    "landcover_error": "Não foi possível obter a carta de ocupação do solo, por isso nada foi simulado. Tente de novo daqui a pouco.",
+    "no_fuel_here": "Isso não arde lá muito bem. Ainda estamos à espera que uma pedra pegue fogo.",
+    "outside_map": "Por agora o Argus só tem carta de ocupação do solo de Portugal continental. Escolha um ponto aí."
   }
 }
