@@ -22,8 +22,8 @@
     "relief": "Sombreado do relevo"
   },
   "point": {
-    "slope": "declive {deg}° ({pct} %), virado a {dir} (em células de {cs} m)",
-    "flat": "plano (em células de {cs} m)",
+    "slope": "declive {deg}° ({pct} %), virado a {dir}",
+    "flat": "plano",
     "title": "Ponto",
     "hint": "Clique no mapa para escolher um ponto.",
     "height": "altitude {m} m",

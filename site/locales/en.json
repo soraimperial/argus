@@ -22,8 +22,8 @@
     "relief": "Relief shading"
   },
   "point": {
-    "slope": "slope {deg}° ({pct} %), faces {dir} (over {cs} m cells)",
-    "flat": "flat (over {cs} m cells)",
+    "slope": "slope {deg}° ({pct} %), aspect {dir}",
+    "flat": "flat",
     "title": "Point",
     "hint": "Click the map to choose a point.",
     "height": "height {m} m",

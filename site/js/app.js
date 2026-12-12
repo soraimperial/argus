@@ -165,7 +165,7 @@ function renderPointInfo() {
   const s = state.slope;
   let slope = '';
   if (s) {
-    const values = { deg: Math.round(s.degrees), pct: Math.round(s.percent), cs: s.cs };
+    const values = { deg: Math.round(s.degrees), pct: Math.round(s.percent) };
     slope = s.faces === null ? state.t('point.flat', values) : state.t('point.slope', { ...values, dir: compass(s.faces, state.t('weather.compass')) });
   }
   $('point-info').textContent = [where, height, slope].filter(Boolean).join(' · ');
@@ -179,7 +179,7 @@ async function showSlope(lon, lat, signal) {
   try {
     const { corners } = gridAround(lon, lat, 3, 3, cs);
     const r = await gridElevation({ template: state.terrain.url, corners, nx: 3, ny: 3, z: zoomFor(cs, lat), cache: state.tiles, signal });
-    if (!r.missing) slope = { ...pointSlope(r.Z, cs), cs };
+    if (!r.missing) slope = pointSlope(r.Z, cs);
   } catch (err) {
     if (!signal.aborted) console.warn(err);
   }
