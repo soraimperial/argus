@@ -18,11 +18,18 @@
     "theme_dark": "Normal mode"
   },
   "layers": {
-    "title": "Layers"
+    "title": "Layers",
+    "relief": "Relief shading"
   },
   "point": {
+    "slope": "slope {deg}° ({pct} %), aspect {dir}",
+    "flat": "flat",
     "title": "Point",
-    "hint": "Click the map to choose a point."
+    "hint": "Click the map to choose a point.",
+    "height": "height {m} m",
+    "height_none": "no height here",
+    "height_error": "height not available",
+    "height_blocked": "height blocked by the browser"
   },
   "weather": {
     "hour": "Hour",
@@ -42,6 +49,12 @@
     "cancel": "Cancel",
     "running": "Running the simulation…",
     "cancelled": "Simulation cancelled.",
+    "start_note": "The blue marker is where the fire started.",
+    "loading_terrain": "Getting the ground heights…",
+    "terrain_altered": "This browser changes what the page reads from pictures (fingerprinting protection), so the ground heights would be wrong and nothing was simulated. Allow this site in the browser privacy settings, or use another browser.",
+    "terrain_error": "Could not get the ground heights, so nothing was simulated. Try again in a moment.",
+    "no_height_here": "There is no ground height at this point (open sea, for example). Choose another point.",
+    "no_height_cells": "{n} cells have no ground height and were not burnt.",
     "no_weather": "The forecast does not cover the chosen hours.",
     "too_far_north": "The simulation does not work this close to a pole (beyond 85 degrees of latitude). Choose another point.",
     "view_arrival": "Arrival hour (hours after the start)",
@@ -51,7 +64,7 @@
     "area_unit": "ha",
     "hours_after": "+{n} h",
     "hours_mark": "{n} h",
-    "sample_note": "For now the ground is flat and the fuel is the same everywhere, with moisture from the standard scenarios. Real terrain, land cover and weather-based moisture come next.",
+    "sample_note": "Ground heights are real. The fuel is still the same everywhere, so water, towns and roads are not recognised yet and a fire can cross them. Moisture comes from the standard scenarios.",
     "edge": "The fire reached the edge of the simulated area, so the area is cut short. Try fewer hours.",
     "mode": "Mode",
     "mode_reference": "Reference",

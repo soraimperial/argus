@@ -1,6 +1,7 @@
 // Reads region packs and turns their display layers into map sources.
 import { checkRegion, checkLayer } from './validate.js';
 import { fetchJson } from './net.js';
+import { TILE_SIZE, MAX_ZOOM } from './elevation.js';
 
 const DATA_ROOT = new URL('../../regions/', import.meta.url);
 
@@ -31,8 +32,9 @@ export async function loadRegion(id, { fetcher = fetchJson } = {}) {
   return { region, chain, features, layers: ids.map((i) => layers.get(i)).filter(Boolean), problems };
 }
 
-/** Map source for a display layer, or null if this kind is not drawn as a picture. */
+/** Map source for a display layer, or null if it is not drawn as a picture (simulator data never is). */
 export function toRasterSource(layer) {
+  if (layer.role === 'simulator') return null;
   if (layer.kind === 'xyz') {
     return { type: 'raster', tiles: [layer.url.replace('{s}', 'a')], tileSize: 256, attribution: layer.licence.attribution };
   }
@@ -43,4 +45,10 @@ export function toRasterSource(layer) {
     return { type: 'raster', tiles: [base + q + '&BBOX={bbox-epsg-3857}'], tileSize: 256, attribution: layer.licence.attribution };
   }
   return null;
+}
+
+/** Map source for relief shading drawn from the elevation tiles, or null if the layer is not elevation. */
+export function toReliefSource(layer) {
+  if (layer.variable !== 'elevation' || layer.kind !== 'xyz') return null;
+  return { type: 'raster-dem', tiles: [layer.url], tileSize: TILE_SIZE, maxzoom: MAX_ZOOM, encoding: 'terrarium', attribution: layer.licence.attribution };
 }

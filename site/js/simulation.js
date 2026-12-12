@@ -2,6 +2,7 @@
 // back from the arrival times. No page code here, so each part is tested on its own (SPREAD_MODEL.md, sections 9 and 11).
 import { loadFuelModels } from './fuels.js';
 import { loadMoistureScenarios, scenarioMoisture } from './moisture.js';
+import { slopeAspect } from './terrain.js';
 
 export const MODES = Object.freeze(['reference', 'argus']);
 export const HOURS = Object.freeze([3, 6, 12, 24]);
@@ -38,13 +39,34 @@ export function moisturePercents(scenarios, dead, live) {
   return Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Math.round(v * 100)]));
 }
 
+// Cells without a height take that of the nearest cell that has one (spreading outwards, ring by ring). The engine
+// works slope out from the neighbouring cells, so a 0 left there would look like a cliff. They stay unburnable.
+function fillGaps(Z, noData, nx, ny) {
+  const out = Float64Array.from(Z);
+  const done = Uint8Array.from(noData, (none) => (none ? 0 : 1));
+  const queue = [];
+  for (let i = 0; i < out.length; i++) if (done[i]) queue.push(i);
+  for (let q = 0; q < queue.length; q++) {
+    const i = queue[q], x = i % nx, y = (i - x) / nx;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const xn = x + dx, yn = y + dy, n = yn * nx + xn;
+      if (xn < 0 || yn < 0 || xn >= nx || yn >= ny || done[n]) continue;
+      out[n] = out[i];
+      done[n] = 1;
+      queue.push(n);
+    }
+  }
+  return out;
+}
+
 /**
  * The job for the worker's `rothermel` kind.
  *   choice: { mode, fuelId, dead, live, hours, noTrees (true: no trees over the fuel; some models have a second wind adjustment for that) }; choices: from loadChoices; grid: { nx, ny, cs, centreCell };
+ *   terrain: { Z, noData } from gridElevation; a cell with no height cannot burn.
  *   weather: parseForecast result; startIndex: first forecast hour of the run.
  * The month is the UTC month of the first hour. Reference mode takes the first hour of weather only (the engine does that).
  */
-export function buildJob({ choice, choices, grid, weather, startIndex }) {
+export function buildJob({ choice, choices, grid, terrain, weather, startIndex }) {
   if (!choice || !MODES.includes(choice.mode)) invalid('mode must be reference or argus');
   if (!HOURS.includes(choice.hours)) invalid(`hours must be one of ${HOURS.join(', ')}`);
   if (typeof choice.noTrees !== 'boolean') invalid('noTrees must be true or false');
@@ -56,13 +78,14 @@ export function buildJob({ choice, choices, grid, weather, startIndex }) {
   const month = new Date(weather.time[startIndex]).getUTCMonth() + 1;
   if (!(month >= 1 && month <= 12)) invalid('the forecast time is not valid');
   const cells = grid.nx * grid.ny;
+  if (!terrain || !terrain.Z || !terrain.noData || terrain.Z.length !== cells || terrain.noData.length !== cells) invalid('the ground heights do not match the grid');
   const end = startIndex + choice.hours;
   return {
     mode: choice.mode,
     models: [fuel.model],
     nx: grid.nx, ny: grid.ny, cs: grid.cs,
-    Z: new Float64Array(cells),
-    fuel: new Float64Array(cells).fill(1),
+    Z: fillGaps(terrain.Z, terrain.noData, grid.nx, grid.ny),
+    fuel: Float64Array.from(terrain.noData, (none) => (none ? 0 : 1)),
     noTrees: new Float64Array(cells).fill(choice.noTrees ? 1 : 0),
     src: [grid.centreCell],
     weather: { wind10Kmh: weather.speed.slice(startIndex, end), windFromDeg: weather.wdir.slice(startIndex, end) },
@@ -70,6 +93,17 @@ export function buildJob({ choice, choices, grid, weather, startIndex }) {
     month,
     minutes: choice.hours * 60,
   };
+}
+
+/**
+ * Slope and facing direction at a point, from the 3 x 3 cells of cs metres around it, as the engine computes them.
+ * Returns { degrees, percent, faces }: faces is the downhill compass bearing, or null on ground that rounds to flat.
+ */
+export function pointSlope(Z, cs) {
+  if (!Z || Z.length !== 9) invalid('slope at a point needs the 3 x 3 heights around it');
+  const { slope, aspect } = slopeAspect({ Z, nx: 3, ny: 3, csx: cs, csy: cs });
+  const percent = slope[4] * 100;
+  return { degrees: Math.atan(slope[4]) * 180 / Math.PI, percent, faces: Math.round(percent) === 0 ? null : aspect[4] };
 }
 
 /** Burnt area (ha) at the end of each hour: cumulative, from the arrival times (minutes). */

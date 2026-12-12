@@ -6,7 +6,7 @@ import { parseForecast, forecastUrl, currentHourIndex } from '../site/js/weather
 import { makeT, compass } from '../site/js/i18n.js';
 import { gridAround } from '../site/js/geo.js';
 import { arrivalPixels, probabilityPixels, rampColour } from '../site/js/render.js';
-import { loadRegion, toRasterSource } from '../site/js/layers.js';
+import { loadRegion, toRasterSource, toReliefSource } from '../site/js/layers.js';
 import { fetchJson, NetError } from '../site/js/net.js';
 
 const hourly = (n, f = {}) => ({ hourly: {
@@ -92,6 +92,23 @@ test('layers: region chain, inheritance and map sources', async () => {
   const src = toRasterSource(r.layers[0]);
   assert.match(src.tiles[0], /LAYERS=L%201/);
   assert.match(src.tiles[0], /BBOX=\{bbox-epsg-3857\}$/);
+});
+
+test('simulator data is never drawn on the map', () => {
+  const layer = { kind: 'xyz', url: 'https://x.test/{z}/{x}/{y}.webp', licence: { attribution: 'att' } };
+  assert.equal(toRasterSource({ ...layer, role: 'simulator' }), null);
+  assert.equal(toRasterSource({ ...layer, role: 'display' }).type, 'raster');
+});
+
+test('relief shading comes only from an elevation layer', () => {
+  const layer = { kind: 'xyz', url: 'https://x.test/{z}/{x}/{y}.webp', role: 'simulator', variable: 'elevation', licence: { attribution: 'att' } };
+  const src = toReliefSource(layer);
+  assert.equal(src.type, 'raster-dem');
+  assert.equal(src.encoding, 'terrarium');
+  assert.equal(src.tileSize, 512);
+  assert.equal(src.attribution, 'att');
+  assert.equal(toReliefSource({ ...layer, variable: 'weather' }), null);
+  assert.equal(toReliefSource({ ...layer, kind: 'wms' }), null);
 });
 
 test('network guard: timeout, HTTP error, size and JSON', async () => {
