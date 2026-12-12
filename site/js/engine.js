@@ -386,27 +386,52 @@ function asEngineError(e) {
   return e;
 }
 
-// 16 steps: the eight adjacent cells and the eight one-by-two steps (SPREAD_MODEL.md, 9.2 and 9.3). For each step, the cells
-// the straight line between cell centres crosses and the share of the step in each (halves; quarters for a one-by-two step).
-const R_OFFX = [], R_OFFY = [], R_CROSS = [], R_SIDE = [];
-for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
-  const ax = Math.abs(dx), ay = Math.abs(dy);
-  if (!((ax === 1 && ay <= 1) || (ax === 0 && ay === 1) || (ax === 2 && ay === 1) || (ax === 1 && ay === 2))) continue;
-  const sx = Math.sign(dx), sy = Math.sign(dy);
-  R_OFFX.push(dx); R_OFFY.push(dy);
-  if (ax === 2) R_CROSS.push([[0, 0, 0.25], [sx, 0, 0.25], [sx, sy, 0.25], [dx, dy, 0.25]]);
-  else if (ay === 2) R_CROSS.push([[0, 0, 0.25], [0, sy, 0.25], [sx, sy, 0.25], [dx, dy, 0.25]]);
-  else R_CROSS.push([[0, 0, 0.5], [dx, dy, 0.5]]);
-  R_SIDE.push(ax === 1 && ay === 1 ? [[sx, 0], [0, sy]] : null);
+// Steps of the grid (SPREAD_MODEL.md, 9.2 and 9.3): the eight adjacent cells and the eight one-by-two steps (16), and
+// optionally the 3x1 and 3x2 steps (32). For each step, the cells the straight line between cell centres crosses and
+// the share of the step in each, from the length of the line inside every cell (halves for an adjacent step, quarters
+// for a one-by-two step).
+export function stepCells(dx, dy) {
+  const out = [];
+  for (let ox = Math.min(0, dx); ox <= Math.max(0, dx); ox++) {
+    for (let oy = Math.min(0, dy); oy <= Math.max(0, dy); oy++) {
+      // part of the segment (t from 0 to 1) inside the square of side 1 centred on (ox, oy)
+      let t0 = 0, t1 = 1;
+      for (const [d, o] of [[dx, ox], [dy, oy]]) {
+        if (d === 0) { if (Math.abs(o) > 0.5) { t1 = -1; } continue; }
+        const ta = (o - 0.5) / d, tb = (o + 0.5) / d;
+        t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb));
+      }
+      const share = t1 - t0;
+      if (t1 - t0 > 1e-9) out.push([ox, oy, share]);
+    }
+  }
+  return out.sort((p, q) => Math.hypot(p[0], p[1]) - Math.hypot(q[0], q[1]));
 }
-const R_N = R_OFFX.length;
-const R_BEAR = R_OFFX.map((dx, k) => ((Math.atan2(dx, -R_OFFY[k]) * 180 / Math.PI) + 360) % 360);
+
+function buildStencil(n) {
+  const reach = n === 32 ? 3 : 2;
+  const st = { offX: [], offY: [], cross: [], side: [], bear: [], n: 0 };
+  for (let dx = -reach; dx <= reach; dx++) for (let dy = -reach; dy <= reach; dy++) {
+    const ax = Math.abs(dx), ay = Math.abs(dy), lo = Math.min(ax, ay), hi = Math.max(ax, ay);
+    const base = (hi === 1 && lo <= 1) || (hi === 2 && lo === 1);
+    if (!(base || (n === 32 && hi === 3 && (lo === 1 || lo === 2)))) continue;
+    const sx = Math.sign(dx), sy = Math.sign(dy);
+    st.offX.push(dx); st.offY.push(dy);
+    st.cross.push(stepCells(dx, dy));
+    st.side.push(ax === 1 && ay === 1 ? [[sx, 0], [0, sy]] : null);
+    st.bear.push(((Math.atan2(dx, -dy) * 180 / Math.PI) + 360) % 360);
+  }
+  st.n = st.offX.length;
+  return st;
+}
+const STENCILS = { 16: buildStencil(16), 32: buildStencil(32) };
 
 function runRothermel(g, c, tmax, deadline) {
   const { fuel, nx, ny, cs, src } = g;
   const cells = nx * ny;
   const T = new Float64Array(cells).fill(1e9);
-  const ceiling = 17 * cells + src.length;
+  const st = STENCILS[c.neighbours];
+  const ceiling = (st.n + 1) * cells + src.length;
   const heap = new Heap(Math.min(1 << 14, ceiling), ceiling);
   for (let i = 0; i < src.length; i++) { T[src[i]] = 0; heap.push(0, src[i]); }
 
@@ -440,17 +465,17 @@ function runRothermel(g, c, tmax, deadline) {
     const y = (idx / nx) | 0, x = idx - y * nx;
     const hour = c.argus ? Math.min(Math.floor(t / 60), c.hours - 1) : 0;
     steps:
-    for (let k = 0; k < R_N; k++) {
-      const x2 = x + R_OFFX[k], y2 = y + R_OFFY[k];
+    for (let k = 0; k < st.n; k++) {
+      const x2 = x + st.offX[k], y2 = y + st.offY[k];
       if (x2 < 0 || y2 < 0 || x2 >= nx || y2 >= ny) continue;
       const i2 = y2 * nx + x2;
       if (T[i2] <= t) continue;
-      const side = R_SIDE[k];
+      const side = st.side[k];
       if (side !== null && fuel[(y + side[0][1]) * nx + x + side[0][0]] <= 0 && fuel[(y + side[1][1]) * nx + x + side[1][0]] <= 0) continue;
       // Travel time: the sum over the cells crossed of length / (rate in the direction of the step x cos of the slope angle there).
-      const beta = R_BEAR[k], len = cs * Math.hypot(R_OFFX[k], R_OFFY[k]);
+      const beta = st.bear[k], len = cs * Math.hypot(st.offX[k], st.offY[k]);
       let dt = 0;
-      for (const [ox, oy, share] of R_CROSS[k]) {
+      for (const [ox, oy, share] of st.cross[k]) {
         const xc = x + ox, yc = y + oy;
         if (xc < 0 || yc < 0 || xc >= nx || yc >= ny) continue steps;
         const ic = yc * nx + xc;
@@ -477,12 +502,14 @@ function runRothermel(g, c, tmax, deadline) {
  *   models: fuel models from fuels.js; src: [[x, y], ...].
  *   weather: { wind10Kmh: [...], windFromDeg: [...] } one value per hour (wind from this direction).
  *   moisture: { h1, h10, h100, herb, woody } as fractions (argus: or a list of these, one per hour).
+ *   neighbours: 16 (default) or 32 steps per cell (adds the 3x1 and 3x2 steps; SPREAD_MODEL.md, C1).
  *   month: 1-12 (needed by models whose wind adjustment depends on the season).
  *   canopy: optional { coverPercent: nx*ny values 0-100, heightM: nx*ny values }; noTrees: optional nx*ny of 0 / 1.
  * Slope and aspect are computed from Z (terrain.js); there is no upper limit on slope.
  */
-export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weather, moisture, month, canopy, noTrees, minutes = 360, limits, budgetMs }) {
+export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weather, moisture, month, canopy, noTrees, minutes = 360, neighbours = 16, limits, budgetMs }) {
   if (mode !== 'reference' && mode !== 'argus') invalid('mode must be "reference" or "argus"');
+  if (neighbours !== 16 && neighbours !== 32) invalid('neighbours must be 16 or 32');
   const lim = limitsFrom(limits);
   if (!Array.isArray(models) || models.length < 1) invalid('models must be a list of fuel models');
   const g = checkGrid({ Z, fuel, nx, ny, cs, src }, lim, models.length);
@@ -516,7 +543,7 @@ export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weat
   const nt = perCell(noTrees, 'noTrees', cells, { min: 0, max: 1 });
 
   const { slope, aspect } = slopeAspect({ Z: g.Z, nx, ny, csx: cs, csy: cs });
-  const ctx = { mode, argus: mode === 'argus', models, hours, speed, wdir, moisture: moistureAt, month, slope, aspect, cover, height, noTrees: nt };
+  const ctx = { mode, neighbours, argus: mode === 'argus', models, hours, speed, wdir, moisture: moistureAt, month, slope, aspect, cover, height, noTrees: nt };
   try {
     const deadline = deadlineFrom(budgetMs);
     return runRothermel(g, ctx, checkMinutes(minutes, lim), deadline);
