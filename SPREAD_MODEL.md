@@ -788,6 +788,28 @@ the result is checked against the effective wind speed reported by BehavePlus.
 Angles are computed in the horizontal plane, as in BehavePlus. FARSITE converts the wind azimuth to
 the local surface plane before vectoring (Finney 1998, p. 6); Argus does not (section 10, C4).
 
+**Slope and aspect from the elevation grid.** FARSITE and FlamMap read slope and aspect as bands of
+a landscape (LCP) file together with elevation (Finney 2006); how those bands were made is not
+stated there. Argus derives both from the elevation grid when it runs, in Reference and in Argus
+mode alike, so the two modes always see the same terrain. The method is a 3×3 finite difference with
+the weights 1-2-1 (Horn 1981, section IX, the weighted estimates $p_w$ and $q_w$; the same formulas are documented by Esri, "How Slope works", "How Aspect works", and used by `gdaldem`):
+
+$$
+\frac{\partial z}{\partial x} = \frac{(c + 2f + i) - (a + 2d + g)}{8\,\Delta x}, \qquad
+\frac{\partial z}{\partial y} = \frac{(g + 2h + i) - (a + 2b + c)}{8\,\Delta y},
+$$
+
+with $a, b, c$ the cells of the row to the north, $d, e, f$ the row of the cell and $g, h, i$ the row to
+the south, and $\Delta x$, $\Delta y$ the cell width and height in metres. The slope is
+$\tan\varphi = \sqrt{(\partial z/\partial x)^2 + (\partial z/\partial y)^2}$. The aspect is the downhill
+direction as a compass bearing, $\operatorname{atan2}(-\partial z/\partial x,\ \partial z/\partial y)$
+in degrees clockwise from north; the upslope direction used in this section is the aspect plus
+$180^\circ$. Flat cells have aspect 0 (it is not used there). On the border of the grid the missing
+neighbours are replaced by the cell's own row or column and the difference is divided by the real
+distance, so a tilted plane has the same slope in every cell, edges included; this edge rule is
+Argus's own (Esri and `gdaldem` leave border cells empty unless asked to compute them, and then use another rule). Grids in degrees are converted to metres before
+this step, with the east-west spacing shortened by the cosine of the latitude.
+
 ---
 
 ## 7. Fire shape
@@ -1050,6 +1072,8 @@ grid are counted and reported, because their area is underestimated.
 | Hourly moisture series: UTC times moved to mean solar time (longitude ÷ 15 h); month taken from the solar date; hours outside the tables marked without a value | Equal to a direct table lookup for the same solar hour and month | — |
 | Finney L/B with no wind | 1.000 | Finney (1998, eq. 13) |
 | Ellipse: transect rate from Finney (2002, eqs. 1–4) against the polar form of 7.2 | Equal to rounding error | — |
+| Slope and aspect: hand-worked 3×3 window; tilted planes facing the four directions and both diagonals (same value in every cell, edges included); unequal cell width and height | Hand-computed values; plane slope and aspect exact to rounding | Horn (1981); Esri (How Slope works, How Aspect works) |
+| Slope and aspect of a real 30 m elevation tile (19 × 20 cells), interior cells, against `gdaldem` (Horn algorithm) | Slope within 2×10⁻⁶ degrees and aspect within 4×10⁻⁵ degrees (float rounding). Border cells differ from `gdaldem -compute_edges` by design | `gdaldem` (GDAL); elevation: ASTER GDEM Version 3 (see References) |
 | Wind blowing downslope: strong wind runs the fire downhill (direction 180° from upslope); weak wind on a steep slope runs it uphill; opposing rates differ by the difference of the wind and slope increments | Rothermel (1983, chapter IV: stronger vector wins, for the difference); Finney (1998, full vector angle) | Rothermel (1983); Finney (1998) |
 | Unsheltered WAF from fuel bed depth, models 1–12 | BehavePlus values of Table 9, within 0.002 | Andrews (2012, Table 9) |
 | Crown fill portion from canopy cover and crown ratio; plain-language examples of section 5 | Tables 2 and 3 within rounding; about 0.42, 0.55 and 0.10 | Andrews (2012, Tables 2–3) |
@@ -1185,6 +1209,8 @@ original reports (section 1.4).
 - Andrews, P.L.; Cruz, M.G.; Rothermel, R.C. 2013. Examination of the wind speed limit function in
   the Rothermel surface fire spread model. *International Journal of Wildland Fire* 22: 959–969.
   https://doi.org/10.1071/WF12122
+- ASTER GDEM Version 3 (ASTGTM.003). NASA/METI; distributed by the NASA Land Processes Distributed Active
+  Archive Center (LP DAAC). https://doi.org/10.5067/ASTER/ASTGTM.003
 - Balbi, J.H.; Chatelon, F.J.; Cruz, M.G.; Marcelli, T.; Meradji, S.; Morvan, D.; Rossi, J.L. 2026.
   The Balbi operational model, a simplified physical model for surface fires. Part I – modelling.
   *International Journal of Wildland Fire.* https://doi.org/10.1071/WF25203
@@ -1223,6 +1249,7 @@ original reports (section 1.4).
 - Heinsch, F.A.; Andrews, P.L. 2010. *BehavePlus fire modeling system, version 5.0: design and
   features.* Gen. Tech. Rep. RMRS-GTR-249. Fort Collins, CO: USDA Forest Service, Rocky Mountain
   Research Station.
+- Horn, B.K.P. 1981. Hill shading and the reflectance map. *Proceedings of the IEEE* 69(1): 14–47.
 - Hung, W.-T.; Campbell, P.C.; Moon, Z.; Saylor, R.; Kochendorfer, J.; Lee, T.R.; Massman, W. 2024.
   Evaluation of an in-canopy wind and wind adjustment factor model for wildfire spread applications
   across scales. *Journal of Advances in Modeling Earth Systems.* https://doi.org/10.1029/2024MS004300
