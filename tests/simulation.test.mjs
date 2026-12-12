@@ -75,6 +75,15 @@ test('job: real heights reach the engine, and a cell without height cannot burn'
   assert.notDeepEqual(T, flat);
 });
 
+test('job: a cell without height takes the nearest height, so no false cliff appears beside it', () => {
+  const Z = new Float64Array(961).fill(100), noData = new Uint8Array(961);
+  for (let y = 0; y < 31; y++) for (let x = 20; x < 31; x++) { Z[y * 31 + x] = 0; noData[y * 31 + x] = 1; }
+  const job = buildJob({ choice, choices, grid, terrain: { Z, noData }, weather, startIndex: 0 });
+  assert.ok(job.Z.every((h) => h === 100));
+  assert.equal(job.fuel[20], 0);
+  assert.equal(Z[20], 0); // the caller's heights are left as they were
+});
+
 test('slope at a point: how steep, and the way the ground faces', () => {
   const plane = (east, north) => Float64Array.from({ length: 9 }, (_, i) => 500 + east * ((i % 3) - 1) - north * (Math.floor(i / 3) - 1));
   const up = pointSlope(plane(10, 0), 100); // rises 10 m every 100 m to the east, so it faces west

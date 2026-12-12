@@ -28,7 +28,8 @@
     "hint": "Click the map to choose a point.",
     "height": "height {m} m",
     "height_none": "no height here",
-    "height_error": "height not available"
+    "height_error": "height not available",
+    "height_blocked": "height blocked by the browser"
   },
   "weather": {
     "hour": "Hour",
@@ -50,6 +51,7 @@
     "cancelled": "Simulation cancelled.",
     "start_note": "The blue marker is where the fire started.",
     "loading_terrain": "Getting the ground heights…",
+    "terrain_altered": "This browser changes what the page reads from pictures (fingerprinting protection), so the ground heights would be wrong and nothing was simulated. Allow this site in the browser privacy settings, or use another browser.",
     "terrain_error": "Could not get the ground heights, so nothing was simulated. Try again in a moment.",
     "no_height_here": "There is no ground height at this point (open sea, for example). Choose another point.",
     "no_height_cells": "{n} cells have no ground height and were not burnt.",

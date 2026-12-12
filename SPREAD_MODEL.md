@@ -913,8 +913,9 @@ which are built from the Copernicus DEM GLO-30 worldwide and from the elevation 
 Direção-Geral do Território in mainland Portugal. The height of a cell is interpolated (bilinear) from
 the four pixels nearest its centre, at the coarsest tile zoom whose pixel is no larger than the cell,
 and no finer than zoom 12 (pixels of about 15 m at 40° latitude). Where there is no tile, as over open
-sea, a cell has no height and cannot burn. Otherwise what can burn is decided by the fuel, not by the
-height.
+sea, a cell has no height and cannot burn; for the slope of the cells beside it, it takes the height of
+the nearest cell that has one. Otherwise what can burn is decided by the fuel, not by the height. The
+page first checks that the browser reads pictures back unchanged, and uses no heights if it does not.
 
 ---
 

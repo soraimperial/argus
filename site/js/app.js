@@ -188,7 +188,7 @@ async function showSlope(lon, lat, signal) {
   renderPointInfo();
 }
 
-/** Ground height at the clicked point: a number, 'none' (no data there) or 'error'. */
+/** Ground height at the clicked point: a number, 'none' (no data there), 'blocked' (browser) or 'error'. */
 async function showHeight(lon, lat, signal) {
   if (!state.terrain) return;
   let h;
@@ -199,7 +199,7 @@ async function showHeight(lon, lat, signal) {
   } catch (err) {
     if (signal.aborted) return;
     console.warn(err);
-    h = 'error';
+    h = err.code === 'ALTERED' ? 'blocked' : 'error';
   }
   if (signal.aborted) return;
   state.height = h;
@@ -313,7 +313,7 @@ async function runSimulation() {
     if (job !== state.jobId) return; // cancelled
     console.warn(err);
     finishRun();
-    setStatus(state.t('sim.terrain_error'), true);
+    setStatus(state.t(err.code === 'ALTERED' ? 'sim.terrain_altered' : 'sim.terrain_error'), true);
     return;
   }
   if (job !== state.jobId) return;

@@ -28,7 +28,8 @@
     "hint": "Clique no mapa para escolher um ponto.",
     "height": "altitude {m} m",
     "height_none": "sem altitude aqui",
-    "height_error": "altitude indisponível"
+    "height_error": "altitude indisponível",
+    "height_blocked": "altitude bloqueada pelo navegador"
   },
   "weather": {
     "hour": "Hora",
@@ -50,6 +51,7 @@
     "cancelled": "Simulação cancelada.",
     "start_note": "O marcador azul indica onde o fogo começou.",
     "loading_terrain": "A obter as altitudes do terreno…",
+    "terrain_altered": "Este navegador altera o que a página lê das imagens (proteção contra identificação por impressão digital), por isso as altitudes estariam erradas e nada foi simulado. Autorize este site nas definições de privacidade do navegador ou use outro navegador.",
     "terrain_error": "Não foi possível obter as altitudes do terreno, por isso nada foi simulado. Tente de novo dentro de momentos.",
     "no_height_here": "Não há altitude do terreno neste ponto (mar alto, por exemplo). Escolha outro ponto.",
     "no_height_cells": "{n} células não têm altitude do terreno e não arderam.",

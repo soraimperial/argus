@@ -39,6 +39,26 @@ export function moisturePercents(scenarios, dead, live) {
   return Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Math.round(v * 100)]));
 }
 
+// Cells without a height take that of the nearest cell that has one (spreading outwards, ring by ring). The engine
+// works slope out from the neighbouring cells, so a 0 left there would look like a cliff. They stay unburnable.
+function fillGaps(Z, noData, nx, ny) {
+  const out = Float64Array.from(Z);
+  const done = Uint8Array.from(noData, (none) => (none ? 0 : 1));
+  const queue = [];
+  for (let i = 0; i < out.length; i++) if (done[i]) queue.push(i);
+  for (let q = 0; q < queue.length; q++) {
+    const i = queue[q], x = i % nx, y = (i - x) / nx;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const xn = x + dx, yn = y + dy, n = yn * nx + xn;
+      if (xn < 0 || yn < 0 || xn >= nx || yn >= ny || done[n]) continue;
+      out[n] = out[i];
+      done[n] = 1;
+      queue.push(n);
+    }
+  }
+  return out;
+}
+
 /**
  * The job for the worker's `rothermel` kind.
  *   choice: { mode, fuelId, dead, live, hours, noTrees (true: no trees over the fuel; some models have a second wind adjustment for that) }; choices: from loadChoices; grid: { nx, ny, cs, centreCell };
@@ -64,7 +84,7 @@ export function buildJob({ choice, choices, grid, terrain, weather, startIndex }
     mode: choice.mode,
     models: [fuel.model],
     nx: grid.nx, ny: grid.ny, cs: grid.cs,
-    Z: Float64Array.from(terrain.Z),
+    Z: fillGaps(terrain.Z, terrain.noData, grid.nx, grid.ny),
     fuel: Float64Array.from(terrain.noData, (none) => (none ? 0 : 1)),
     noTrees: new Float64Array(cells).fill(choice.noTrees ? 1 : 0),
     src: [grid.centreCell],
