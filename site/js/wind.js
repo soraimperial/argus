@@ -56,3 +56,48 @@ export function wafByRule(rule, depthFt, canopy = null) {
   if (!applies) return { waf: open, sheltered: false };
   return { waf: wafSheltered(canopy.heightFt, f), sheltered: true };
 }
+
+const FT_PER_MIN_PER_KMH = 1000 / 0.3048 / 60;
+
+/**
+ * Wind adjustment factor for one cell and the rule behind it (SPREAD_MODEL.md, 5.2).
+ * mode 'reference': the FARSITE/FlamMap rule, always; a model's published factor is never used.
+ * mode 'argus': the model's published factor first (Fernandes and Loureiro 2025: it multiplies the 10 m wind directly);
+ *   where the model has none, the BehavePlus rule.
+ * model: from fuels.js (depth in ft; optional waf {value, novToApr?, noTrees?}). canopy: see wafByRule.
+ * month (1-12): needed when the model's factor changes from November to April. noTrees (true/false): needed when the factor
+ *   has a value for sparse forest or no trees; the caller decides it from the land cover class.
+ * Returns { waf, source: 'farsite' | 'behaveplus' | 'model', from10m, sheltered } where from10m is true when the factor
+ * multiplies the 10 m wind (no division by 1.15).
+ */
+export function midflameFactor({ mode, model, canopy = null, month, noTrees }) {
+  if (mode !== 'reference' && mode !== 'argus') invalid('mode must be "reference" or "argus"');
+  if (model === null || typeof model !== 'object') invalid('fuel model missing');
+  if (mode === 'argus' && model.waf !== undefined && model.waf !== null) {
+    const w = model.waf;
+    let value = num(w.value, 'waf.value', 0.01, 1);
+    if (w.novToApr !== undefined) {
+      if (!Number.isInteger(month) || month < 1 || month > 12) invalid('month (1-12) is needed for this fuel model');
+      if (month >= 11 || month <= 4) value = num(w.novToApr, 'waf.novToApr', 0.01, 1);
+    }
+    if (w.noTrees !== undefined) {
+      if (typeof noTrees !== 'boolean') invalid('noTrees (true or false) is needed for this fuel model');
+      if (noTrees) value = num(w.noTrees, 'waf.noTrees', 0.01, 1);
+    }
+    return { waf: value, source: 'model', from10m: true, sheltered: false };
+  }
+  const rule = mode === 'reference' ? 'farsite' : 'behaveplus';
+  const r = wafByRule(rule, model.depth, canopy);
+  return { waf: r.waf, source: rule, from10m: false, sheltered: r.sheltered };
+}
+
+/**
+ * Midflame wind in ft/min for rothermel.js from the 10 m forecast wind in km/h.
+ * Returns { midflame, waf, source, sheltered }.
+ */
+export function midflameWind({ wind10Kmh, ...cell }) {
+  const f = midflameFactor(cell);
+  const w10 = num(wind10Kmh, 'wind10Kmh', 0, 1000) * FT_PER_MIN_PER_KMH;
+  const midflame = f.from10m ? w10 * f.waf : (w10 / 1.15) * f.waf;
+  return { midflame, waf: f.waf, source: f.source, sheltered: f.sheltered };
+}
