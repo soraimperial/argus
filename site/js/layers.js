@@ -32,18 +32,31 @@ export async function loadRegion(id, { fetcher = fetchJson } = {}) {
   return { region, chain, features, layers: ids.map((i) => layers.get(i)).filter(Boolean), problems };
 }
 
+/** Source for one day of a layer of dated pictures (a WMS with params.dated). date: 'YYYY-MM-DD'. */
+export function toDatedSource(layer, date) {
+  if (!(typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(`${date}T00:00:00Z`)))) {
+    throw new RangeError('the date must be like 2026-08-01');
+  }
+  const source = wmsSource(layer, 512);
+  return { ...source, maxzoom: layer.params.maxzoom, tiles: [source.tiles[0].replace('&BBOX=', `&TIME=${date}&BBOX=`)] };
+}
+
+export const isDated = (layer) => layer.kind === 'wms' && layer.params?.dated === true;
+
+function wmsSource(layer, size) {
+  const base = layer.url + (layer.url.includes('?') ? '&' : '?');
+  const q = ['SERVICE=WMS', 'VERSION=1.3.0', 'REQUEST=GetMap', 'STYLES=', 'CRS=EPSG:3857', `WIDTH=${size}`, `HEIGHT=${size}`,
+    `FORMAT=${encodeURIComponent(layer.params.format || 'image/png')}`, 'TRANSPARENT=true', 'LAYERS=' + encodeURIComponent(layer.params.layers)].join('&');
+  return { type: 'raster', tiles: [base + q + '&BBOX={bbox-epsg-3857}'], tileSize: size, attribution: layer.licence.attribution };
+}
+
 /** Map source for a display layer, or null if it is not drawn as a picture (simulator data never is). */
 export function toRasterSource(layer) {
-  if (layer.role === 'simulator') return null;
+  if (layer.role === 'simulator' || isDated(layer)) return null;
   if (layer.kind === 'xyz') {
     return { type: 'raster', tiles: [layer.url.replace('{s}', 'a')], tileSize: 256, attribution: layer.licence.attribution };
   }
-  if (layer.kind === 'wms') {
-    const base = layer.url + (layer.url.includes('?') ? '&' : '?');
-    const q = ['SERVICE=WMS', 'VERSION=1.3.0', 'REQUEST=GetMap', 'STYLES=', 'CRS=EPSG:3857', 'WIDTH=256', 'HEIGHT=256',
-      'FORMAT=image%2Fpng', 'TRANSPARENT=true', 'LAYERS=' + encodeURIComponent(layer.params.layers)].join('&');
-    return { type: 'raster', tiles: [base + q + '&BBOX={bbox-epsg-3857}'], tileSize: 256, attribution: layer.licence.attribution };
-  }
+  if (layer.kind === 'wms') return wmsSource(layer, 256);
   return null;
 }
 

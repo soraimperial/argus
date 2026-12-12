@@ -14,6 +14,7 @@
   <strong class="brand" data-i18n="app.name">Argus</strong>
   <span id="region-name" class="muted"></span>
   <span class="grow"></span>
+  <button id="view3d" type="button" aria-pressed="false" data-i18n-title="ui.view_3d" disabled>3D</button>
   <button id="lang" type="button" data-i18n-title="ui.switch_language">PT</button>
   <button id="theme" type="button" data-i18n="ui.theme_light">Blinding mode</button>
 </header>
@@ -28,10 +29,13 @@
       <h2 data-i18n="point.title">Point</h2>
       <p id="point-info" class="muted" data-i18n="point.hint">Click the map to choose a point.</p>
       <div id="weather-box" hidden>
+        <div class="weather-scroll">
         <table class="compact">
           <thead><tr><th data-i18n="weather.hour">Hour</th><th data-i18n="weather.wind">Wind</th><th data-i18n="weather.rh">RH</th><th data-i18n="weather.temp">Temp</th></tr></thead>
           <tbody id="weather-rows"></tbody>
         </table>
+        </div>
+        <p class="muted small" data-i18n="weather.arrow_note">Letters: where the wind comes from. Arrow: where it blows to.</p>
         <p class="muted small" data-i18n="weather.credit">Weather data by Open-Meteo.com</p>
       </div>
     </section>
@@ -44,20 +48,12 @@
       </fieldset>
       <p id="mode-note" class="muted small"></p>
       <div class="row">
-        <label><span data-i18n="sim.fuel">Fuel model</span>
-          <select id="sim-fuel"></select></label>
-      </div>
-      <div class="row">
         <label><span data-i18n="sim.dead">Dead fuel moisture</span>
           <select id="sim-dead"></select></label>
         <label><span data-i18n="sim.live">Live fuel moisture</span>
           <select id="sim-live"></select></label>
       </div>
       <p id="moisture-values" class="muted small"></p>
-      <div class="row">
-        <label><input type="checkbox" id="sim-notrees"> <span data-i18n="sim.no_trees">No trees over the fuel</span></label>
-      </div>
-      <p class="muted small" data-i18n="sim.no_trees_note">Only some Portuguese models change their wind adjustment with tree cover.</p>
       <div class="row">
         <label><span data-i18n="sim.hours">Hours</span>
           <select id="sim-hours"><option>3</option><option selected>6</option><option>12</option><option>24</option></select></label>
@@ -78,11 +74,12 @@
           <tbody id="result-rows"></tbody>
         </table>
       </div>
-      <p class="note small" data-i18n="sim.sample_note">Real ground heights; uniform fuel for now.</p>
+      <p class="note small" data-i18n="sim.sample_note">Real ground heights and land cover; summer fuel.</p>
       <p id="terrain-credit" class="muted small"></p>
     </section>
   </aside>
   <div id="map" class="map" aria-label="Map"></div>
+  <p id="map-hint" class="map-hint" role="status" data-i18n="ui.hint_3d" hidden>Ctrl + drag to turn and tilt</p>
 </main>
 <script src="vendor/maplibre/maplibre-gl-csp.js"></script>
 <script type="module" src="js/app.js"></script>

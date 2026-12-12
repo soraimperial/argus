@@ -59,19 +59,60 @@ function fillGaps(Z, noData, nx, ny) {
   return out;
 }
 
+// Every cell of the grid takes the one model chosen; a cell with no height cannot burn.
+function oneFuel(choice, choices, noData) {
+  if (typeof choice.noTrees !== 'boolean') invalid('noTrees must be true or false');
+  const fuel = choices.fuels.find((f) => f.id === choice.fuelId);
+  if (!fuel) invalid('unknown fuel model');
+  return {
+    models: [fuel.model],
+    fuel: Float64Array.from(noData, (none) => (none ? 0 : 1)),
+    noTrees: new Float64Array(noData.length).fill(choice.noTrees ? 1 : 0),
+  };
+}
+
+// Each cell takes the model of its land cover class. It cannot burn if the class does not, if the map has nothing
+// there (-1) or if it has no height. A fire cannot start on such a cell: the error code tells the two cases apart.
+function fuelFromLandcover({ cls, classes, group }, choices, noData, start) {
+  if (!cls || cls.length !== noData.length) invalid('the land cover does not match the grid');
+  if (!Array.isArray(classes)) invalid('the list of land cover classes is missing');
+  const models = [], numbers = new Map();
+  const fuel = new Float64Array(cls.length), noTrees = new Float64Array(cls.length);
+  for (let i = 0; i < cls.length; i++) {
+    if (cls[i] === -1) continue;
+    const c = classes[cls[i]];
+    if (!c) invalid(`unknown land cover class ${cls[i]}`);
+    if (c.fuel === null || noData[i]) continue;
+    let n = numbers.get(c.fuel);
+    if (n === undefined) {
+      const found = choices.fuels.find((f) => f.id === `${group}:${c.fuel}`);
+      if (!found) invalid(`the land cover map needs a fuel model that is not loaded: ${c.fuel}`);
+      n = models.push(found.model);
+      numbers.set(c.fuel, n);
+    }
+    fuel[i] = n;
+    noTrees[i] = c.trees === 'forest' ? 0 : 1;
+  }
+  if (!(fuel[start] > 0)) {
+    const err = new RangeError('the fire cannot start on ground that cannot burn');
+    err.code = cls[start] === -1 ? 'OUTSIDE_MAP' : 'NO_FUEL';
+    throw err;
+  }
+  return { models, fuel, noTrees };
+}
+
 /**
  * The job for the worker's `rothermel` kind.
  *   choice: { mode, fuelId, dead, live, hours, noTrees (true: no trees over the fuel; some models have a second wind adjustment for that) }; choices: from loadChoices; grid: { nx, ny, cs, centreCell };
  *   terrain: { Z, noData } from gridElevation; a cell with no height cannot burn.
  *   weather: parseForecast result; startIndex: first forecast hour of the run.
+ *   landcover: optional { cls (from gridLandcover), classes (of the crosswalk), group (fuel file group of its models) }.
+ *   With it, fuel and tree cover come from the map, and choice.fuelId and choice.noTrees are not used.
  * The month is the UTC month of the first hour. Reference mode takes the first hour of weather only (the engine does that).
  */
-export function buildJob({ choice, choices, grid, terrain, weather, startIndex }) {
+export function buildJob({ choice, choices, grid, terrain, weather, startIndex, landcover }) {
   if (!choice || !MODES.includes(choice.mode)) invalid('mode must be reference or argus');
   if (!HOURS.includes(choice.hours)) invalid(`hours must be one of ${HOURS.join(', ')}`);
-  if (typeof choice.noTrees !== 'boolean') invalid('noTrees must be true or false');
-  const fuel = choices.fuels.find((f) => f.id === choice.fuelId);
-  if (!fuel) invalid('unknown fuel model');
   if (!grid || !(grid.nx >= 1) || !(grid.ny >= 1) || !(grid.cs > 0) || !Array.isArray(grid.centreCell)) invalid('grid is not valid');
   if (!weather || !Array.isArray(weather.time) || !Number.isInteger(startIndex) || startIndex < 0
     || startIndex + choice.hours > weather.time.length) invalid('the forecast does not cover the chosen hours');
@@ -80,13 +121,15 @@ export function buildJob({ choice, choices, grid, terrain, weather, startIndex }
   const cells = grid.nx * grid.ny;
   if (!terrain || !terrain.Z || !terrain.noData || terrain.Z.length !== cells || terrain.noData.length !== cells) invalid('the ground heights do not match the grid');
   const end = startIndex + choice.hours;
+  const [cx, cy] = grid.centreCell;
+  const ground = landcover ? fuelFromLandcover(landcover, choices, terrain.noData, cy * grid.nx + cx) : oneFuel(choice, choices, terrain.noData);
   return {
     mode: choice.mode,
-    models: [fuel.model],
+    models: ground.models,
     nx: grid.nx, ny: grid.ny, cs: grid.cs,
     Z: fillGaps(terrain.Z, terrain.noData, grid.nx, grid.ny),
-    fuel: Float64Array.from(terrain.noData, (none) => (none ? 0 : 1)),
-    noTrees: new Float64Array(cells).fill(choice.noTrees ? 1 : 0),
+    fuel: ground.fuel,
+    noTrees: ground.noTrees,
     src: [grid.centreCell],
     weather: { wind10Kmh: weather.speed.slice(startIndex, end), windFromDeg: weather.wdir.slice(startIndex, end) },
     moisture: scenarioMoisture(choices.scenarios, choice.dead, choice.live),

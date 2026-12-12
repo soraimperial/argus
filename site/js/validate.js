@@ -54,6 +54,13 @@ export function checkLayer(l) {
     need(access.via === 'action', `${name}: a secret key may only be used by a scheduled job, never in the page`);
   }
   if (l.kind === 'wms') need(isObj(l.params) && isStr(l.params.layers), `${name}: a WMS layer needs params.layers`);
+  if (isObj(l.params) && l.params.format !== undefined) {
+    need(['image/png', 'image/jpeg'].includes(l.params.format), `${name}: params.format must be image/png or image/jpeg`);
+  }
+  if (isObj(l.params) && l.params.dated !== undefined) {
+    need(l.params.dated === true && l.kind === 'wms', `${name}: params.dated is true, and only for a WMS layer`);
+    need(Number.isInteger(l.params.maxzoom) && l.params.maxzoom >= 0 && l.params.maxzoom <= 22, `${name}: dated pictures need params.maxzoom`);
+  }
   if (l.probe !== undefined) need(isHttpsUrl(l.probe), `${name}: probe must be an https address`);
   return problems;
 }
@@ -89,8 +96,53 @@ export function checkRegion(r, knownLayerIds = null) {
       if (knownLayerIds) need(knownLayerIds.has(id), `${name}: layer "${id}" is not in any layers file`);
     }
   }
-  need(r.fuel === null || (isObj(r.fuel) && isStr(r.fuel.crosswalk)), `${name}: fuel must be null or { crosswalk: "file.csv" }`);
+  need(r.fuel === null || (isObj(r.fuel) && isStr(r.fuel.crosswalk)), `${name}: fuel must be null or { crosswalk: "file.json" }`);
+  need(r.fuel?.irrigated === undefined || ID_RE.test(r.fuel.irrigated), `${name}: fuel.irrigated must be a layer id`);
   need(r.calibration === null || isStr(r.calibration), `${name}: calibration must be null or a file name`);
+  return problems;
+}
+
+const LANDCOVER_KEYS = ['format', 'version', 'name', 'source', 'layer', 'classes'];
+const CLASS_KEYS = ['code', 'name', 'colour', 'fuel', 'trees', 'irrigable'];
+const CODE_RE = /^\d{1,2}(\.\d{1,2}){0,5}$/;
+const COLOUR_RE = /^#[0-9a-f]{6}$/i;
+
+/**
+ * A crosswalk from land cover classes to fuel models. fuelCodes: a Set of the model codes it may use.
+ * The map is read by colour, so every class needs its own.
+ */
+export function checkCrosswalk(x, fuelCodes) {
+  if (!isObj(x)) return ['crosswalk is not an object'];
+  const { problems, need } = collector();
+  for (const k of Object.keys(x)) need(LANDCOVER_KEYS.includes(k), `unknown field "${k}"`);
+  need(x.format === 'argus-landcover' && x.version === 1, 'format must be argus-landcover, version 1');
+  for (const k of ['name', 'source', 'layer']) need(isStr(x[k]), `${k} must be text`);
+  if (!Array.isArray(x.classes) || x.classes.length < 1 || x.classes.length > 1000) {
+    problems.push('classes must be a list of 1 to 1000 classes');
+    return problems;
+  }
+  const codes = new Set();
+  const colours = new Set();
+  x.classes.forEach((c, i) => {
+    if (!isObj(c)) { problems.push(`class ${i + 1} is not an object`); return; }
+    const at = `class ${typeof c.code === 'string' ? c.code : i + 1}`;
+    for (const k of Object.keys(c)) need(CLASS_KEYS.includes(k), `${at}: unknown field "${k}"`);
+    need(typeof c.code === 'string' && CODE_RE.test(c.code), `${at}: code must be numbers joined by dots`);
+    need(!codes.has(c.code), `${at}: code used twice`);
+    codes.add(c.code);
+    need(isStr(c.name), `${at}: name must be text`);
+    if (typeof c.colour !== 'string' || !COLOUR_RE.test(c.colour)) problems.push(`${at}: colour must look like #1a2b3c`);
+    else {
+      need(!colours.has(c.colour.toLowerCase()), `${at}: colour used twice`);
+      colours.add(c.colour.toLowerCase());
+    }
+    need(c.irrigable === undefined || (c.irrigable === true && c.fuel !== null), `${at}: irrigable is true, and only on a class that burns`);
+    if (c.fuel === null) need(c.trees === undefined, `${at}: a class that does not burn has no trees field`);
+    else {
+      need(typeof c.fuel === 'string' && fuelCodes.has(c.fuel), `${at}: fuel must be null (does not burn) or a known fuel model`);
+      need(['forest', 'sparse', 'none'].includes(c.trees), `${at}: trees must be forest, sparse or none`);
+    }
+  });
   return problems;
 }
 
@@ -130,4 +182,22 @@ export function checkLocales(a, b, names = ['en', 'pt']) {
     if (!isStr(B[k])) problems.push(`"${k}" is empty in ${names[1]}`);
   }
   return problems;
+}
+
+/** A GeoJSON file of multipolygon outlines in longitude and latitude. */
+export function checkOutlines(x) {
+  if (!isObj(x) || x.type !== 'FeatureCollection' || !Array.isArray(x.features) || !x.features.length) return ['not a list of outlines'];
+  const point = (p) => Array.isArray(p) && isNum(p[0]) && isNum(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
+  const ring = (r) => Array.isArray(r) && r.length >= 4 && r.every(point);
+  const bad = x.features.findIndex((f) => !(isObj(f) && f.geometry?.type === 'MultiPolygon' && Array.isArray(f.geometry.coordinates)
+    && f.geometry.coordinates.every((p) => Array.isArray(p) && p.length && p.every(ring))));
+  return bad < 0 ? [] : [`outline ${bad + 1} is not valid`];
+}
+
+/** The country outline file: outlines, each with a three-letter code. */
+export function checkCountries(x) {
+  const problems = checkOutlines(x);
+  if (problems.length) return problems;
+  const bad = x.features.findIndex((f) => !/^[A-Z]{3}$/.test(f.properties?.code));
+  return bad < 0 ? [] : [`country outline ${bad + 1} has no code`];
 }

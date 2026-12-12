@@ -97,7 +97,7 @@ async function probe(layer) {
       if (layer.kind === 'wms') {
         const cap = await fetchCheck(capabilitiesUrl(layer, 'WMS'));
         if (cap.ok) {
-          const has = cap.text.includes(`<Name>${layer.params.layers}</Name>`);
+          const has = layer.params.layers.split(',').every((n) => cap.text.includes(`<Name>${n}</Name>`));
           r.notes.push(has ? 'Capabilities list this layer.' : `Capabilities do not list "${layer.params.layers}".`);
         } else r.notes.push('Capabilities: ' + (cap.why || `HTTP ${cap.status}`));
       }

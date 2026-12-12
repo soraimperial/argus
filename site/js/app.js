@@ -1,10 +1,15 @@
 // Argus page: map, layers, point weather and the simulator. All text comes from site/locales.
 import { makeT, applyTranslations, compass, LANGS } from './i18n.js';
-import { loadRegion, toRasterSource, toReliefSource } from './layers.js';
+import { loadRegion, toRasterSource, toReliefSource, toDatedSource, isDated } from './layers.js';
+import { findPictureDay, shiftDate } from './pictures.js';
+import { placeAt } from './countries.js';
 import { getForecast, currentHourIndex } from './weather.js';
 import { gridAround } from './geo.js';
 import { zoomFor, MAX_ZOOM } from './elevation.js';
 import { gridElevation } from './elevation-load.js';
+import { gridLandcover } from './landcover.js';
+import { withIrrigated } from './irrigation.js';
+import { checkCrosswalk, checkCountries } from './validate.js';
 import { arrivalPixels, hourColours } from './render.js';
 import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds, pointSlope } from './simulation.js';
 import { fetchJson } from './net.js';
@@ -13,14 +18,19 @@ import * as store from './storage.js';
 const REGION = 'portugal';
 const DATA = Object.freeze({
   portugalFuels: new URL('../../regions/portugal/fuels.json', import.meta.url).href,
-  scottBurgan: new URL('../../fuels/scott-burgan-2005.json', import.meta.url).href,
   scenarios: new URL('../../tables/scott-burgan-2005-moisture-scenarios.json', import.meta.url).href,
 });
-// Simulated area grows with the duration: 3 h = 6 km wide, 24 h = 36 km wide.
+// Simulated area grows with the duration: 3 h = 6 km wide, 24 h = 36 km wide. The number of cells is odd, so that the
+// clicked point is the centre of the cell where the fire starts.
 const GRIDS = Object.freeze({
-  3: { nx: 240, ny: 240, cs: 25 }, 6: { nx: 300, ny: 300, cs: 40 },
-  12: { nx: 300, ny: 300, cs: 70 }, 24: { nx: 300, ny: 300, cs: 120 },
+  3: { nx: 241, ny: 241, cs: 25 }, 6: { nx: 299, ny: 299, cs: 40 },
+  12: { nx: 299, ny: 299, cs: 70 }, 24: { nx: 299, ny: 299, cs: 120 },
 });
+const NEWEST_DAYS_BACK = 2; // the newest satellite pictures are about two days old
+const daysAgo = (n) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+const PITCH_3D = 60; // tilt of the map when the 3D view is switched on, degrees
+const HINT_MS = 5000; // how long the note on turning the 3D view stays
+const AROUND = 5; // cells a side read around a clicked point, enough to fill holes as a run does
 const BUDGET_MS = 30_000;
 const $ = (id) => document.getElementById(id);
 const ml = globalThis.maplibregl;
@@ -30,13 +40,18 @@ const state = {
   region: null, layers: [], map: null, marker: null,
   point: null, weather: null, weatherCtrl: null,
   worker: null, jobId: 0, running: false, result: null, imageUrl: null, choices: null,
-  terrain: null, tiles: new Map(), terrainCtrl: null, height: null, slope: null, startMarker: null,
+  countries: null, terrain: null, tiles: new Map(), terrainCtrl: null, height: null, slope: null, startMarker: null,
+  pictureDate: daysAgo(NEWEST_DAYS_BACK), pictureNote: '', pictureCtrl: null, mapIds: new Map(), // mapIds: layer id -> ids of its layers on the map
+  run: null, // { start, hours } of the last run at this point: the weather table then shows those hours
+  land: null, cover: null, // land: { url, crosswalk, classes, irrigated }; cover: what is at the clicked point
 };
 
-function setStatus(text, isError = false) {
+/** boxed: a red warning box, for a fire that cannot start where the point is. */
+function setStatus(text, isError = false, boxed = false) {
   const el = $('status');
   el.textContent = text;
   el.classList.toggle('error', isError);
+  el.classList.toggle('alert', boxed);
 }
 
 function el(tag, text, cls) {
@@ -59,7 +74,6 @@ function setLang(lang) {
   renderThemeButton();
   renderPointInfo();
   if (state.weather) renderWeather();
-  if (state.choices) groupLabels();
   renderChoiceNotes();
   if (state.result) renderResult();
   store.save('lang', state.lang);
@@ -80,28 +94,57 @@ function renderThemeButton() {
 
 function buildStyle(layers) {
   const style = { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#1a1d21' } }] };
+  const add = (l, type, list, visible, paint) => {
+    state.mapIds.set(l.id, list.map((x) => x.id));
+    for (const { id, source } of list) {
+      style.sources[id] = source;
+      style.layers.push({ id, type, source: id, layout: { visibility: visible ? 'visible' : 'none' }, ...(paint && { paint }) });
+    }
+  };
   for (const l of layers) {
-    if (l.role !== 'display' && l.kind !== 'xyz' && l.kind !== 'wms') continue;
+    if (l.access.via !== 'direct') continue;
     const src = toRasterSource(l);
-    if (!src || l.access.via !== 'direct') continue;
-    style.sources[l.id] = src;
-    const visible = store.load('layer.' + l.id, l.id === 'osm-basemap');
-    style.layers.push({ id: l.id, type: 'raster', source: l.id, layout: { visibility: visible ? 'visible' : 'none' },
-      paint: { 'raster-opacity': l.id === 'osm-basemap' ? 1 : 0.7 } });
+    const source = isDated(l) ? toDatedSource(l, state.pictureDate) : src;
+    const list = source ? [{ id: l.id, source }] : [];
+    if (!list.length) continue;
+    // Photographs are shown solid; other pictures let the basemap through.
+    const solid = l.id === 'osm-basemap' || isDated(l) || l.params?.photo === true;
+    add(l, 'raster', list, store.load('layer.' + l.id, l.id === 'osm-basemap'), { 'raster-opacity': solid ? 1 : 0.7 });
   }
   // Relief shading goes over the pictures and under the fire. Off until switched on.
   for (const l of layers) {
     const src = toReliefSource(l);
     if (!src || l.status !== 'checked' || l.access.via !== 'direct') continue;
-    style.sources[l.id] = src;
-    const visible = store.load('layer.' + l.id, false);
-    style.layers.push({ id: l.id, type: 'hillshade', source: l.id, layout: { visibility: visible ? 'visible' : 'none' } });
+    add(l, 'hillshade', [{ id: l.id, source: src }], store.load('layer.' + l.id, false));
   }
+  // The 3D view has its own copy of the height tiles, apart from the shading. Nothing is fetched until it is on.
+  const relief = state.terrain && toReliefSource(state.terrain);
+  if (relief) style.sources['terrain-3d'] = relief;
   return style;
 }
 
+/** Tilts the map over the real relief, or lays it flat again, facing north. Pictures and the fire follow the ground. */
+function toggle3d() {
+  const on = !state.map.getTerrain();
+  state.map.setTerrain(on ? { source: 'terrain-3d' } : null);
+  state.map.easeTo(on ? { pitch: PITCH_3D } : { pitch: 0, bearing: 0 });
+  $('view3d').setAttribute('aria-pressed', String(on));
+  // Pictures carry no shadows of their own, so the relief shading goes on with 3D and back to the chosen state after.
+  const shade = state.terrain.id;
+  state.map.setLayoutProperty(shade, 'visibility', on || store.load('layer.' + shade, false) ? 'visible' : 'none');
+  renderLayerList();
+  flashHint(on);
+}
+
+let hintTimer;
+function flashHint(on) {
+  clearTimeout(hintTimer);
+  $('map-hint').hidden = !on;
+  if (on) hintTimer = setTimeout(() => { $('map-hint').hidden = true; }, HINT_MS);
+}
+
 function mapLayers() {
-  return state.layers.filter((l) => state.map && state.map.getLayer(l.id));
+  return state.layers.filter((l) => state.map && state.mapIds.has(l.id) && state.map.getLayer(state.mapIds.get(l.id)[0]));
 }
 
 function renderLayerList() {
@@ -112,15 +155,70 @@ function renderLayerList() {
     const label = el('label');
     const box = el('input');
     box.type = 'checkbox';
-    box.checked = state.map.getLayoutProperty(l.id, 'visibility') !== 'none';
+    const ids = state.mapIds.get(l.id);
+    box.checked = state.map.getLayoutProperty(ids[0], 'visibility') !== 'none';
     box.addEventListener('change', () => {
-      state.map.setLayoutProperty(l.id, 'visibility', box.checked ? 'visible' : 'none');
+      for (const id of ids) state.map.setLayoutProperty(id, 'visibility', box.checked ? 'visible' : 'none');
       store.save('layer.' + l.id, box.checked);
+      if (box.checked && isDated(l)) seekPicture(l, daysAgo(0), -1);
     });
     label.append(box, ' ', l.variable === 'elevation' ? state.t('layers.relief') : l.title[state.lang]);
-    li.append(label, el('span', l.licence.attribution, 'attr'));
+    li.append(label);
+    if (isDated(l)) li.append(dateChoice(l));
+    li.append(el('span', l.licence.attribution, 'attr'));
     list.append(li);
   }
+}
+
+// One day of pictures at a time: arrows to the previous or next day that has one for the area on screen.
+function dateChoice(layer) {
+  const row = el('div', undefined, 'attr');
+  const input = el('input');
+  input.type = 'date';
+  input.value = state.pictureDate;
+  input.max = daysAgo(0);
+  input.addEventListener('change', () => { if (input.value) showPicture(layer, input.value); });
+  const arrow = (text, key, step) => {
+    const b = el('button', text);
+    b.type = 'button';
+    b.title = state.t(key);
+    b.setAttribute('aria-label', state.t(key));
+    b.addEventListener('click', () => seekPicture(layer, shiftDate(state.pictureDate, step), step));
+    return b;
+  };
+  row.append(arrow('◀', 'layers.previous_day', -1), ' ', input, ' ', arrow('▶', 'layers.next_day', 1));
+  if (state.pictureNote) row.append(el('div', state.t(state.pictureNote)));
+  return row;
+}
+
+function showPicture(layer, date) {
+  if (state.pictureCtrl) state.pictureCtrl.abort();
+  state.pictureNote = '';
+  state.pictureDate = date;
+  state.map.getSource(layer.id).setTiles(toDatedSource(layer, date).tiles);
+  renderLayerList();
+}
+
+async function seekPicture(layer, from, step) {
+  if (state.pictureCtrl) state.pictureCtrl.abort();
+  const ctrl = new AbortController();
+  state.pictureCtrl = ctrl;
+  state.pictureNote = 'layers.looking';
+  renderLayerList();
+  const b = state.map.getBounds();
+  let date = null, note = 'layers.no_picture';
+  try {
+    date = await findPictureDay({ layer, bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], from, step,
+      last: daysAgo(0), signal: ctrl.signal });
+  } catch (err) {
+    if (ctrl.signal.aborted) return;
+    console.warn(err);
+    note = 'layers.picture_error';
+  }
+  if (ctrl.signal.aborted) return;
+  if (date) { showPicture(layer, date); return; }
+  state.pictureNote = note;
+  renderLayerList();
 }
 
 // ---------- point and weather ----------
@@ -130,18 +228,21 @@ async function pickPoint(lngLat) {
   const lon = lngLat.lng, lat = lngLat.lat;
   state.point = { lon, lat };
   state.weather = null;
+  state.run = null;
   $('sim-run').disabled = true;
   $('weather-box').hidden = true;
   if (!state.marker) state.marker = new ml.Marker({ color: '#ff7a1a' });
   state.marker.setLngLat([lon, lat]).addTo(state.map);
   state.height = null;
   state.slope = null;
+  state.cover = null;
   renderPointInfo();
   if (state.weatherCtrl) state.weatherCtrl.abort();
   const ctrl = new AbortController();
   state.weatherCtrl = ctrl;
   showHeight(lon, lat, ctrl.signal);
   showSlope(lon, lat, ctrl.signal);
+  showCover(lon, lat, ctrl.signal);
   setStatus(state.t('weather.loading'));
   try {
     const w = await getForecast(lat, lon, { signal: ctrl.signal });
@@ -168,7 +269,36 @@ function renderPointInfo() {
     const values = { deg: Math.round(s.degrees), pct: Math.round(s.percent) };
     slope = s.faces === null ? state.t('point.flat', values) : state.t('point.slope', { ...values, dir: compass(s.faces, state.t('weather.compass')) });
   }
-  $('point-info').textContent = [where, height, slope].filter(Boolean).join(' · ');
+  $('point-info').textContent = [where, height, slope, coverText()].filter(Boolean).join(' · ');
+}
+
+// Class names come from the crosswalk file, in the map's own language (Portuguese).
+function coverText() {
+  const c = state.cover;
+  if (!c) return '';
+  if (typeof c === 'string') return state.t('point.cover_' + c);
+  if (c.irrigated) return state.t('point.cover_irrigated', { name: c.name });
+  return c.fuel === null ? state.t('point.cover_no_fuel', { name: c.name }) : state.t('point.cover', { name: c.name, fuel: c.fuel });
+}
+
+/** Land cover where a fire started at the clicked point would begin: a class, 'outside', 'blocked' or 'error'. */
+async function showCover(lon, lat, signal) {
+  if (!state.land) return;
+  const hours = $('sim-hours').value, { cs } = GRIDS[hours];
+  let cover;
+  try {
+    const { corners } = gridAround(lon, lat, AROUND, AROUND, cs);
+    const { cls } = await gridLandcover({ ...state.land, corners, nx: AROUND, ny: AROUND, cs, signal });
+    const k = cls[(cls.length - 1) / 2];
+    cover = k < 0 ? 'outside' : state.land.classes[k];
+  } catch (err) {
+    if (signal.aborted) return;
+    console.warn(err);
+    cover = err.code === 'ALTERED' ? 'blocked' : 'error';
+  }
+  if (signal.aborted || $('sim-hours').value !== hours) return; // another point or duration since
+  state.cover = cover;
+  renderPointInfo();
 }
 
 /** Slope and facing at the clicked point, over cells of the size the chosen duration uses. */
@@ -209,19 +339,31 @@ async function showHeight(lon, lat, signal) {
 function renderWeather() {
   const w = state.weather, rows = $('weather-rows');
   rows.replaceChildren();
-  const i0 = Math.max(0, currentHourIndex(w.time));
+  // Before a run, the next six hours; after it, every hour the run used.
+  const i0 = state.run ? state.run.start : Math.max(0, currentHourIndex(w.time));
+  const shown = state.run ? state.run.hours : 6;
   const fmt = new Intl.DateTimeFormat(state.lang, { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  for (let i = i0; i < Math.min(w.time.length, i0 + 6); i++) {
+  for (let i = i0; i < Math.min(w.time.length, i0 + shown); i++) {
     const tr = el('tr');
+    const wind = el('td', `${Math.round(w.speed[i])} ${compass(w.wdir[i], state.t('weather.compass'))}`);
+    wind.append(windArrow(w.wdir[i]));
     tr.append(
       el('td', fmt.format(new Date(w.time[i]))),
-      el('td', `${Math.round(w.speed[i])} ${compass(w.wdir[i], state.t('weather.compass'))}`),
+      wind,
       el('td', `${Math.round(w.rh[i])}%`),
       el('td', `${Math.round(w.temp[i])}°`),
     );
     rows.append(tr);
   }
   $('weather-box').hidden = false;
+}
+
+// The forecast gives where the wind comes from; the arrow points where it blows to (north is up, as on the map).
+function windArrow(fromDeg) {
+  const arrow = el('span', '↑', 'wind-arrow');
+  arrow.style.transform = `rotate(${(fromDeg + 180) % 360}deg)`;
+  arrow.setAttribute('aria-hidden', 'true');
+  return arrow;
 }
 
 // ---------- simulation ----------
@@ -251,14 +393,6 @@ function renderChoiceNotes() {
 }
 
 function fillChoices() {
-  const fuelSel = $('sim-fuel');
-  const groups = new Map();
-  for (const f of state.choices.fuels) {
-    if (!groups.has(f.group)) { const g = document.createElement('optgroup'); g.dataset.group = f.group; groups.set(f.group, g); fuelSel.append(g); }
-    const o = el('option', `${f.code} (${f.number})`);
-    o.value = f.id;
-    groups.get(f.group).append(o);
-  }
   for (const [id, sel] of [['dead', $('sim-dead')], ['live', $('sim-live')]]) {
     for (const key of Object.keys(state.choices.scenarios[id])) {
       const sc = state.choices.scenarios[id][key];
@@ -268,23 +402,25 @@ function fillChoices() {
     }
   }
   const pick = (sel, saved) => { if ([...sel.options].some((o) => o.value === saved)) sel.value = saved; };
-  pick(fuelSel, store.load('sim.fuel', 'scott-burgan:GR4'));
   pick($('sim-dead'), store.load('sim.dead', 'D2'));
   pick($('sim-live'), store.load('sim.live', 'L2'));
-  $('sim-notrees').checked = store.load('sim.notrees', false) === true;
   const mode = store.load('sim.mode', 'reference');
   for (const r of document.querySelectorAll('input[name="mode"]')) r.checked = r.value === mode;
   if (!document.querySelector('input[name="mode"]:checked')) document.querySelector('input[name="mode"]').checked = true;
-}
-
-function groupLabels() {
-  for (const g of document.querySelectorAll('#sim-fuel optgroup')) g.label = state.t('sim.fuel_group_' + g.dataset.group);
 }
 
 async function runSimulation() {
   if (state.running || !state.point || !state.weather) return;
   if (!state.choices) { setStatus(state.t('sim.data_error', { detail: state.dataError || '' }), true); return; }
   if (!state.terrain) { setStatus(state.t('sim.terrain_error'), true); return; }
+  if (!state.land) { setStatus(state.t('sim.landcover_error'), true); return; }
+  // Far from the region nothing is fetched: there is no land cover map to ask for.
+  const [west, south, east, north] = state.region.bbox;
+  if (state.point.lon < west || state.point.lon > east || state.point.lat < south || state.point.lat > north) {
+    setStatus('');
+    showOutside(state.point);
+    return;
+  }
   const hours = Number($('sim-hours').value);
   const w = state.weather, i0 = currentHourIndex(w.time);
   const size = GRIDS[hours];
@@ -297,7 +433,9 @@ async function runSimulation() {
     setStatus(state.t('sim.too_far_north'), true);
     return;
   }
-  const choice = { mode: currentMode(), fuelId: $('sim-fuel').value, dead: $('sim-dead').value, live: $('sim-live').value, hours, noTrees: $('sim-notrees').checked };
+  const choice = { mode: currentMode(), dead: $('sim-dead').value, live: $('sim-live').value, hours };
+  state.run = { start: i0, hours };
+  renderWeather();
   state.jobId += 1;
   const job = state.jobId;
   state.running = true;
@@ -305,37 +443,72 @@ async function runSimulation() {
   $('sim-cancel').hidden = false;
   setStatus(state.t('sim.loading_terrain'));
   state.terrainCtrl = new AbortController();
-  let terrain;
+  const { signal } = state.terrainCtrl;
+  // Heights and land cover are fetched together; the first failure says which one is missing.
+  const failed = (key) => (err) => { err.messageKey = err.code === 'ALTERED' ? 'sim.terrain_altered' : key; throw err; };
+  let terrain, land;
   try {
-    terrain = await gridElevation({ template: state.terrain.url, corners: grid.corners, nx, ny, z: zoomFor(cs, state.point.lat),
-      cache: state.tiles, signal: state.terrainCtrl.signal });
+    [terrain, land] = await Promise.all([
+      gridElevation({ template: state.terrain.url, corners: grid.corners, nx, ny, z: zoomFor(cs, state.point.lat), cache: state.tiles, signal })
+        .catch(failed('sim.terrain_error')),
+      gridLandcover({ ...state.land, corners: grid.corners, nx, ny, cs, signal }).catch(failed('sim.landcover_error')),
+    ]);
   } catch (err) {
     if (job !== state.jobId) return; // cancelled
     console.warn(err);
     finishRun();
-    setStatus(state.t(err.code === 'ALTERED' ? 'sim.terrain_altered' : 'sim.terrain_error'), true);
+    setStatus(state.t(err.messageKey), true);
     return;
   }
   if (job !== state.jobId) return;
-  if (terrain.noData[grid.centreCell[1] * nx + grid.centreCell[0]]) {
+  const centre = grid.centreCell[1] * nx + grid.centreCell[0];
+  if (terrain.noData[centre]) {
     finishRun();
-    setStatus(state.t('sim.no_height_here'), true);
+    if (land.cls[centre] < 0) showOutside(state.point);
+    else setStatus(state.t('sim.no_height_here'), true);
     return;
   }
   let args;
   try {
-    args = buildJob({ choice, choices: state.choices, grid: { nx, ny, cs, centreCell: grid.centreCell }, terrain, weather: w, startIndex: i0 });
+    args = buildJob({ choice, choices: state.choices, grid: { nx, ny, cs, centreCell: grid.centreCell }, terrain, weather: w, startIndex: i0,
+      landcover: { cls: land.cls, classes: state.land.classes, group: REGION } });
   } catch (err) {
     finishRun();
-    setStatus(state.t('engine.error.INVALID_INPUT', { detail: err.message }), true);
+    if (err.code === 'OUTSIDE_MAP') showOutside(state.point);
+    else if (err.code === 'NO_FUEL') setStatus(state.t('sim.no_fuel_here'), false, true);
+    else setStatus(state.t('engine.error.INVALID_INPUT', { detail: err.message }), true);
     return;
   }
   args.budgetMs = BUDGET_MS;
-  for (const [k, v] of [['mode', choice.mode], ['fuel', choice.fuelId], ['dead', choice.dead], ['live', choice.live], ['notrees', choice.noTrees]]) store.save('sim.' + k, v);
+  for (const [k, v] of [['mode', choice.mode], ['dead', choice.dead], ['live', choice.live]]) store.save('sim.' + k, v);
   if (!state.worker) state.worker = newWorker();
-  state.pending = { grid, hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing };
+  state.pending = { grid, hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing, noIrrigation: land.noIrrigation };
   setStatus(state.t('sim.running'));
   state.worker.postMessage({ id: state.jobId, kind: 'rothermel', args });
+}
+
+/** Says why there is no fire where the point is outside the land cover map, naming the people of the country. */
+async function showOutside(point) {
+  const job = state.jobId;
+  let key = 'sim.outside_map', values;
+  try {
+    if (!state.countries) {
+      const data = await fetchJson(new URL('../../regions/world/countries.geojson', import.meta.url).href, { timeoutMs: 15000 });
+      const problems = checkCountries(data);
+      if (problems.length) throw new Error(problems[0]);
+      state.countries = data;
+    }
+    const place = placeAt(state.countries, point.lon, point.lat);
+    if (place === 'sea') key = 'sim.outside_sea';
+    else if (place === 'islands') key = 'sim.outside_islands';
+    else if (place !== 'mainland' && state.dicts.en.people[place]) {
+      key = 'sim.outside_country';
+      values = { people: state.t('people.' + place) };
+    }
+  } catch (err) {
+    console.warn(err); // the general line still says why
+  }
+  if (state.point === point && state.jobId === job && !state.running) setStatus(state.t(key, values), false, true);
 }
 
 function finishRun() {
@@ -356,6 +529,7 @@ function onWorkerMessage(e) {
   const notes = [];
   if (reachedEdge(state.result.T, state.result.nx, state.result.ny)) notes.push(state.t('sim.edge'));
   if (state.result.noHeight) notes.push(state.t('sim.no_height_cells', { n: state.result.noHeight }));
+  if (state.result.noIrrigation) notes.push(state.t('sim.no_irrigation'));
   setStatus(notes.join(' '));
   markStart();
   renderResult();
@@ -377,7 +551,7 @@ function zoomToFire() {
   const [[west, north], [east], [, south]] = r.grid.corners;
   const lon = (x) => west + (x / r.nx) * (east - west);
   const lat = (y) => north - (y / r.ny) * (north - south);
-  state.map.fitBounds([[lon(box.x0), lat(box.y1 + 1)], [lon(box.x1 + 1), lat(box.y0)]], { padding: 60, maxZoom: 15, duration: 600 });
+  state.map.fitBounds([[lon(box.x0), lat(box.y1 + 1)], [lon(box.x1 + 1), lat(box.y0)]], { padding: 60, maxZoom: 15, duration: 600, bearing: state.map.getBearing() });
 }
 
 function cancelSimulation() {
@@ -449,12 +623,24 @@ async function init() {
   state.region = loaded.region;
   state.layers = loaded.layers;
   state.terrain = loaded.layers.find((l) => l.variable === 'elevation' && l.status === 'checked') || null;
-  $('terrain-credit').textContent = state.terrain ? state.terrain.licence.attribution : '';
+  const irrigatedId = state.region.fuel?.irrigated;
+  const fuelLayers = loaded.layers.filter((l) => l.variable === 'fuel' && l.status === 'checked');
+  const landLayer = fuelLayers.find((l) => l.id !== irrigatedId) || null;
+  const wetLayer = fuelLayers.find((l) => l.id === irrigatedId) || null;
+  $('terrain-credit').textContent = [state.terrain, landLayer, wetLayer].filter(Boolean).map((l) => l.licence.attribution).join(' ');
 
   try {
-    const [pt, sb, sc] = await Promise.all([DATA.portugalFuels, DATA.scottBurgan, DATA.scenarios].map((u) => fetchJson(u, { timeoutMs: 10000 })));
-    state.choices = loadChoices([{ group: 'portugal', file: pt, variant: 'simulation-files' }, { group: 'scott-burgan', file: sb }], sc);
+    const [pt, sc] = await Promise.all([DATA.portugalFuels, DATA.scenarios].map((u) => fetchJson(u, { timeoutMs: 10000 })));
+    state.choices = loadChoices([{ group: REGION, file: pt, variant: 'simulation-files' }], sc);
     fillChoices();
+    if (landLayer && state.region.fuel) {
+      const file = new URL(`../../regions/${REGION}/${state.region.fuel.crosswalk}`, import.meta.url).href;
+      const crosswalk = await fetchJson(file, { timeoutMs: 10000 });
+      const problems = checkCrosswalk(crosswalk, new Set(state.choices.fuels.map((f) => f.code)));
+      if (problems.length) throw new Error(`land cover table refused: ${problems.slice(0, 3).join('; ')}`);
+      const irrigated = wetLayer && { url: wetLayer.url, layer: wetLayer.params.layers, filter: wetLayer.params.filter };
+      state.land = { url: landLayer.url, crosswalk, classes: withIrrigated(crosswalk.classes).classes, irrigated };
+    }
   } catch (err) {
     console.error(err);
     state.dataError = String((err && err.message) || err);
@@ -466,24 +652,34 @@ async function init() {
   const [w, s, e, n] = state.region.bbox;
   state.map = new ml.Map({
     container: 'map', style: buildStyle(state.layers), bounds: [[w, s], [e, n]],
-    attributionControl: { compact: true }, maxZoom: 17,
+    attributionControl: { compact: true }, maxZoom: 17, maxPitch: 75,
   });
-  state.map.addControl(new ml.NavigationControl({ showCompass: false }), 'top-right');
+  state.map.addControl(new ml.NavigationControl({ visualizePitch: true }), 'top-right');
   state.map.addControl(new ml.ScaleControl({ unit: 'metric' }), 'bottom-left');
   state.map.on('click', (ev) => pickPoint(ev.lngLat));
   state.map.on('error', (ev) => console.warn('Map:', ev && ev.error && ev.error.message));
-  state.map.once('load', () => renderLayerList());
+  state.map.once('load', () => {
+    $('view3d').disabled = !state.terrain;
+    renderLayerList();
+    // A dated layer left switched on opens on its newest picture.
+    for (const l of mapLayers()) {
+      if (isDated(l) && state.map.getLayoutProperty(l.id, 'visibility') !== 'none') seekPicture(l, daysAgo(0), -1);
+    }
+  });
 
   setLang(store.load('lang', state.region.defaultLanguage));
   $('lang').addEventListener('click', () => setLang(state.lang === 'en' ? 'pt' : 'en'));
   $('theme').addEventListener('click', () => setTheme(state.theme === 'dark' ? 'light' : 'dark'));
+  $('view3d').addEventListener('click', toggle3d);
   $('sim-run').addEventListener('click', runSimulation);
   $('sim-cancel').addEventListener('click', cancelSimulation);
   $('sim-hours').addEventListener('change', () => {
     if (!state.point || !state.weatherCtrl) return;
     state.slope = null;
+    state.cover = null;
     renderPointInfo();
     showSlope(state.point.lon, state.point.lat, state.weatherCtrl.signal);
+    showCover(state.point.lon, state.point.lat, state.weatherCtrl.signal);
   });
   for (const r of document.querySelectorAll('input[name="mode"]')) r.addEventListener('change', renderChoiceNotes);
   for (const id of ['sim-dead', 'sim-live']) $(id).addEventListener('change', renderChoiceNotes);

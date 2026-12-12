@@ -40,7 +40,7 @@ export async function browserReadPixels(blob) {
 }
 
 // The answer as a Blob, stopping the download as soon as it passes the size limit.
-async function readCapped(res, ctrl) {
+export async function readCapped(res, ctrl, maxBytes = MAX_TILE_BYTES) {
   const parts = [];
   let size = 0;
   const reader = res.body && res.body.getReader();
@@ -48,9 +48,9 @@ async function readCapped(res, ctrl) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_TILE_BYTES) {
+    if (size > maxBytes) {
       ctrl.abort();
-      throw new NetError('TOO_LARGE', `more than ${MAX_TILE_BYTES} bytes`);
+      throw new NetError('TOO_LARGE', `more than ${maxBytes} bytes`);
     }
     parts.push(value);
   }

@@ -9,10 +9,14 @@ Each source keeps its own licence. Nothing goes into Argus before it has a row h
 | Fire detections, polar orbit | NASA FIRMS (VIIRS 375 m) | Open data, free map key needed, credit NASA | To check |
 | Fire detections, geostationary | GOES, Meteosat (EUMETSAT), Himawari | Varies by agency | To check |
 | Reanalysis weather for calibration | ERA5 (Copernicus), via Open-Meteo | Copernicus licence, credit required | To check |
+| Country outlines | Natural Earth 1:10m admin 0 countries, simplified, shipped in `regions/world/countries.geojson`; only used to word the message for a click outside the map | Public domain | Yes, terms page read 2026-12-12 |
+| Irrigated land, Portugal | CORINE Land Cover 2012, class 212, DGT WMS; read by the simulator | Service states no fees or access conditions | Yes, service description read 2026-12-12 |
 | Land cover, global | ESA WorldCover or CORINE | Open, credit required | To check |
-| Land cover, Portugal | COS (DGT) | Open data on dados.gov.pt | To check licence text |
+| Land cover, Portugal | COS2025 (DGT), map pictures from its WMS; read by the simulator | Open data on dados.gov.pt | To check licence text |
 | Burnt-area perimeters, Portugal | ICNF | Not confirmed as open. Keep in your own browser, never in this repository | To check |
 | Fire danger (FWI), Portugal | IPMA | Not confirmed as open | To check |
+| Aerial photos, Portugal | DGT Ortofotos 25 cm 2025, WMS (shown, not read) | CC BY 4.0, credit DGT | Yes: dados.gov.pt record read 2026-12-12 |
+| Recent satellite pictures, world | NASA GIBS, Harmonized Landsat Sentinel-2 (shown, not read) | NASA open data; acknowledgment requested | Partly: the GIBS page itself not read yet |
 | Terrain | Mapterhorn elevation tiles (Copernicus GLO-30 worldwide; DGT for mainland Portugal) | No licence of its own: each source keeps its licence (GLO-30 free with a required notice; DGT CC BY 4.0). Endpoint may be used by other sites, no rate limit, no uptime promise; keeps request data up to 30 days | Partly: Mapterhorn FAQ and Copernicus notice read 2026-12-12; DGT licence to check |
 
 The machine-readable list is in `regions/*/layers.json`; run the access check in `tools/probe` before marking a layer as checked.
