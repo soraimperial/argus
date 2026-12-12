@@ -52,7 +52,7 @@ test('canopy rules: BehavePlus uses the open-fuel factor when f is 0.05 or less;
 });
 
 test('FARSITE low-cover behaviour is kept in the "farsite" rule: 1% cover gives a factor above open fuel (Andrews 2012, p. 32)', () => {
-  // Andrews reports 0.74 at 1% cover; a 100 ft canopy reproduces it (canopy height assumed, not taken from the report).
+  // Andrews reports 0.74 at 1% cover; his Figure 11 uses a 100 ft canopy (p. 13), which reproduces it.
   const r = wafByRule('farsite', 1, { coverPercent: 1, heightFt: 100 });
   near(r.waf, 0.74, 0.01);
   assert.ok(r.waf > wafUnsheltered(1));

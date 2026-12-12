@@ -679,14 +679,23 @@ Andrews (2012, p. 32) notes that the FARSITE rule gives a sheltered factor highe
 unsheltered one at very low canopy cover (0.74 at 1% cover), and that sheltered WAF should not exceed
 unsheltered WAF.
 
-**Reference mode** uses the FARSITE/FlamMap rule. **Argus mode** uses the BehavePlus rule, with
-$CR = 1$ where crown ratio is not known (the FARSITE assumption). Where no canopy data are available,
-all cells are treated as unsheltered.
+**Reference mode** uses the FARSITE/FlamMap rule for every fuel model, including the behaviour at
+very low canopy cover described above. Published model factors are never used in Reference mode.
 
-For the Portuguese fuel models, **Argus mode** uses the factors published with the models
-(Fernandes and Loureiro 2025; section 2.4). They multiply the 10 m wind directly, so the division by
-1.15 of section 5.1 is not applied, and no canopy correction is added: the choice of model and
-factor already accounts for the stand. **Reference mode** uses the rules above, as FlamMap would.
+**Argus mode** decides for each cell in this order:
+
+1. If the fuel model has a published factor (the Portuguese models; Fernandes and Loureiro 2025,
+   section 2.4), that factor multiplies the 10 m wind directly. The division by 1.15 of section 5.1
+   is not applied and no canopy correction is added: the choice of model and factor already accounts
+   for the stand. F-FOL and M-CAD have a second value for November to April, taken from the month of
+   the simulated hour. The V- models have a second value for sparse forest or no trees, taken from
+   the land cover class of the cell. Both inputs are required; if either is missing, no estimate is
+   made.
+2. Otherwise the BehavePlus rule: the wind is divided by 1.15 and the factor of this section is
+   applied, with $CR = 1$ where crown ratio is not known (the FARSITE assumption). The sheltered form
+   is used only when $f > 0.05$. Andrews (2012) writes "less than 5 percent" in the text (p. 32) and
+   "F>5%" in Table 10; the two differ only at exactly 5%, and Argus follows Table 10. Where no canopy
+   data are available, all cells are treated as unsheltered.
 
 ### 5.3 Wind limit
 
@@ -1036,6 +1045,8 @@ grid are counted and reported, because their area is underestimated.
 | Hourly moisture series: UTC times moved to mean solar time (longitude ÷ 15 h); month taken from the solar date; hours outside the tables marked without a value | Equal to a direct table lookup for the same solar hour and month | — |
 | Finney L/B with no wind | 1.000 | Finney (1998, eq. 13) |
 | Ellipse: transect rate from Finney (2002, eqs. 1–4) against the polar form of 7.2 | Equal to rounding error | — |
+| Unsheltered WAF from fuel bed depth, models 1–12 | BehavePlus values of Table 9, within 0.002 | Andrews (2012, Table 9) |
+| Crown fill portion from canopy cover and crown ratio; plain-language examples of section 5 | Tables 2 and 3 within rounding; about 0.42, 0.55 and 0.10 | Andrews (2012, Tables 2–3) |
 | Portuguese models: values in the code against the reference table, after unit conversion | Every value of Fernandes and Loureiro (2025, p. 4) recovered | Fernandes and Loureiro (2025) |
 | Portuguese variant: values in the code against the BehavePlus files | Every value recovered | Fernandes (2025) |
 
