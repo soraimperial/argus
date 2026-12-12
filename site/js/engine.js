@@ -1,23 +1,16 @@
-// Argus spread engine (browser and Node). Same model as tools/calibration/engine.py:
-// minimum travel time over a grid, Rothermel-style head rate, Anderson ellipse, slope factor.
-// Pure functions, no DOM: runs the same in a Web Worker, on the page and in tests.
-// Every public function checks its input and throws EngineError with a code instead of
-// returning nonsense. SIMULATION != REALITY.
+// Argus spread engine (browser and Node): minimum travel time over a grid with Rothermel fire behaviour in every cell
+// (SPREAD_MODEL.md, sections 3-9). Pure functions, no DOM: runs the same in a Web Worker, on the page and in tests.
+// Every public function checks its input and throws EngineError with a code instead of returning nonsense.
+// SIMULATION != REALITY.
 
-import { checkParams } from './validate.js';
 import { cellBehaviour } from './behaviour.js';
 import { slopeAspect } from './terrain.js';
-
-export const DEFAULTS = Object.freeze({
-  kr: 1.44, bw: 0.275, pw: 1.0, km: 0.5, ew: 1.0, slope_c: 2.2, lwmax: 8.0,
-});
 
 // Hard limits. A page may pass smaller ones (a phone, for example), never larger.
 export const LIMITS = Object.freeze({
   maxCells: 1_000_000, // grid cells
   maxMinutes: 72 * 60, // simulated time
   maxWeatherHours: 24 * 30,
-  maxRuns: 200, // ensemble size
   maxIgnitions: 10_000,
 });
 
@@ -47,13 +40,6 @@ function limitsFrom(custom) {
   return out;
 }
 
-function mergeParams(params) {
-  if (params === undefined || params === null) return { ...DEFAULTS };
-  const problems = checkParams(params);
-  if (problems.length) invalid(problems.join('; '));
-  return { ...DEFAULTS, ...params };
-}
-
 function toNumbers(a, name, n, { min = -Infinity, max = Infinity } = {}) {
   if (!a || typeof a.length !== 'number') invalid(`${name} must be a list of numbers`);
   if (n !== undefined && a.length !== n) invalid(`${name} has ${a.length} values, expected ${n}`);
@@ -65,77 +51,6 @@ function toNumbers(a, name, n, { min = -Infinity, max = Infinity } = {}) {
   }
   if (bad) invalid(`${name} has ${bad} missing or out-of-range values (first at position ${first})`);
   return out;
-}
-
-// Neighbours: the 5x5 block without its centre and corners (20 steps), as in the Python engine.
-const OFFX = [], OFFY = [];
-for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
-  if ((dx === 0 && dy === 0) || (Math.abs(dx) === 2 && Math.abs(dy) === 2)) continue;
-  OFFX.push(dx); OFFY.push(dy);
-}
-const NOFF = OFFX.length;
-const BEAR = OFFX.map((dx, k) => ((Math.atan2(dx, -OFFY[k]) * 180 / Math.PI) + 360) % 360);
-
-// Cells a step passes over, so fire cannot jump ground that cannot burn.
-// THRU: cells the straight line crosses (all must burn). SIDE: the two cells that meet at the
-// corner a diagonal step passes through (the step is blocked only if both cannot burn).
-const THRU = [], SIDE = [];
-for (let k = 0; k < NOFF; k++) {
-  const dx = OFFX[k], dy = OFFY[k], sx = Math.sign(dx), sy = Math.sign(dy);
-  if (Math.abs(dx) === 2 && Math.abs(dy) === 1) THRU.push([[sx, 0], [sx, sy]]);
-  else if (Math.abs(dx) === 1 && Math.abs(dy) === 2) THRU.push([[0, sy], [sx, sy]]);
-  else if (Math.abs(dx) === 2) THRU.push([[sx, 0]]);
-  else if (Math.abs(dy) === 2) THRU.push([[0, sy]]);
-  else THRU.push([]);
-  SIDE.push(Math.abs(dx) === 1 && Math.abs(dy) === 1 ? [[sx, 0], [0, sy]] : null);
-}
-
-function stepBlocked(fuel, nx, x, y, k) {
-  for (const [ox, oy] of THRU[k]) if (fuel[(y + oy) * nx + x + ox] <= 0) return true;
-  const sd = SIDE[k];
-  return sd !== null && fuel[(y + sd[0][1]) * nx + x + sd[0][0]] <= 0 && fuel[(y + sd[1][1]) * nx + x + sd[1][0]] <= 0;
-}
-
-/** Finney (1998, eq. 13). uKmh: 10 m wind in km/h; 0.4 of it is taken as midflame wind, in m/s. */
-export function lengthToWidth(uKmh) {
-  const u = 0.4 * uKmh / 3.6;
-  return 0.936 * Math.exp(0.2566 * u) + 0.461 * Math.exp(-0.1548 * u) - 0.397;
-}
-
-/**
- * Hourly table, 3 numbers per hour: direction the fire spreads towards (deg),
- * head rate (m/min), ellipse eccentricity. Wind speed in km/h, direction it comes FROM.
- */
-export function makeTable(speed, wdir, rh, params, limits) {
-  const lim = limitsFrom(limits);
-  const p = mergeParams(params);
-  if (!speed || !(speed.length >= 1)) invalid('weather needs at least one hour');
-  if (speed.length > lim.maxWeatherHours) throw new EngineError('TOO_LARGE', `more than ${lim.maxWeatherHours} weather hours`);
-  const n = speed.length;
-  const S = toNumbers(speed, 'wind speed', n, { min: 0, max: 250 });
-  const D = toNumbers(wdir, 'wind direction', n, { min: -3600, max: 3600 });
-  const H = toNumbers(rh, 'relative humidity', n, { min: 0, max: 100 });
-  const tab = new Float64Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    const u = S[i];
-    const moist = Math.min(Math.max(Math.exp(-p.km * (H[i] - 40) / 40), 0.15), 2.0);
-    const head = p.kr * moist * (1 + p.bw * Math.pow(u, p.pw));
-    const L = Math.min(Math.max(lengthToWidth(p.ew * u), 1.0001), p.lwmax);
-    tab[3 * i] = (((D[i] + 180) % 360) + 360) % 360;
-    tab[3 * i + 1] = head;
-    tab[3 * i + 2] = Math.sqrt(1 - 1 / (L * L));
-  }
-  return tab;
-}
-
-function checkTable(tab) {
-  if (!tab || !(tab.length >= 3) || tab.length % 3 !== 0) invalid('weather table must have 3 numbers per hour');
-  const t = toNumbers(tab, 'weather table');
-  for (let i = 0; i < t.length; i += 3) {
-    if (t[i + 1] < 0) invalid('head rate cannot be negative');
-    if (t[i + 2] < 0 || t[i + 2] >= 1) invalid('ellipse eccentricity must be between 0 and 1');
-  }
-  return t;
 }
 
 /** Checks a grid once; returns typed copies safe to reuse across runs. */
@@ -205,159 +120,6 @@ class Heap {
     if (n > 0) { this.k[i] = key; this.v[i] = val; }
     return topV;
   }
-}
-
-// The core loop. Inputs are already checked.
-function run(g, tab, tmax, slopeC, deadline) {
-  const { Z, fuel, nx, ny, cs, src } = g;
-  const cells = nx * ny;
-  const T = new Float64Array(cells).fill(1e9);
-  const dist = new Float64Array(NOFF);
-  for (let k = 0; k < NOFF; k++) dist[k] = cs * Math.hypot(OFFX[k], OFFY[k]);
-  const nh = tab.length / 3;
-  // A cell can be improved at most once per neighbour, so 17 entries per cell is a hard ceiling.
-  const ceiling = 17 * cells + src.length;
-  const heap = new Heap(Math.min(1 << 14, ceiling), ceiling);
-  for (let i = 0; i < src.length; i++) { T[src[i]] = 0; heap.push(0, src[i]); }
-  let pops = 0;
-  while (heap.n > 0) {
-    if ((++pops & 4095) === 0 && deadline !== undefined && now() > deadline) {
-      throw new EngineError('TIMEOUT', 'time budget used up');
-    }
-    const idx = heap.pop(), t = heap.topKey;
-    if (t > T[idx] + 1e-9) continue;
-    const y = (idx / nx) | 0, x = idx - y * nx;
-    let w = Math.floor(t / 60); if (w > nh - 1) w = nh - 1;
-    const tow = tab[3 * w], head = tab[3 * w + 1], e = tab[3 * w + 2];
-    const z0 = Z[idx];
-    for (let k = 0; k < NOFF; k++) {
-      const x2 = x + OFFX[k], y2 = y + OFFY[k];
-      if (x2 < 0 || y2 < 0 || x2 >= nx || y2 >= ny) continue;
-      const i2 = y2 * nx + x2, fz = fuel[i2];
-      if (fz <= 0 || stepBlocked(fuel, nx, x, y, k)) continue;
-      const phi = (BEAR[k] - tow) * Math.PI / 180;
-      let r = head * (1 - e) / (1 - e * Math.cos(phi));
-      const s = (Z[i2] - z0) / dist[k];
-      r = r * fz * Math.exp(Math.min(Math.max(slopeC * s, -1.2), 1.5));
-      if (!(r >= 0.05)) continue;
-      const tt = t + dist[k] / r;
-      if (tt < T[i2] && tt <= tmax) { T[i2] = tt; heap.push(tt, i2); }
-    }
-  }
-  return T;
-}
-
-/**
- * Low level: minutes until each cell burns (1e9 = never), from a ready-made weather table.
- * Z, fuel: nx*ny values, row 0 at the top; fuel 0 = cannot burn. src: [[x, y], ...].
- * Options: limits (tighter only), budgetMs (stop with TIMEOUT after this many ms).
- */
-export function arrivalTimes({ Z, fuel, nx, ny, src, tab, cs, tmax = 4320, slope_c = DEFAULTS.slope_c, limits, budgetMs }) {
-  const lim = limitsFrom(limits);
-  const g = checkGrid({ Z, fuel, nx, ny, cs, src }, lim);
-  const t = checkTable(tab);
-  if (!(slope_c >= 0 && slope_c <= 6)) invalid('slope_c must be between 0 and 6');
-  return run(g, t, checkMinutes(tmax, lim), slope_c, deadlineFrom(budgetMs));
-}
-
-/** High level: one run from weather lists. minutes = how long to simulate. */
-export function simulate({ Z, fuel, nx, ny, src, speed, wdir, rh, cs, params, minutes = 360, limits, budgetMs }) {
-  const lim = limitsFrom(limits);
-  const p = mergeParams(params);
-  const g = checkGrid({ Z, fuel, nx, ny, cs, src }, lim);
-  const tab = makeTable(speed, wdir, rh, p, limits);
-  return run(g, tab, checkMinutes(minutes, lim), p.slope_c, deadlineFrom(budgetMs));
-}
-
-/** The n cells that burn first: compares shapes without knowing how long the fire lasted. */
-export function areaMatched(T, nCells) {
-  if (!T || typeof T.length !== 'number') invalid('arrival times missing');
-  if (!isInt(nCells) || nCells < 0) invalid('number of cells must be a whole number of 0 or more');
-  const list = [];
-  for (let i = 0; i < T.length; i++) if (T[i] < 1e8) list.push(T[i]);
-  const mask = new Uint8Array(T.length);
-  if (!list.length || nCells === 0) return { mask, minutes: 0 };
-  const reached = Float64Array.from(list).sort(); // typed arrays sort numerically
-  const thr = reached[Math.min(nCells, reached.length) - 1];
-  for (let i = 0; i < T.length; i++) if (T[i] <= thr) mask[i] = 1;
-  return { mask, minutes: thr };
-}
-
-export function burntAt(T, minutes) {
-  if (!T || typeof T.length !== 'number') invalid('arrival times missing');
-  if (!(minutes >= 0)) invalid('minutes must be 0 or more');
-  const m = new Uint8Array(T.length);
-  for (let i = 0; i < T.length; i++) if (T[i] <= minutes) m[i] = 1;
-  return m;
-}
-
-/**
- * Ensemble: perturb wind speed, wind direction and base rate, and run the engine many times.
- * Returns:
- *   areas:   one Float64Array per run, burnt area (ha) at the end of each hour (cumulative)
- *   prob:    Float32Array per cell, share of runs in which the cell burnt (0 to 1)
- *   central: arrival times (minutes) of one run with the unperturbed weather
- */
-export function ensembleDetail({ Z, fuel, nx, ny, src, speed, wdir, rh, cs, params, hours = 6, runs = 40, seed = 1,
-  spread = { speed: 0.25, dir: 15, kr: 0.15 }, limits, budgetMs }) {
-  const lim = limitsFrom(limits);
-  const p0 = mergeParams(params);
-  if (!isInt(hours) || hours < 1) invalid('hours must be a whole number of 1 or more');
-  checkMinutes(hours * 60, lim);
-  if (!isInt(runs) || runs < 1) invalid('runs must be a whole number of 1 or more');
-  if (runs > lim.maxRuns) throw new EngineError('TOO_LARGE', `more than ${lim.maxRuns} runs`);
-  if (!isInt(seed)) invalid('seed must be a whole number');
-  if (!spread || !['speed', 'dir', 'kr'].every((k) => spread[k] >= 0 && spread[k] <= 90)) {
-    invalid('spread needs speed, dir and kr between 0 and 90');
-  }
-  const g = checkGrid({ Z, fuel, nx, ny, cs, src }, lim);
-  const baseTab = makeTable(speed, wdir, rh, p0, limits); // also checks the weather
-  const deadline = deadlineFrom(budgetMs);
-  const minutes = hours * 60;
-  const central = run(g, baseTab, minutes, p0.slope_c, deadline);
-  const rand = mulberry32(seed);
-  const gauss = () => Math.sqrt(-2 * Math.log(rand() + 1e-12)) * Math.cos(2 * Math.PI * rand());
-  const ha = cs * cs / 1e4, areas = [], hits = new Uint16Array(nx * ny);
-  for (let r = 0; r < runs; r++) {
-    const f = Math.exp(gauss() * spread.speed), d = gauss() * spread.dir;
-    const p = { ...p0, kr: Math.min(Math.max(p0.kr * Math.exp(gauss() * spread.kr), 0.05), 20) };
-    const tab = makeTable(Array.from(speed, (s) => Math.min(s * f, 250)), Array.from(wdir, (w) => w + d), rh, p, limits);
-    const T = run(g, tab, minutes, p.slope_c, deadline);
-    const counts = new Float64Array(hours);
-    for (let i = 0; i < T.length; i++) {
-      if (T[i] < 1e8) {
-        hits[i]++;
-        counts[Math.min(hours - 1, Math.max(0, Math.ceil(T[i] / 60) - 1))] += 1;
-      }
-    }
-    for (let h = 1; h < hours; h++) counts[h] += counts[h - 1]; // cumulative
-    areas.push(counts.map((c) => c * ha));
-  }
-  const prob = new Float32Array(nx * ny);
-  for (let i = 0; i < prob.length; i++) prob[i] = hits[i] / runs;
-  return { areas, prob, central };
-}
-
-/** Burnt area (ha) at the end of each hour, one Float64Array per run. */
-export function ensemble(args) {
-  return ensembleDetail(args).areas;
-}
-
-/** p10, p50 and p90 of a list of numbers. */
-export function percentiles(values) {
-  if (!values || !values.length) invalid('no values');
-  const v = Float64Array.from(values).sort();
-  const at = (q) => v[Math.min(v.length - 1, Math.max(0, Math.round(q * (v.length - 1))))];
-  return { p10: at(0.1), p50: at(0.5), p90: at(0.9) };
-}
-
-function mulberry32(a) {
-  return function () {
-    a |= 0; a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 // ---------------------------------------------------------------------------------------------

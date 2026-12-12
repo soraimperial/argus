@@ -1,16 +1,13 @@
 // Runs the engine off the page's main thread, so the map stays responsive.
 // Page side:
 //   const w = new Worker('js/worker.js', { type: 'module' });
-//   w.postMessage({ id: 1, kind: 'ensemble', args: { ... } });
+//   w.postMessage({ id: 1, kind: 'rothermel', args: { ... } });
 //   w.onmessage = (e) => e.data; // { id, ok: true, result } or { id, ok: false, code, detail }
 // To cancel a long job, the page calls w.terminate() and starts a new worker.
-import { simulate, simulateRothermel, ensemble, ensembleDetail, EngineError } from './engine.js';
+import { simulateRothermel, EngineError } from './engine.js';
 
 const JOBS = Object.freeze({
-  simulate: (args) => simulate(args),
   rothermel: (args) => simulateRothermel(args),
-  ensemble: (args) => ensemble(args),
-  ensembleDetail: (args) => ensembleDetail(args),
 });
 
 self.onmessage = (event) => {

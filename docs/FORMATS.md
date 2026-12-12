@@ -44,8 +44,7 @@ Every satellite or national feed is converted to: `id`, `lon`, `lat`, `time` (IS
 and optional `confidence` (0 to 1), `frp`, `area_ha`.
 
 ## Calibration file
-Written by `tools/calibration/calibrate.py`: `params` (inside the ranges in `PARAM_RANGES`), `fuel_factors`,
-`n_fires`, `years`.
+Reserved for the calibration of the Rothermel engine. The format is not defined yet; regions set `calibration` to `null`.
 
 ## Translations: `site/locales/en.json` and `pt.json`
 Same keys in both, none empty. Nothing on screen is written directly in the code.

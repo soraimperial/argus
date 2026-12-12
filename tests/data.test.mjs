@@ -1,8 +1,8 @@
-// Every region, layer list, translation and calibration file in the repository must be valid.
+// Every region, layer list and translation file in the repository must be valid.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { checkRegion, checkLayer, checkLocales, checkCalibration, checkFire, isHttpsUrl } from '../site/js/validate.js';
+import { checkRegion, checkLayer, checkLocales, checkFire, isHttpsUrl } from '../site/js/validate.js';
 
 const root = new URL('../', import.meta.url);
 const read = (p) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
@@ -30,7 +30,7 @@ test('region files', () => {
     assert.equal(reg.id, r, `regions/${r}/region.json must have id "${r}"`);
     assert.deepEqual(checkRegion(reg, layerIds), [], r);
     if (reg.parent) assert.ok(ids.has(reg.parent), `${r}: parent ${reg.parent} does not exist`);
-    if (reg.calibration) assert.deepEqual(checkCalibration(read(`regions/${r}/${reg.calibration}`)), []);
+    assert.equal(reg.calibration, null, 'no calibration file format is defined yet'); // docs/FORMATS.md
     assert.equal(reg.defaultLanguage, 'en', `${r}: the page opens in English; Portuguese is the switch`);
   }
 });
@@ -51,5 +51,4 @@ test('validators reject bad things', () => {
   assert.ok(checkFire({ id: 'a', lon: -8, lat: 40, time: '2026-08-01 14:30', source: 'viirs' }).length, 'time without zone');
   assert.ok(checkFire({ id: 'a', lon: 200, lat: 40, time: '2026-08-01T14:30:00Z', source: 'x' }).length);
   assert.ok(checkLocales({ a: 'x' }, { b: 'y' }).length === 2);
-  assert.ok(checkCalibration({ params: { kr: 99 }, fuel_factors: [1], n_fires: 3, years: [2010, 2020] }).length);
 });

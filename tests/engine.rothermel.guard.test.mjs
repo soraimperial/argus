@@ -1,12 +1,16 @@
-// Bad input must give a clear EngineError, never a crash, a hang or silent nonsense.
+// Bad input must give a clear EngineError, never a crash, a hang or silent nonsense (Rothermel engine).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { simulate, ensemble, arrivalTimes, makeTable, areaMatched, EngineError, LIMITS } from '../site/js/engine.js';
+import { readFileSync } from 'node:fs';
+import { loadFuelModels } from '../site/js/fuels.js';
+import { simulateRothermel as simulate, EngineError, LIMITS } from '../site/js/engine.js';
 
+const sb = loadFuelModels(JSON.parse(readFileSync(new URL('../fuels/scott-burgan-2005.json', import.meta.url))));
 const n = 20;
 const good = () => ({
-  Z: new Float64Array(n * n), fuel: new Float64Array(n * n).fill(1), nx: n, ny: n, src: [[10, 10]],
-  speed: [20, 20], wdir: [270, 270], rh: [40, 40], cs: 50, minutes: 120,
+  mode: 'reference', models: [sb.get('GR4')], Z: new Float64Array(n * n), fuel: new Float64Array(n * n).fill(1), nx: n, ny: n, src: [[10, 10]],
+  weather: { wind10Kmh: [20, 20], windFromDeg: [270, 270] }, moisture: { h1: 0.06, h10: 0.07, h100: 0.08, herb: 0.9, woody: 1.0 },
+  month: 7, cs: 50, minutes: 120,
 });
 const fails = (code, fn, re) => assert.throws(fn, (e) => e instanceof EngineError && e.code === code && (!re || re.test(e.detail)));
 
@@ -34,53 +38,34 @@ test('grid problems', () => {
   fails('INVALID_INPUT', () => simulate(g), /terrain height has 1 missing/);
   const h = good(); h.fuel[3] = -1;
   fails('INVALID_INPUT', () => simulate(h), /fuel/);
+  const k = good(); k.fuel[3] = 2; // only one model in the list
+  fails('INVALID_INPUT', () => simulate(k), /fuel/);
   fails('INVALID_INPUT', () => simulate({ ...good(), cs: 0 }), /cell size/);
   fails('INVALID_INPUT', () => simulate({ ...good(), Z: 'hello' }));
   fails('INVALID_INPUT', () => simulate({ ...good(), Z: undefined }));
 });
 
 test('weather problems', () => {
-  fails('INVALID_INPUT', () => simulate({ ...good(), speed: [], wdir: [], rh: [] }), /at least one hour/);
-  fails('INVALID_INPUT', () => simulate({ ...good(), rh: [40, 150] }), /humidity/);
-  fails('INVALID_INPUT', () => simulate({ ...good(), speed: [20, -3] }), /wind speed/);
-  fails('INVALID_INPUT', () => simulate({ ...good(), wdir: [270] }), /expected 2/);
-  fails('INVALID_INPUT', () => simulate({ ...good(), speed: [20, NaN] }));
-  fails('INVALID_INPUT', () => arrivalTimes({ ...good(), tab: [1, 2] }), /3 numbers/);
-  fails('INVALID_INPUT', () => arrivalTimes({ ...good(), tab: [0, 5, 1.2] }), /eccentricity/);
-});
-
-test('parameter problems', () => {
-  fails('INVALID_INPUT', () => simulate({ ...good(), params: { kr: -1 } }), /kr/);
-  fails('INVALID_INPUT', () => simulate({ ...good(), params: { wind: 3 } }), /unknown parameter/);
-  fails('INVALID_INPUT', () => makeTable([1], [1], [1], { pw: Infinity }));
+  fails('INVALID_INPUT', () => simulate({ ...good(), weather: { wind10Kmh: [], windFromDeg: [] } }), /at least one hour/);
+  fails('INVALID_INPUT', () => simulate({ ...good(), weather: { wind10Kmh: [20, -3], windFromDeg: [270, 270] } }), /wind speed/);
+  fails('INVALID_INPUT', () => simulate({ ...good(), weather: { wind10Kmh: [20, 20], windFromDeg: [270] } }), /expected 2/);
+  fails('INVALID_INPUT', () => simulate({ ...good(), weather: { wind10Kmh: [20, NaN], windFromDeg: [270, 270] } }));
+  fails('INVALID_INPUT', () => simulate({ ...good(), weather: null }));
 });
 
 test('size limits', () => {
   const big = LIMITS.maxCells + 1;
   fails('TOO_LARGE', () => simulate({ ...good(), nx: big, ny: 1 }), /cells/);
   fails('TOO_LARGE', () => simulate({ ...good(), minutes: LIMITS.maxMinutes + 1 }));
-  fails('TOO_LARGE', () => ensemble({ ...good(), runs: LIMITS.maxRuns + 1 }));
   fails('TOO_LARGE', () => simulate({ ...good(), limits: { maxCells: 100 } }), /limit is 100/);
   // a page can only tighten limits, never loosen them
   assert.doesNotThrow(() => simulate({ ...good(), limits: { maxCells: 10 * LIMITS.maxCells } }));
   fails('INVALID_INPUT', () => simulate({ ...good(), limits: { maxSomething: 3 } }));
+  fails('INVALID_INPUT', () => simulate({ ...good(), limits: null }));
 });
 
 test('time budget stops a long run', () => {
-  const N = 600, Z = new Float64Array(N * N), fuel = new Float64Array(N * N).fill(1);
-  fails('TIMEOUT', () => simulate({ Z, fuel, nx: N, ny: N, src: [[300, 300]], speed: [20], wdir: [0], rh: [40],
-    cs: 30, minutes: 72 * 60, budgetMs: 1 }));
-});
-
-test('ensemble argument problems', () => {
-  fails('INVALID_INPUT', () => ensemble({ ...good(), hours: 0 }));
-  fails('INVALID_INPUT', () => ensemble({ ...good(), runs: 2.5 }));
-  fails('INVALID_INPUT', () => ensemble({ ...good(), spread: { speed: -1, dir: 1, kr: 1 } }));
-  fails('INVALID_INPUT', () => ensemble({ ...good(), seed: 'x' }));
-});
-
-test('area helpers', () => {
-  fails('INVALID_INPUT', () => areaMatched(null, 3));
-  fails('INVALID_INPUT', () => areaMatched(new Float64Array(3), -1));
-  assert.equal(areaMatched(new Float64Array(3).fill(1e9), 2).minutes, 0);
+  const N = 600;
+  fails('TIMEOUT', () => simulate({ ...good(), Z: new Float64Array(N * N), fuel: new Float64Array(N * N).fill(1), nx: N, ny: N, src: [[300, 300]],
+    weather: { wind10Kmh: [20], windFromDeg: [0] }, cs: 30, minutes: 72 * 60, budgetMs: 1 }));
 });

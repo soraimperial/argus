@@ -13,15 +13,9 @@ export const FEATURES = Object.freeze([
   'early_warning', 'news', 'cameras', 'radio',
 ]);
 
-// Allowed ranges for engine parameters. A calibration outside these is rejected.
-export const PARAM_RANGES = Object.freeze({
-  kr: [0.05, 20], bw: [0, 3], pw: [0.3, 3], km: [0, 3], ew: [0.1, 5], slope_c: [0, 6], lwmax: [1.5, 30],
-});
-
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isStr = (v) => typeof v === 'string' && v.trim().length > 0;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-const isInt = (v) => Number.isInteger(v);
 const isText = (v) => isObj(v) && LANGS.every((l) => isStr(v[l]));
 const ID_RE = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 
@@ -115,31 +109,6 @@ export function checkFire(f) {
     need(isNum(f[k]) && f[k] >= 0, `${k} must be a number of 0 or more`);
   }
   if (isNum(f.confidence)) need(f.confidence <= 1, 'confidence must be between 0 and 1');
-  return problems;
-}
-
-/** Engine parameters: only known names, each inside its range. */
-export function checkParams(p) {
-  if (!isObj(p)) return ['params must be an object'];
-  const problems = [];
-  for (const [k, v] of Object.entries(p)) {
-    const range = PARAM_RANGES[k];
-    if (!range) { problems.push(`unknown parameter "${k}"`); continue; }
-    if (!isNum(v) || v < range[0] || v > range[1]) problems.push(`parameter ${k} must be between ${range[0]} and ${range[1]}`);
-  }
-  return problems;
-}
-
-/** The file written by tools/calibration/calibrate.py. */
-export function checkCalibration(c) {
-  if (!isObj(c)) return ['calibration is not an object'];
-  const { problems, need } = collector();
-  problems.push(...checkParams(c.params));
-  need(Array.isArray(c.fuel_factors) && c.fuel_factors.every((x) => isNum(x) && x >= 0 && x <= 10),
-    'fuel_factors must be a list of numbers between 0 and 10');
-  need(isInt(c.n_fires) && c.n_fires >= 0, 'n_fires must be a whole number');
-  need(Array.isArray(c.years) && c.years.length === 2 && c.years.every(isInt) && c.years[0] <= c.years[1],
-    'years must be [first, last]');
   return problems;
 }
 
