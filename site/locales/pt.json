@@ -22,6 +22,8 @@
     "relief": "Sombreado do relevo"
   },
   "point": {
+    "slope": "declive {deg}° ({pct} %), virado a {dir} (em células de {cs} m)",
+    "flat": "plano (em células de {cs} m)",
     "title": "Ponto",
     "hint": "Clique no mapa para escolher um ponto.",
     "height": "altitude {m} m",
@@ -46,6 +48,7 @@
     "cancel": "Cancelar",
     "running": "A correr a simulação…",
     "cancelled": "Simulação cancelada.",
+    "start_note": "O marcador azul indica onde o fogo começou.",
     "loading_terrain": "A obter as altitudes do terreno…",
     "terrain_error": "Não foi possível obter as altitudes do terreno, por isso nada foi simulado. Tente de novo dentro de momentos.",
     "no_height_here": "Não há altitude do terreno neste ponto (mar alto, por exemplo). Escolha outro ponto.",

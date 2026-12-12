@@ -2,6 +2,7 @@
 // back from the arrival times. No page code here, so each part is tested on its own (SPREAD_MODEL.md, sections 9 and 11).
 import { loadFuelModels } from './fuels.js';
 import { loadMoistureScenarios, scenarioMoisture } from './moisture.js';
+import { slopeAspect } from './terrain.js';
 
 export const MODES = Object.freeze(['reference', 'argus']);
 export const HOURS = Object.freeze([3, 6, 12, 24]);
@@ -72,6 +73,17 @@ export function buildJob({ choice, choices, grid, terrain, weather, startIndex }
     month,
     minutes: choice.hours * 60,
   };
+}
+
+/**
+ * Slope and facing direction at a point, from the 3 x 3 cells of cs metres around it, as the engine computes them.
+ * Returns { degrees, percent, faces }: faces is the downhill compass bearing, or null on ground that rounds to flat.
+ */
+export function pointSlope(Z, cs) {
+  if (!Z || Z.length !== 9) invalid('slope at a point needs the 3 x 3 heights around it');
+  const { slope, aspect } = slopeAspect({ Z, nx: 3, ny: 3, csx: cs, csy: cs });
+  const percent = slope[4] * 100;
+  return { degrees: Math.atan(slope[4]) * 180 / Math.PI, percent, faces: Math.round(percent) === 0 ? null : aspect[4] };
 }
 
 /** Burnt area (ha) at the end of each hour: cumulative, from the arrival times (minutes). */

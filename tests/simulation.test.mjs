@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds, HOURS } from '../site/js/simulation.js';
+import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds, pointSlope, HOURS } from '../site/js/simulation.js';
 import { simulateRothermel } from '../site/js/engine.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url)));
@@ -73,6 +73,18 @@ test('job: real heights reach the engine, and a cell without height cannot burn'
   assert.equal(T[15 * 31 + 16], 1e9);
   const flat = simulateRothermel(buildJob({ choice, choices, grid, terrain, weather, startIndex: 0 }));
   assert.notDeepEqual(T, flat);
+});
+
+test('slope at a point: how steep, and the way the ground faces', () => {
+  const plane = (east, north) => Float64Array.from({ length: 9 }, (_, i) => 500 + east * ((i % 3) - 1) - north * (Math.floor(i / 3) - 1));
+  const up = pointSlope(plane(10, 0), 100); // rises 10 m every 100 m to the east, so it faces west
+  assert.ok(Math.abs(up.percent - 10) < 1e-4);
+  assert.ok(Math.abs(up.degrees - 5.7106) < 1e-3);
+  assert.ok(Math.abs(up.faces - 270) < 1e-3);
+  assert.ok(Math.abs(pointSlope(plane(0, 10), 100).faces - 180) < 1e-3); // rises to the north, faces south
+  assert.equal(pointSlope(plane(0, 0), 100).faces, null);
+  assert.throws(() => pointSlope([1, 2, 3], 100), /3 x 3/);
+  assert.throws(() => pointSlope(plane(1, 1), 0));
 });
 
 test('burnt area: cumulative hectares from arrival times; never-reached and bad values are not counted', () => {

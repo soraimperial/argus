@@ -22,6 +22,8 @@
     "relief": "Relief shading"
   },
   "point": {
+    "slope": "slope {deg}° ({pct} %), faces {dir} (over {cs} m cells)",
+    "flat": "flat (over {cs} m cells)",
     "title": "Point",
     "hint": "Click the map to choose a point.",
     "height": "height {m} m",
@@ -46,6 +48,7 @@
     "cancel": "Cancel",
     "running": "Running the simulation…",
     "cancelled": "Simulation cancelled.",
+    "start_note": "The blue marker is where the fire started.",
     "loading_terrain": "Getting the ground heights…",
     "terrain_error": "Could not get the ground heights, so nothing was simulated. Try again in a moment.",
     "no_height_here": "There is no ground height at this point (open sea, for example). Choose another point.",

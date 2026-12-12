@@ -6,7 +6,7 @@ import { gridAround } from './geo.js';
 import { zoomFor, MAX_ZOOM } from './elevation.js';
 import { gridElevation } from './elevation-load.js';
 import { arrivalPixels, hourColours } from './render.js';
-import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds } from './simulation.js';
+import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds, pointSlope } from './simulation.js';
 import { fetchJson } from './net.js';
 import * as store from './storage.js';
 
@@ -30,7 +30,7 @@ const state = {
   region: null, layers: [], map: null, marker: null,
   point: null, weather: null, weatherCtrl: null,
   worker: null, jobId: 0, running: false, result: null, imageUrl: null, choices: null,
-  terrain: null, tiles: new Map(), terrainCtrl: null, height: null,
+  terrain: null, tiles: new Map(), terrainCtrl: null, height: null, slope: null, startMarker: null,
 };
 
 function setStatus(text, isError = false) {
@@ -135,11 +135,13 @@ async function pickPoint(lngLat) {
   if (!state.marker) state.marker = new ml.Marker({ color: '#ff7a1a' });
   state.marker.setLngLat([lon, lat]).addTo(state.map);
   state.height = null;
+  state.slope = null;
   renderPointInfo();
   if (state.weatherCtrl) state.weatherCtrl.abort();
   const ctrl = new AbortController();
   state.weatherCtrl = ctrl;
   showHeight(lon, lat, ctrl.signal);
+  showSlope(lon, lat, ctrl.signal);
   setStatus(state.t('weather.loading'));
   try {
     const w = await getForecast(lat, lon, { signal: ctrl.signal });
@@ -160,7 +162,30 @@ function renderPointInfo() {
   const { lat, lon } = state.point, h = state.height;
   const where = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
   const height = h === null ? '' : typeof h === 'number' ? state.t('point.height', { m: Math.round(h) }) : state.t('point.height_' + h);
-  $('point-info').textContent = height ? `${where} · ${height}` : where;
+  const s = state.slope;
+  let slope = '';
+  if (s) {
+    const values = { deg: Math.round(s.degrees), pct: Math.round(s.percent), cs: s.cs };
+    slope = s.faces === null ? state.t('point.flat', values) : state.t('point.slope', { ...values, dir: compass(s.faces, state.t('weather.compass')) });
+  }
+  $('point-info').textContent = [where, height, slope].filter(Boolean).join(' · ');
+}
+
+/** Slope and facing at the clicked point, over cells of the size the chosen duration uses. */
+async function showSlope(lon, lat, signal) {
+  if (!state.terrain) return;
+  const hours = $('sim-hours').value, { cs } = GRIDS[hours];
+  let slope = null;
+  try {
+    const { corners } = gridAround(lon, lat, 3, 3, cs);
+    const r = await gridElevation({ template: state.terrain.url, corners, nx: 3, ny: 3, z: zoomFor(cs, lat), cache: state.tiles, signal });
+    if (!r.missing) slope = { ...pointSlope(r.Z, cs), cs };
+  } catch (err) {
+    if (!signal.aborted) console.warn(err);
+  }
+  if (signal.aborted || $('sim-hours').value !== hours) return; // another point or duration since
+  state.slope = slope;
+  renderPointInfo();
 }
 
 /** Ground height at the clicked point: a number, 'none' (no data there) or 'error'. */
@@ -308,7 +333,7 @@ async function runSimulation() {
   args.budgetMs = BUDGET_MS;
   for (const [k, v] of [['mode', choice.mode], ['fuel', choice.fuelId], ['dead', choice.dead], ['live', choice.live], ['notrees', choice.noTrees]]) store.save('sim.' + k, v);
   if (!state.worker) state.worker = newWorker();
-  state.pending = { grid, hours, nx, ny, cs, start: w.time[i0], noHeight: terrain.missing };
+  state.pending = { grid, hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing };
   setStatus(state.t('sim.running'));
   state.worker.postMessage({ id: state.jobId, kind: 'rothermel', args });
 }
@@ -332,8 +357,16 @@ function onWorkerMessage(e) {
   if (reachedEdge(state.result.T, state.result.nx, state.result.ny)) notes.push(state.t('sim.edge'));
   if (state.result.noHeight) notes.push(state.t('sim.no_height_cells', { n: state.result.noHeight }));
   setStatus(notes.join(' '));
+  markStart();
   renderResult();
   zoomToFire();
+}
+
+/** A blue marker where the shown fire started; it stays while other points are clicked. */
+function markStart() {
+  const { lon, lat } = state.result.origin;
+  if (!state.startMarker) state.startMarker = new ml.Marker({ color: '#2563eb' });
+  state.startMarker.setLngLat([lon, lat]).addTo(state.map);
 }
 
 /** Zooms the map to the burnt area, with some room around it. */
@@ -446,6 +479,12 @@ async function init() {
   $('theme').addEventListener('click', () => setTheme(state.theme === 'dark' ? 'light' : 'dark'));
   $('sim-run').addEventListener('click', runSimulation);
   $('sim-cancel').addEventListener('click', cancelSimulation);
+  $('sim-hours').addEventListener('change', () => {
+    if (!state.point || !state.weatherCtrl) return;
+    state.slope = null;
+    renderPointInfo();
+    showSlope(state.point.lon, state.point.lat, state.weatherCtrl.signal);
+  });
   for (const r of document.querySelectorAll('input[name="mode"]')) r.addEventListener('change', renderChoiceNotes);
   for (const id of ['sim-dead', 'sim-live']) $(id).addEventListener('change', renderChoiceNotes);
   if (state.dataError) setStatus(state.t('sim.data_error', { detail: state.dataError }), true);

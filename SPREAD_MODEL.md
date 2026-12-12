@@ -908,6 +908,14 @@ difference is divided by the real distance, so a tilted plane has the same slope
 included. This edge rule is Argus's own (section 10, C6). Grids in degrees are converted to metres
 before this step, with the east-west spacing shortened by the cosine of the latitude.
 
+**Elevation data.** The page reads elevation from the Mapterhorn terrain tiles (Terrarium encoding),
+which are built from the Copernicus DEM GLO-30 worldwide and from the elevation model of the
+Direção-Geral do Território in mainland Portugal. The height of a cell is interpolated (bilinear) from
+the four pixels nearest its centre, at the coarsest tile zoom whose pixel is no larger than the cell,
+and no finer than zoom 12 (pixels of about 15 m at 40° latitude). Where there is no tile, as over open
+sea, a cell has no height and cannot burn. Otherwise what can burn is decided by the fuel, not by the
+height.
+
 ---
 
 ## 7. Fire shape
@@ -1290,6 +1298,8 @@ those are the values BehavePlus and FlamMap load.
 > **In plain words.** Every model leaves things out. These are the main things this one leaves out,
 > and the situations in which its answers are most likely to be wrong.
 
+- **Terrain** comes partly from a surface model (Copernicus DEM GLO-30), which includes trees and
+  buildings; edges of forest can then read as slopes.
 - **Surface fire only.** Crown fire initiation and spread, and spotting, are not modelled. Where
   canopy fire is likely, the results underestimate spread and intensity.
 - **Steady state.** Spread is at the steady rate for the conditions from the first moment; there is
@@ -1440,10 +1450,13 @@ original reports (section 1.4).
 - Heinsch, F.A.; Andrews, P.L. 2010. *BehavePlus fire modeling system, version 5.0: design and
   features.* Gen. Tech. Rep. RMRS-GTR-249. Fort Collins, CO: USDA Forest Service, Rocky Mountain
   Research Station.
+- Copernicus DEM GLO-30. © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018,
+  provided under COPERNICUS by the European Union and ESA. https://doi.org/10.5270/ESA-c5d3d65
 - Horn, B.K.P. 1981. Hill shading and the reflectance map. *Proceedings of the IEEE* 69(1): 14–47.
 - Hung, W.-T.; Campbell, P.C.; Moon, Z.; Saylor, R.; Kochendorfer, J.; Lee, T.R.; Massman, W. 2024.
   Evaluation of an in-canopy wind and wind adjustment factor model for wildfire spread applications
   across scales. *Journal of Advances in Modeling Earth Systems.* https://doi.org/10.1029/2024MS004300
+- Mapterhorn. Terrain tiles and their sources. https://mapterhorn.com/attribution
 - Massman, W.J.; Forthofer, J.M.; Finney, M.A. 2017. An improved canopy wind model for predicting wind
   adjustment factors and wildland fire behavior. *Canadian Journal of Forest Research* 47: 594–603.
   https://doi.org/10.1139/cjfr-2016-0354
