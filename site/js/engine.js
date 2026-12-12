@@ -363,8 +363,8 @@ function mulberry32(a) {
 // ---------------------------------------------------------------------------------------------
 // Rothermel engine (SPREAD_MODEL.md, sections 3-9): the same minimum travel time search, but every
 // cell gets its own head rate, direction and ellipse from its fuel model, slope, aspect, tree cover,
-// wind and moisture (behaviour.js). As in Finney (2002), the fire behaviour used for a step is that of
-// the cell the fire spreads from, and the step length is the distance along the ground.
+// wind and moisture (behaviour.js). As in Finney (2002) and SPREAD_MODEL.md 9.1-9.2, the travel time of a step is
+// summed over the cells it crosses, each with its own behaviour and its own slope along the step.
 // ---------------------------------------------------------------------------------------------
 
 const MOISTURE_KEYS = ['h1', 'h10', 'h100', 'herb', 'woody'];
@@ -386,15 +386,50 @@ function asEngineError(e) {
   return e;
 }
 
+// 16 steps: the eight adjacent cells and the eight one-by-two steps (SPREAD_MODEL.md, 9.2 and 9.3). For each step, the cells
+// the straight line between cell centres crosses and the share of the step in each (halves; quarters for a one-by-two step).
+const R_OFFX = [], R_OFFY = [], R_CROSS = [], R_SIDE = [];
+for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
+  const ax = Math.abs(dx), ay = Math.abs(dy);
+  if (!((ax === 1 && ay <= 1) || (ax === 0 && ay === 1) || (ax === 2 && ay === 1) || (ax === 1 && ay === 2))) continue;
+  const sx = Math.sign(dx), sy = Math.sign(dy);
+  R_OFFX.push(dx); R_OFFY.push(dy);
+  if (ax === 2) R_CROSS.push([[0, 0, 0.25], [sx, 0, 0.25], [sx, sy, 0.25], [dx, dy, 0.25]]);
+  else if (ay === 2) R_CROSS.push([[0, 0, 0.25], [0, sy, 0.25], [sx, sy, 0.25], [dx, dy, 0.25]]);
+  else R_CROSS.push([[0, 0, 0.5], [dx, dy, 0.5]]);
+  R_SIDE.push(ax === 1 && ay === 1 ? [[sx, 0], [0, sy]] : null);
+}
+const R_N = R_OFFX.length;
+const R_BEAR = R_OFFX.map((dx, k) => ((Math.atan2(dx, -R_OFFY[k]) * 180 / Math.PI) + 360) % 360);
+
 function runRothermel(g, c, tmax, deadline) {
-  const { Z, fuel, nx, ny, cs, src } = g;
+  const { fuel, nx, ny, cs, src } = g;
   const cells = nx * ny;
   const T = new Float64Array(cells).fill(1e9);
-  const dist = new Float64Array(NOFF);
-  for (let k = 0; k < NOFF; k++) dist[k] = cs * Math.hypot(OFFX[k], OFFY[k]);
   const ceiling = 17 * cells + src.length;
   const heap = new Heap(Math.min(1 << 14, ceiling), ceiling);
   for (let i = 0; i < src.length; i++) { T[src[i]] = 0; heap.push(0, src[i]); }
+
+  // Behaviour of a cell for the current hour, calculated when first needed. Arrival times never go back, so only one hour is kept.
+  const bHead = new Float64Array(cells), bTow = new Float64Array(cells), bEcc = new Float64Array(cells);
+  const bHour = new Int32Array(cells); // hour + 1; 0 = not calculated
+  const behaviour = (i, hour) => {
+    if (bHour[i] === hour + 1) return;
+    const b = cellBehaviour({
+      mode: c.mode,
+      model: c.models[fuel[i] - 1],
+      moisture: c.moisture(hour),
+      wind10Kmh: c.speed[hour],
+      windFromDeg: c.wdir[hour],
+      slope: c.slope[i],
+      aspectDeg: c.aspect[i],
+      canopy: c.cover === null ? null : { coverPercent: c.cover[i], heightFt: c.height[i] / 0.3048 },
+      month: c.month,
+      noTrees: c.noTrees === null ? undefined : c.noTrees[i] > 0,
+    });
+    bHead[i] = b.rateHead; bTow[i] = b.bearing; bEcc[i] = b.eccentricity; bHour[i] = hour + 1;
+  };
+
   let pops = 0;
   while (heap.n > 0) {
     if ((++pops & 1023) === 0 && deadline !== undefined && now() > deadline) {
@@ -404,29 +439,31 @@ function runRothermel(g, c, tmax, deadline) {
     if (t > T[idx] + 1e-9) continue;
     const y = (idx / nx) | 0, x = idx - y * nx;
     const hour = c.argus ? Math.min(Math.floor(t / 60), c.hours - 1) : 0;
-    const b = cellBehaviour({
-      mode: c.mode,
-      model: c.models[fuel[idx] - 1],
-      moisture: c.moisture(hour),
-      wind10Kmh: c.speed[hour],
-      windFromDeg: c.wdir[hour],
-      slope: c.slope[idx],
-      aspectDeg: c.aspect[idx],
-      canopy: c.cover === null ? null : { coverPercent: c.cover[idx], heightFt: c.height[idx] / 0.3048 },
-      month: c.month,
-      noTrees: c.noTrees === null ? undefined : c.noTrees[idx] > 0,
-    });
-    if (!(b.rateHead > 0)) continue;
-    const e = b.eccentricity, head = b.rateHead, tow = b.bearing, z0 = Z[idx];
-    for (let k = 0; k < NOFF; k++) {
-      const x2 = x + OFFX[k], y2 = y + OFFY[k];
+    steps:
+    for (let k = 0; k < R_N; k++) {
+      const x2 = x + R_OFFX[k], y2 = y + R_OFFY[k];
       if (x2 < 0 || y2 < 0 || x2 >= nx || y2 >= ny) continue;
       const i2 = y2 * nx + x2;
-      if (fuel[i2] <= 0 || stepBlocked(fuel, nx, x, y, k)) continue;
-      const phi = (BEAR[k] - tow) * Math.PI / 180;
-      const r = head * (1 - e) / (1 - e * Math.cos(phi));
-      if (!(r > 0)) continue;
-      const tt = t + Math.hypot(dist[k], Z[i2] - z0) / r;
+      if (T[i2] <= t) continue;
+      const side = R_SIDE[k];
+      if (side !== null && fuel[(y + side[0][1]) * nx + x + side[0][0]] <= 0 && fuel[(y + side[1][1]) * nx + x + side[1][0]] <= 0) continue;
+      // Travel time: the sum over the cells crossed of length / (rate in the direction of the step x cos of the slope angle there).
+      const beta = R_BEAR[k], len = cs * Math.hypot(R_OFFX[k], R_OFFY[k]);
+      let dt = 0;
+      for (const [ox, oy, share] of R_CROSS[k]) {
+        const xc = x + ox, yc = y + oy;
+        if (xc < 0 || yc < 0 || xc >= nx || yc >= ny) continue steps;
+        const ic = yc * nx + xc;
+        if (fuel[ic] <= 0) continue steps;
+        behaviour(ic, hour);
+        if (!(bHead[ic] > 0)) continue steps;
+        const e = bEcc[ic];
+        const rate = bHead[ic] * (1 - e) / (1 - e * Math.cos((beta - bTow[ic]) * Math.PI / 180));
+        if (!(rate > 0)) continue steps;
+        const tanPhi = c.slope[ic] * Math.cos((beta - (c.aspect[ic] + 180)) * Math.PI / 180); // slope along the step
+        dt += share * len * Math.sqrt(1 + tanPhi * tanPhi) / rate;
+      }
+      const tt = t + dt;
       if (tt < T[i2] && tt <= tmax) { T[i2] = tt; heap.push(tt, i2); }
     }
   }

@@ -952,6 +952,10 @@ combination of section 6 gives the rate in each direction. Dividing by $\cos\var
 along the ground, on which the ellipse is defined (Finney 2002, p. 1421). The arrival time at each
 node is the smallest cumulative travel time over all paths from the ignition.
 
+There is no upper limit on slope: a near-vertical cell has a large $\tan\theta_k$ and a long ground distance, and
+Rothermel's slope factor grows with $\tan^2\theta_k$. No published ceiling for cliffs is known to the
+authors; none is applied.
+
 FlamMap computes travel times between cell corners, on a lattice whose spacing the user chooses
 independently of the input data (Finney 2006, p. 215). Argus places nodes at cell centres, with the
 spacing of the input grid (section 10, C2).
@@ -1072,6 +1076,9 @@ grid are counted and reported, because their area is underestimated.
 | Hourly moisture series: UTC times moved to mean solar time (longitude ÷ 15 h); month taken from the solar date; hours outside the tables marked without a value | Equal to a direct table lookup for the same solar hour and month | — |
 | Finney L/B with no wind | 1.000 | Finney (1998, eq. 13) |
 | Ellipse: transect rate from Finney (2002, eqs. 1–4) against the polar form of 7.2 | Equal to rounding error | — |
+| Rothermel grid engine, uniform flat grid: arrival time along and against the wind | Distance over the head rate and over the back rate of the point calculation, to 10⁻⁹ | Section 9.1 |
+| Rothermel grid engine: step across the boundary of two fuels; diagonal and one-by-two steps; a one-by-two step blocked by a cell that cannot burn | Half-and-half sum of the two head rates; √2 and √5 cell lengths over the rate; blocked step not used | Section 9.1, 9.2 |
+| Rothermel grid engine: slope up to a rise of 1000 over 1 (cliffs); hourly weather in Argus mode; moisture series refused in Reference mode | Finite arrival times; Argus faster than Reference after the wind rises; Reference refuses | Sections 9.4, 11 |
 | Slope and aspect: hand-worked 3×3 window; tilted planes facing the four directions and both diagonals (same value in every cell, edges included); unequal cell width and height | Hand-computed values; plane slope and aspect exact to rounding | Horn (1981); Esri (How Slope works, How Aspect works) |
 | Slope and aspect of a real 30 m elevation tile (19 × 20 cells), interior cells, against `gdaldem` (Horn algorithm) | Slope within 2×10⁻⁶ degrees and aspect within 4×10⁻⁵ degrees (float rounding). Border cells differ from `gdaldem -compute_edges` by design | `gdaldem` (GDAL); elevation: ASTER GDEM Version 3 (see References) |
 | Wind blowing downslope: strong wind runs the fire downhill (direction 180° from upslope); weak wind on a steep slope runs it uphill; opposing rates differ by the difference of the wind and slope increments | Rothermel (1983, chapter IV: stronger vector wins, for the difference); Finney (1998, full vector angle) | Rothermel (1983); Finney (1998) |

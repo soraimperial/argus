@@ -46,6 +46,32 @@ test('slope: the step is as long as the ground, and uphill is faster than downhi
   assert.ok(T[1 * nx + 19] > T[1 * nx + 21], 'downhill is slower');
 });
 
+test('a step is the sum over the cells it crosses, each with its own fuel (SPREAD_MODEL 9.1, 9.2)', () => {
+  const nx = 41, ny = 3, wind = { wind10Kmh: [15], windFromDeg: [270] };
+  const fuel = new Float64Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) fuel[j * nx + i] = i <= 20 ? 1 : 2; // fuel 1 up to x = 20, fuel 2 from x = 21
+  const m2 = sb.get('SH5');
+  const T = simulateRothermel(setup(nx, ny, { models: [model, m2], fuel, src: [[20, 1]], weather: wind }));
+  const rate = (m) => cellBehaviour({ mode: 'reference', model: m, moisture: dry, wind10Kmh: 15, windFromDeg: 270 }).rateHead;
+  // from x = 20 (fuel 1) to x = 21 (fuel 2): half the step at each head rate; then x = 21 to 22: both in fuel 2
+  assert.ok(rel(T[1 * nx + 21], CS * (0.5 / rate(model) + 0.5 / rate(m2))) < 1e-9, `boundary step ${T[nx + 21]}`);
+  assert.ok(rel(T[1 * nx + 22] - T[1 * nx + 21], CS / rate(m2)) < 1e-9);
+});
+
+test('diagonal and one-by-two steps beat two axis steps; a step is blocked if a cell it crosses cannot burn', () => {
+  const nx = 25, ny = 25, w0 = { wind10Kmh: [0], windFromDeg: [0] };
+  const R0 = cellBehaviour({ mode: 'reference', model, moisture: dry, wind10Kmh: 0 }).rateHead;
+  const T = simulateRothermel(setup(nx, ny, { src: [[10, 10]], weather: w0 }));
+  assert.ok(rel(T[11 * nx + 11], CS * Math.SQRT2 / R0) < 1e-9, 'diagonal');
+  assert.ok(rel(T[11 * nx + 12], CS * Math.sqrt(5) / R0) < 1e-9, 'one-by-two');
+  // a cell that cannot burn on the line of the one-by-two step: (11, 10) is crossed by the step to (12, 11)
+  const fuel = new Float64Array(nx * ny).fill(1);
+  fuel[10 * nx + 11] = 0;
+  const B = simulateRothermel(setup(nx, ny, { fuel, src: [[10, 10]], weather: w0 }));
+  assert.ok(B[11 * nx + 12] > CS * Math.sqrt(5) / R0 * 1.0001, 'the blocked step is not used');
+  assert.equal(B[10 * nx + 11], 1e9);
+});
+
 test('cliff: a very steep wall does not crash and the fire still crosses it', () => {
   const nx = 31, ny = 3;
   const Z = new Float64Array(nx * ny);
