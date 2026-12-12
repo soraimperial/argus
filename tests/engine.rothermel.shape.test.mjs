@@ -116,3 +116,19 @@ test('bad fuel model index in the grid is refused', () => {
     src: [[2, 2]], weather: { wind10Kmh: [5], windFromDeg: [270] }, moisture: dry, month: 7, minutes: 60,
   }), (e) => e.code === 'INVALID_INPUT');
 });
+
+test('rate cap: on a very steep slope Argus is capped and Reference is not; a wall stays finite', () => {
+  const nx = 41, ny = 3, dryer = { h1: 0.03, h10: 0.04, h100: 0.05, herb: 0.3, woody: 0.6 };
+  const ramp = new Float64Array(nx * ny), wall = new Float64Array(nx * ny);
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) { ramp[j * nx + i] = 3 * CS * i; wall[j * nx + i] = i < 15 ? 0 : 8000; } // rise of 3 over 1; a step of 8000 m
+  }
+  for (const [name, Z] of [['ramp', ramp], ['wall', wall]]) {
+    const args = { models: [sb.get('GR7')], nx, ny, cs: CS, Z, fuel: new Float64Array(nx * ny).fill(1), src: [[5, 1]],
+      weather: { wind10Kmh: [0], windFromDeg: [0] }, moisture: dryer, month: 7, minutes: MINUTES };
+    const ref = simulateRothermel({ ...args, mode: 'reference' }), arg = simulateRothermel({ ...args, mode: 'argus' });
+    for (const T of [ref, arg]) for (const v of T) assert.ok(Number.isFinite(v));
+    assert.ok(arg[nx + 25] < 1e9, `${name}: the fire still crosses`);
+    assert.ok(arg[nx + 25] > ref[nx + 25], `${name}: Argus (${arg[nx + 25]}) is slower than Reference (${ref[nx + 25]}), the cap`);
+  }
+});

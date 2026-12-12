@@ -18,7 +18,7 @@ published improvements).**
 > | Dead fine fuel moisture: tables, scenarios, hourly series (4) | Built; weather-driven moisture models and live moisture estimates are not (14) |
 > | Terrain: slope and aspect from an elevation grid (6.2) | Built; checked against `gdaldem` |
 > | Grid growth with Rothermel behaviour in every cell, both modes (9, 11) | Built as an engine; not yet connected to the web page |
-> | Stencil error against the analytic ellipse; 16 against 32 steps (C1, 12.2) | Planned |
+> | Stencil error against the analytic ellipse (C1, 12.2) | 16 steps measured; 32 steps planned |
 > | Forecast ensembles (11.1) | Planned |
 > | Comparison with FlamMap on real landscapes (12.3) | Planned |
 
@@ -1228,6 +1228,10 @@ The inputs of every test are in the `tests/` folder of the repository.
 | Uniform flat grid: arrival time along and against the wind | Distance over the head rate and over the back rate of the point calculation | To 10⁻⁹ | Section 9.1 |
 | Step across the boundary of two fuels; diagonal and one-by-two steps; a one-by-two step blocked by a cell that cannot burn | Half-and-half sum of the two head rates; √2 and √5 cell lengths over the rate; the blocked step is not used | Matches | Sections 9.1, 9.2 |
 | Slope up to a rise of 1000 over 1 (cliffs); hourly weather in Argus mode; moisture series in Reference mode | Finite arrival times; Argus faster than Reference after the wind rises; Reference refuses the series | Matches | Sections 9.4, 11 |
+| Uniform flat grid at $L/B$ about 1, 2, 4 and 8: arrival time along each of the 16 step directions, against distance over the rate of the polar ellipse (7.2) | The exact ellipse | To 10⁻⁹; no cell is reached faster than the ellipse allows | Section 7.2; Finney (2002) |
+| Tilted plane (rise 12 m per 30 m cell), wind across the slope: the same, along the 16 step directions, with the ground length of 9.1 | The exact ellipse on the ground | To 10⁻⁶ (slope is stored in 32 bits) | Sections 7.2, 9.1 |
+| Very steep ground (rise of 3 over 1; a wall of 8000 m between two cells), GR7, dry fuel, no wind: Argus against Reference | Argus capped at the effective wind (5.3), Reference not | Argus arrives later than Reference; all times finite; the fire crosses the wall | Section 5.3; Andrews et al. (2013) |
+| Reference and Argus modes on a Portuguese model with its own wind adjustment factor | Each mode runs on the rate of its own point calculation | To 10⁻⁹; the two modes differ | Sections 5.2, 11 |
 
 ### 12.2 Tests of the growth method
 
@@ -1235,11 +1239,28 @@ Done (section 12.1):
 - uniform fuel, flat ground, constant wind: arrival time along and against the wind equals the distance
   over the head and back rate of the point calculation;
 - steps across the boundary of two fuels, diagonal steps and one-by-two steps;
-- a non-burnable cell stops the fire, and stops a one-by-two step that crosses it.
+- a non-burnable cell stops the fire, and stops a one-by-two step that crosses it;
+- arrival times along the 16 step directions equal the exact ellipse, flat and tilted ground.
+
+Shape error of the 16-step stencil (C1), measured as baseline. Uniform flat grid of 141 × 141 cells of
+30 m, one ignition at the centre, fuel GR4, Reference mode. For every cell between 10 and 65 cells from
+the ignition, reached within 80% of the simulated time, the relative difference between the engine's
+arrival time and the exact time of the ellipse (distance over the rate of section 7.2) is taken. The
+engine is never faster than the ellipse.
+
+| $L/B$ | 10 m wind (km/h) | Largest error | Mean error |
+|---|---|---|---|
+| 1.00 | 0 | 2.8% | 1.4% |
+| 2.00 | 31.5 | 17.9% | 3.0% |
+| 3.99 | 58 | 56% | 6.4% |
+| 8.00 | 84.25 | 145% | 16% |
+
+The error grows with $L/B$: the narrower the ellipse, the faster the rate changes with direction, and
+steps up to 26.6° apart follow it badly. The wind speeds for $L/B$ of 4 and 8 are extreme; 8 is the
+upper limit of the Finney ratio (section 7.1).
 
 Planned:
-- arrival-time contours against the analytic ellipse at $L/B$ = 1, 2, 4 and 8, with the shape error due
-  to C1 reported, and 16 against 32 steps;
+- the same measurement with 32 steps (3×1 and 3×2 moves added), to decide whether C1 is worth removing;
 - more wind never gives a smaller fire, other inputs equal.
 
 ### 12.3 Comparison with BehavePlus and FlamMap
