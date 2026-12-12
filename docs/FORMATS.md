@@ -92,3 +92,9 @@ A GeoJSON `FeatureCollection`. Each feature has `properties.code` (three capital
 in longitude and latitude. The page uses it only to choose the message for a fire started outside the land cover map;
 the names of each country's people are under `people` in the language files. Made from Natural Earth 1:10m countries,
 simplified (about 500 m for Portugal and Spain, 2 km elsewhere).
+
+## Irrigated land (optional)
+
+A crosswalk class may carry `"irrigable": true` (only a class that burns): the class mixes irrigated and rainfed land.
+A region may name a layer in its `fuel` entry, `"irrigated": "<layer id>"`: a WMS layer of a GeoServer whose
+`params.filter` (CQL) leaves only irrigated land drawn. Cells of an irrigable class under a drawn pixel do not burn.

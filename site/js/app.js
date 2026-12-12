@@ -8,6 +8,7 @@ import { gridAround } from './geo.js';
 import { zoomFor, MAX_ZOOM } from './elevation.js';
 import { gridElevation } from './elevation-load.js';
 import { gridLandcover } from './landcover.js';
+import { withIrrigated } from './irrigation.js';
 import { checkCrosswalk, checkCountries } from './validate.js';
 import { arrivalPixels, hourColours } from './render.js';
 import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds, pointSlope } from './simulation.js';
@@ -276,6 +277,7 @@ function coverText() {
   const c = state.cover;
   if (!c) return '';
   if (typeof c === 'string') return state.t('point.cover_' + c);
+  if (c.irrigated) return state.t('point.cover_irrigated', { name: c.name });
   return c.fuel === null ? state.t('point.cover_no_fuel', { name: c.name }) : state.t('point.cover', { name: c.name, fuel: c.fuel });
 }
 
@@ -288,7 +290,7 @@ async function showCover(lon, lat, signal) {
     const { corners } = gridAround(lon, lat, AROUND, AROUND, cs);
     const { cls } = await gridLandcover({ ...state.land, corners, nx: AROUND, ny: AROUND, cs, signal });
     const k = cls[(cls.length - 1) / 2];
-    cover = k < 0 ? 'outside' : state.land.crosswalk.classes[k];
+    cover = k < 0 ? 'outside' : state.land.classes[k];
   } catch (err) {
     if (signal.aborted) return;
     console.warn(err);
@@ -469,7 +471,7 @@ async function runSimulation() {
   let args;
   try {
     args = buildJob({ choice, choices: state.choices, grid: { nx, ny, cs, centreCell: grid.centreCell }, terrain, weather: w, startIndex: i0,
-      landcover: { cls: land.cls, classes: state.land.crosswalk.classes, group: REGION } });
+      landcover: { cls: land.cls, classes: state.land.classes, group: REGION } });
   } catch (err) {
     finishRun();
     if (err.code === 'OUTSIDE_MAP') showOutside(state.point);
@@ -480,7 +482,7 @@ async function runSimulation() {
   args.budgetMs = BUDGET_MS;
   for (const [k, v] of [['mode', choice.mode], ['dead', choice.dead], ['live', choice.live]]) store.save('sim.' + k, v);
   if (!state.worker) state.worker = newWorker();
-  state.pending = { grid, hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing };
+  state.pending = { grid, hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing, noIrrigation: land.noIrrigation };
   setStatus(state.t('sim.running'));
   state.worker.postMessage({ id: state.jobId, kind: 'rothermel', args });
 }
@@ -527,6 +529,7 @@ function onWorkerMessage(e) {
   const notes = [];
   if (reachedEdge(state.result.T, state.result.nx, state.result.ny)) notes.push(state.t('sim.edge'));
   if (state.result.noHeight) notes.push(state.t('sim.no_height_cells', { n: state.result.noHeight }));
+  if (state.result.noIrrigation) notes.push(state.t('sim.no_irrigation'));
   setStatus(notes.join(' '));
   markStart();
   renderResult();
@@ -620,8 +623,11 @@ async function init() {
   state.region = loaded.region;
   state.layers = loaded.layers;
   state.terrain = loaded.layers.find((l) => l.variable === 'elevation' && l.status === 'checked') || null;
-  const landLayer = loaded.layers.find((l) => l.variable === 'fuel' && l.status === 'checked') || null;
-  $('terrain-credit').textContent = [state.terrain, landLayer].filter(Boolean).map((l) => l.licence.attribution).join(' ');
+  const irrigatedId = state.region.fuel?.irrigated;
+  const fuelLayers = loaded.layers.filter((l) => l.variable === 'fuel' && l.status === 'checked');
+  const landLayer = fuelLayers.find((l) => l.id !== irrigatedId) || null;
+  const wetLayer = fuelLayers.find((l) => l.id === irrigatedId) || null;
+  $('terrain-credit').textContent = [state.terrain, landLayer, wetLayer].filter(Boolean).map((l) => l.licence.attribution).join(' ');
 
   try {
     const [pt, sc] = await Promise.all([DATA.portugalFuels, DATA.scenarios].map((u) => fetchJson(u, { timeoutMs: 10000 })));
@@ -632,7 +638,8 @@ async function init() {
       const crosswalk = await fetchJson(file, { timeoutMs: 10000 });
       const problems = checkCrosswalk(crosswalk, new Set(state.choices.fuels.map((f) => f.code)));
       if (problems.length) throw new Error(`land cover table refused: ${problems.slice(0, 3).join('; ')}`);
-      state.land = { url: landLayer.url, crosswalk };
+      const irrigated = wetLayer && { url: wetLayer.url, layer: wetLayer.params.layers, filter: wetLayer.params.filter };
+      state.land = { url: landLayer.url, crosswalk, classes: withIrrigated(crosswalk.classes).classes, irrigated };
     }
   } catch (err) {
     console.error(err);

@@ -50,7 +50,7 @@
     { "code": "1.7.1.2", "name": "Áreas em construção", "colour": "#FF4DFF", "fuel": null },
     { "code": "1.8.1.1", "name": "Espaços verdes", "colour": "#FFA6FF", "fuel": null },
     { "code": "1.8.1.2", "name": "Hortas comunitárias", "colour": "#E6CC4D", "fuel": null },
-    { "code": "2.1.1.1", "name": "Culturas temporárias de sequeiro e regadio", "colour": "#FFFF00", "fuel": "V-Hb", "trees": "none" },
+    { "code": "2.1.1.1", "name": "Culturas temporárias de sequeiro e regadio", "colour": "#FFFF00", "fuel": "V-Hb", "trees": "none", "irrigable": true },
     { "code": "2.1.1.2", "name": "Arrozais", "colour": "#E6E600", "fuel": null },
     { "code": "2.2.1.1", "name": "Vinhas", "colour": "#E68000", "fuel": "V-Hb", "trees": "none" },
     { "code": "2.2.2.1", "name": "Pomares em copa de baixa densidade", "colour": "#F2A64D", "fuel": "V-Hb", "trees": "sparse" },

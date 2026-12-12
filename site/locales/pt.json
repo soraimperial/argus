@@ -41,7 +41,8 @@
     "cover_no_fuel": "{name}, não arde",
     "cover_outside": "sem carta de ocupação do solo aqui",
     "cover_error": "ocupação do solo indisponível",
-    "cover_blocked": "ocupação do solo bloqueada pelo navegador"
+    "cover_blocked": "ocupação do solo bloqueada pelo navegador",
+    "cover_irrigated": "{name}, regadio: não arde"
   },
   "weather": {
     "hour": "Hora",
@@ -77,7 +78,7 @@
     "area_unit": "ha",
     "hours_after": "+{n} h",
     "hours_mark": "{n} h",
-    "sample_note": "As altitudes do terreno são reais. O combustível vem da carta de ocupação do solo COS2025, com um modelo de combustível por classe, para condições de verão. As estradas e linhas de água estreitas podem perder-se, o regadio ainda arde, e o modo Referência é demasiado rápido na floresta porque o coberto arbóreo ainda não é considerado. A humidade vem dos cenários padrão.",
+    "sample_note": "As altitudes do terreno são reais. O combustível vem da carta de ocupação do solo COS2025, com um modelo de combustível por classe, para condições de verão. As estradas e linhas de água estreitas podem perder-se, o regadio vem do CORINE 2012, por isso os campos regados pequenos ou recentes ainda ardem, e o modo Referência é demasiado rápido na floresta porque o coberto arbóreo ainda não é considerado. A humidade vem dos cenários padrão.",
     "edge": "O fogo chegou ao limite da área simulada, por isso a área está subestimada. Experimente menos horas.",
     "mode": "Modo",
     "mode_reference": "Referência",
@@ -93,7 +94,8 @@
     "outside_map": "Por agora o Argus só tem carta de ocupação do solo de Portugal continental. Escolha um ponto aí.",
     "outside_country": "Porque é que estás a tentar pegar fogo {people}?",
     "outside_islands": "Localização ainda não subscrita no SGIFR continental. Resta esperar.",
-    "outside_sea": "Porque é que estás a tentar pegar fogo à casa do SpongeBob?"
+    "outside_sea": "Porque é que estás a tentar pegar fogo à casa do SpongeBob?",
+    "no_irrigation": "Não foi possível carregar as áreas de regadio, por isso os campos regados ardem."
   },
   "people": {
     "ABW": "aos arubanos",

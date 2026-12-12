@@ -97,12 +97,13 @@ export function checkRegion(r, knownLayerIds = null) {
     }
   }
   need(r.fuel === null || (isObj(r.fuel) && isStr(r.fuel.crosswalk)), `${name}: fuel must be null or { crosswalk: "file.json" }`);
+  need(r.fuel?.irrigated === undefined || ID_RE.test(r.fuel.irrigated), `${name}: fuel.irrigated must be a layer id`);
   need(r.calibration === null || isStr(r.calibration), `${name}: calibration must be null or a file name`);
   return problems;
 }
 
 const LANDCOVER_KEYS = ['format', 'version', 'name', 'source', 'layer', 'classes'];
-const CLASS_KEYS = ['code', 'name', 'colour', 'fuel', 'trees'];
+const CLASS_KEYS = ['code', 'name', 'colour', 'fuel', 'trees', 'irrigable'];
 const CODE_RE = /^\d{1,2}(\.\d{1,2}){0,5}$/;
 const COLOUR_RE = /^#[0-9a-f]{6}$/i;
 
@@ -135,6 +136,7 @@ export function checkCrosswalk(x, fuelCodes) {
       need(!colours.has(c.colour.toLowerCase()), `${at}: colour used twice`);
       colours.add(c.colour.toLowerCase());
     }
+    need(c.irrigable === undefined || (c.irrigable === true && c.fuel !== null), `${at}: irrigable is true, and only on a class that burns`);
     if (c.fuel === null) need(c.trees === undefined, `${at}: a class that does not burn has no trees field`);
     else {
       need(typeof c.fuel === 'string' && fuelCodes.has(c.fuel), `${at}: fuel must be null (does not burn) or a known fuel model`);
@@ -182,12 +184,20 @@ export function checkLocales(a, b, names = ['en', 'pt']) {
   return problems;
 }
 
-/** The country outline file: GeoJSON multipolygons, each with a three-letter code. */
-export function checkCountries(x) {
-  if (!isObj(x) || x.type !== 'FeatureCollection' || !Array.isArray(x.features) || !x.features.length) return ['not a list of country outlines'];
+/** A GeoJSON file of multipolygon outlines in longitude and latitude. */
+export function checkOutlines(x) {
+  if (!isObj(x) || x.type !== 'FeatureCollection' || !Array.isArray(x.features) || !x.features.length) return ['not a list of outlines'];
   const point = (p) => Array.isArray(p) && isNum(p[0]) && isNum(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
   const ring = (r) => Array.isArray(r) && r.length >= 4 && r.every(point);
-  const bad = x.features.findIndex((f) => !(isObj(f) && /^[A-Z]{3}$/.test(f.properties?.code) && f.geometry?.type === 'MultiPolygon'
-    && Array.isArray(f.geometry.coordinates) && f.geometry.coordinates.every((p) => Array.isArray(p) && p.length && p.every(ring))));
-  return bad < 0 ? [] : [`country outline ${bad + 1} is not valid`];
+  const bad = x.features.findIndex((f) => !(isObj(f) && f.geometry?.type === 'MultiPolygon' && Array.isArray(f.geometry.coordinates)
+    && f.geometry.coordinates.every((p) => Array.isArray(p) && p.length && p.every(ring))));
+  return bad < 0 ? [] : [`outline ${bad + 1} is not valid`];
+}
+
+/** The country outline file: outlines, each with a three-letter code. */
+export function checkCountries(x) {
+  const problems = checkOutlines(x);
+  if (problems.length) return problems;
+  const bad = x.features.findIndex((f) => !/^[A-Z]{3}$/.test(f.properties?.code));
+  return bad < 0 ? [] : [`country outline ${bad + 1} has no code`];
 }

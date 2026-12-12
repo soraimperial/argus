@@ -460,8 +460,11 @@ a cell, such as roads and streams, can be lost.
 **Season.** The table describes cured summer conditions. Applied to spring, or to a standing cereal crop, it
 misstates the grass fuels.
 
-**Irrigated farmland** should not burn. COS does not separate it from rainfed temporary crops (class 2.1.1.1),
-so this needs a second layer (Sá et al. use CORINE Land Cover); until then the class takes V-Hb.
+**Irrigated farmland** does not burn. COS does not separate it from rainfed temporary crops (class 2.1.1.1), so a
+second map is used, as Sá et al. do with CORINE Land Cover: a 2.1.1.1 cell whose centre lies on CORINE class 212
+(permanently irrigated land) is unburnable. The 2012 edition is read (DGT map service); its minimum mapped area is
+25 ha, so small and newer irrigated fields still take V-Hb. If that map cannot be read, the run goes on without it
+and says so.
 
 **Tree cover** for the second wind factor of the V- models (section 2.4) follows the class definitions of COS2025
 (Direção-Geral do Território, 2026). Forest classes (5.x: trees of at least 5 m covering at least 10 %, or able to)

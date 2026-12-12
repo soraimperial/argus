@@ -101,3 +101,11 @@ test('crosswalk check rejects bad files', () => {
     assert.ok(checkCrosswalk(x, codes).length);
   }
 });
+
+test('a region irrigation layer exists and only draws what its filter keeps', () => {
+  const region = read('regions/portugal/region.json');
+  const layer = read('regions/portugal/layers.json').find((l) => l.id === region.fuel.irrigated);
+  assert.ok(layer && layer.variable === 'fuel' && layer.params.filter);
+  const { classes } = read('regions/portugal/crosswalk-cos2025.json');
+  assert.deepEqual(classes.filter((c) => c.irrigable).map((c) => c.code), ['2.1.1.1']);
+});

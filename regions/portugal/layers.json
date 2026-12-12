@@ -50,5 +50,31 @@
       "via": "direct"
     },
     "note": "Mainland Portugal only."
+  },
+  {
+    "id": "dgt-clc-2012",
+    "title": {
+      "en": "Irrigated land (CORINE 2012)",
+      "pt": "Regadio (CORINE 2012)"
+    },
+    "kind": "wms",
+    "url": "https://geo2.dgterritorio.gov.pt/geoserver/CLC/wms",
+    "params": {
+      "layers": "CLC2012",
+      "filter": "CLC2012='212'"
+    },
+    "role": "simulator",
+    "variable": "fuel",
+    "refresh": "static",
+    "status": "checked",
+    "licence": {
+      "name": "Open data; the service states no conditions",
+      "attribution": "Irrigated land: CORINE Land Cover 2012, Direção-Geral do Território."
+    },
+    "access": {
+      "key": "none",
+      "via": "direct"
+    },
+    "note": "Class 212, permanently irrigated land, 25 ha minimum area. To be replaced by CORINE 2018 when its service is available."
   }
 ]

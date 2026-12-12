@@ -1,6 +1,7 @@
 // Land cover class of each grid cell, read from the picture a map service (WMS) draws of it: every pixel carries the
 // legend colour of its class (crosswalk file, see docs/FORMATS.md). The fetch and the picture reading can be replaced,
 // so everything is tested without a browser.
+import { maskIrrigated, withIrrigated } from './irrigation.js';
 import { browserReadPixels, readCapped } from './elevation-load.js';
 import { NetError } from './net.js';
 
@@ -25,7 +26,7 @@ export function pixelsPerCell(nx, ny, cs) {
 }
 
 /** The address of the picture that covers the grid exactly. corners: as gridAround returns them. */
-export function mapUrl(base, layer, corners, width, height) {
+export function mapUrl(base, layer, corners, width, height, filter) {
   const [west, north] = (corners && corners[0]) || [];
   const [east, south] = (corners && corners[2]) || [];
   if (![west, north, east, south].every(Number.isFinite) || !(east > west) || !(north > south)) invalid('grid corners are not valid');
@@ -36,6 +37,7 @@ export function mapUrl(base, layer, corners, width, height) {
     bbox: [west, south, east, north].join(','), width, height, format: 'image/png', transparent: 'true',
     format_options: 'antialias:none', // blended edges would have colours of no class
   };
+  if (filter) query.CQL_FILTER = filter; // GeoServer: draw only the features that match
   for (const [k, v] of Object.entries(query)) url.searchParams.set(k, String(v));
   return url.href;
 }
@@ -153,11 +155,23 @@ async function fetchPicture(url, { fetchImpl, signal, timeoutMs }) {
  * Land cover classes for a grid. crosswalk: an already checked crosswalk file (its layer and classes are used);
  * corners and cs as for gridAround. Returns cellClasses' result: cls[i] is a position in crosswalk.classes, or -1
  * where the map has nothing (sea, another country): the caller must not let such a cell burn.
+ * irrigated: optional { url, layer, filter } of a map that draws only irrigated land. Cells on it take positions past
+ * the end of crosswalk.classes, those of withIrrigated(). If that map fails, noIrrigation is true and nothing changes.
  */
-export async function gridLandcover({ url, crosswalk, corners, nx, ny, cs, signal, timeoutMs = 20000,
+export async function gridLandcover({ url, crosswalk, irrigated, corners, nx, ny, cs, signal, timeoutMs = 20000,
   fetchImpl = globalThis.fetch, readPixels = browserReadPixels }) {
   const n = pixelsPerCell(nx, ny, cs);
-  const address = mapUrl(url, crosswalk.layer, corners, nx * n, ny * n);
-  const blob = await fetchPicture(address, { fetchImpl, signal, timeoutMs });
-  return cellClasses(await readPixels(blob), nx, ny, n, crosswalk.classes);
+  const picture = async (address) => readPixels(await fetchPicture(address, { fetchImpl, signal, timeoutMs }));
+  const [rgba, wet] = await Promise.all([
+    picture(mapUrl(url, crosswalk.layer, corners, nx * n, ny * n)),
+    irrigated && picture(mapUrl(irrigated.url, irrigated.layer, corners, nx, ny, irrigated.filter)).catch((err) => {
+      if (signal?.aborted) throw err;
+      console.warn(err);
+      return null;
+    }),
+  ]);
+  const cover = cellClasses(rgba, nx, ny, n, crosswalk.classes);
+  if (wet) cover.cls = maskIrrigated(cover.cls, wet, withIrrigated(crosswalk.classes).twin);
+  if (irrigated && !wet) cover.noIrrigation = true;
+  return cover;
 }

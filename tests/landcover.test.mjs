@@ -1,3 +1,5 @@
+import { checkCrosswalk } from '../site/js/validate.js';
+import { maskIrrigated, withIrrigated } from '../site/js/irrigation.js';
 // Land cover reading, with made-up pictures: no network and no browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -103,4 +105,39 @@ test('the COS2025 crosswalk colours are read back as their classes', () => {
   const file = JSON.parse(readFileSync(new URL('../regions/portugal/crosswalk-cos2025.json', import.meta.url), 'utf8'));
   const rgba = new Uint8ClampedArray(file.classes.flatMap((c) => [1, 3, 5].map((i) => parseInt(c.colour.slice(i, i + 2), 16)).concat(255)));
   assert.deepEqual(Array.from(classifyPixels(rgba, file.classes.length, 1, file.classes)), file.classes.map((_, k) => k));
+});
+
+const wetClasses = [{ code: '2.1.1.1', colour: '#FF0000', fuel: 'V-Hb', irrigable: true }, { code: '2.2.1.1', colour: '#00ff00', fuel: 'V-Hb' }];
+
+test('irrigated land: only irrigable classes under a drawn pixel stop burning', () => {
+  const { classes: all, twin } = withIrrigated(wetClasses);
+  assert.deepEqual([all.length, all[2].fuel, all[2].irrigated, twin.get(0)], [3, null, true, 2]);
+  const cls = Int16Array.from([0, 0, 1, -1]);
+  assert.deepEqual([...maskIrrigated(cls, picture('c.cc'), twin)], [2, 0, 1, -1]);
+  assert.equal(cls[0], 0); // the input is left as it was
+  assert.throws(() => maskIrrigated(cls, picture('c'), twin), RangeError);
+});
+
+test('irrigated land: read from its own map with a filter; if that fails the run goes on and says so', async () => {
+  const grid = gridAround(-8, 39, 2, 1, 30);
+  const run = (second) => gridLandcover({
+    url: 'https://maps.example/cos', crosswalk: { layer: 'cos', classes: wetClasses }, corners: grid.corners, nx: 2, ny: 1, cs: 30,
+    irrigated: { url: 'https://maps.example/clc', layer: 'clc', filter: "CLC='212'" },
+    fetchImpl: async (address) => {
+      const u = new URL(address);
+      if (u.pathname === '/cos') return new Response('ab', { headers: { 'content-type': 'image/png' } });
+      assert.deepEqual([u.searchParams.get('CQL_FILTER'), u.searchParams.get('width'), u.searchParams.get('height')], ["CLC='212'", '2', '1']);
+      return second();
+    },
+    readPixels: async (blob) => picture(await blob.text()),
+  });
+  const ok = await run(() => new Response('cc', { headers: { 'content-type': 'image/png' } }));
+  assert.deepEqual([[...ok.cls], ok.noIrrigation], [[2, 1], undefined]);
+  const failed = await run(() => new Response('', { status: 500 }));
+  assert.deepEqual([[...failed.cls], failed.noIrrigation], [[0, 1], true]);
+});
+
+test('irrigated land: a wrong mark is refused', () => {
+  const x = { format: 'argus-landcover', version: 1, name: 'n', source: 's', layer: 'l', classes: [{ code: '1', name: 'town', colour: '#000000', fuel: null, irrigable: true }] };
+  assert.ok(checkCrosswalk(x, new Set()).some((p) => p.includes('irrigable')));
 });

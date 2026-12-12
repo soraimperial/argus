@@ -41,7 +41,8 @@
     "cover_no_fuel": "{name}, does not burn",
     "cover_outside": "no land cover map here",
     "cover_error": "land cover not available",
-    "cover_blocked": "land cover blocked by the browser"
+    "cover_blocked": "land cover blocked by the browser",
+    "cover_irrigated": "{name}, irrigated: does not burn"
   },
   "weather": {
     "hour": "Hour",
@@ -77,7 +78,7 @@
     "area_unit": "ha",
     "hours_after": "+{n} h",
     "hours_mark": "{n} h",
-    "sample_note": "Ground heights are real. Fuel comes from the COS2025 land cover map, with one fuel model per class, for summer conditions. Narrow roads and streams can be lost, irrigated farmland still burns, and Reference mode is too fast in forest because tree canopy is not included yet. Moisture comes from the standard scenarios.",
+    "sample_note": "Ground heights are real. Fuel comes from the COS2025 land cover map, with one fuel model per class, for summer conditions. Narrow roads and streams can be lost, irrigated farmland is taken from CORINE 2012, so small or newer irrigated fields still burn, and Reference mode is too fast in forest because tree canopy is not included yet. Moisture comes from the standard scenarios.",
     "edge": "The fire reached the edge of the simulated area, so the area is cut short. Try fewer hours.",
     "mode": "Mode",
     "mode_reference": "Reference",
@@ -93,7 +94,8 @@
     "outside_map": "For now Argus only has a land cover map for mainland Portugal. Choose a point there.",
     "outside_country": "Why are you trying to set fire to {people}?",
     "outside_islands": "Location not yet subscribed to continental SGIFR. Guess we have to wait.",
-    "outside_sea": "Why are you trying to set SpongeBob's house on fire?"
+    "outside_sea": "Why are you trying to set SpongeBob's house on fire?",
+    "no_irrigation": "The irrigated areas could not be loaded, so irrigated fields burn."
   },
   "people": {
     "ABW": "the Arubans",
