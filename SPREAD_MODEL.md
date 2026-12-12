@@ -1095,6 +1095,14 @@ $$
 and the fireline intensity there is $I_B = H_A\,r/60$. Argus reports intensity and flame length at
 the head, flanks and back.
 
+**Over a simulated area.** Each burnt cell is given the rate $R_\gamma$ with which the fire entered it, along the last
+segment of its fastest path (section 9.1), its fireline intensity $I_B = H_A R_\gamma / 60$, the flame length from
+that intensity, and its heat per unit area. The page shows the average, the value that only 5 % of cells exceed and
+the maximum. Cells where the fire started have no value. $R_\gamma$ is the rate along the path, not the rate normal to
+the front given above: they are equal at the head and back, and on the flanks $R_\gamma$ is the higher one. Paths follow
+a limited set of directions (section 9.3), so where the direction of maximum spread falls between two of them, the
+values near the head of a long, narrow fire are too low.
+
 ---
 
 ## 9. Fire growth: minimum travel time

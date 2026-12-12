@@ -165,6 +165,27 @@ export function burntAreaPerHour(T, hours, cs) {
   return counts.map((c) => c * ha);
 }
 
+/**
+ * Average, high (95 % of cells are at or below it) and maximum of one behaviour value over the burnt cells,
+ * or null if no cell has one. NaN (not reached, or where the fire started) is left out.
+ */
+export function summarise(values) {
+  if (!values || typeof values.length !== 'number') invalid('behaviour values missing');
+  const v = Float64Array.from(values).filter((x) => x >= 0 && Number.isFinite(x)).sort();
+  if (!v.length) return null;
+  let sum = 0;
+  for (const x of v) sum += x;
+  return { mean: sum / v.length, high: v[Math.ceil(v.length * 95 / 100) - 1], max: v[v.length - 1] };
+}
+
+/**
+ * True if a worker answer holds the arrival times and every behaviour value, one per cell. An older worker kept by
+ * the browser answers in another shape.
+ */
+export function isRunResult(result, cells) {
+  return !!result && ['T', 'rate', 'flame', 'intensity', 'heat'].every((k) => ArrayBuffer.isView(result[k]) && result[k].length === cells);
+}
+
 /** True if the fire reached a cell on the border of the grid, so it would have continued outside it. */
 export function reachedEdge(T, nx, ny) {
   if (!T || T.length !== nx * ny) invalid('arrival times do not match the grid');

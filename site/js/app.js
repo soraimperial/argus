@@ -11,7 +11,7 @@ import { gridLandcover } from './landcover.js';
 import { withIrrigated } from './irrigation.js';
 import { checkCrosswalk, checkCountries } from './validate.js';
 import { arrivalPixels, hourColours } from './render.js';
-import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds, pointSlope } from './simulation.js';
+import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, summarise, isRunResult, reachedEdge, burntBounds, pointSlope } from './simulation.js';
 import { fetchJson } from './net.js';
 import * as store from './storage.js';
 
@@ -480,9 +480,10 @@ async function runSimulation() {
     return;
   }
   args.budgetMs = BUDGET_MS;
+  args.details = true;
   for (const [k, v] of [['mode', choice.mode], ['dead', choice.dead], ['live', choice.live]]) store.save('sim.' + k, v);
   if (!state.worker) state.worker = newWorker();
-  state.pending = { grid, hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing, noIrrigation: land.noIrrigation };
+  state.pending = { grid, mode: choice.mode, hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing, noIrrigation: land.noIrrigation };
   setStatus(state.t('sim.running'));
   state.worker.postMessage({ id: state.jobId, kind: 'rothermel', args });
 }
@@ -525,7 +526,13 @@ function onWorkerMessage(e) {
     setStatus(state.t('engine.error.' + msg.code, { detail: msg.detail }), true);
     return;
   }
-  state.result = { ...state.pending, T: msg.result };
+  if (!isRunResult(msg.result, state.pending.nx * state.pending.ny)) {
+    state.worker.terminate();
+    state.worker = null;
+    setStatus(state.t('sim.old_files'), true);
+    return;
+  }
+  state.result = { ...state.pending, ...msg.result };
   const notes = [];
   if (reachedEdge(state.result.T, state.result.nx, state.result.ny)) notes.push(state.t('sim.edge'));
   if (state.result.noHeight) notes.push(state.t('sim.no_height_cells', { n: state.result.noHeight }));
@@ -588,7 +595,22 @@ function renderResult() {
     tr.append(el('td', state.t('sim.hours_after', { n: h + 1 })), el('td', nf.format(area[h])));
     rows.append(tr);
   }
+  renderBehaviour(r);
   $('result').hidden = false;
+}
+
+/** Average, high and maximum of the fire behaviour over the burnt cells. */
+function renderBehaviour(r) {
+  $('behaviour-title').textContent = state.t('sim.behaviour_title', { mode: state.t('sim.mode_' + r.mode) });
+  const rows = $('behaviour-rows');
+  rows.replaceChildren();
+  for (const [key, digits] of [['rate', 1], ['flame', 1], ['intensity', 0], ['heat', 0]]) {
+    const s = summarise(r[key]);
+    const nf = new Intl.NumberFormat(state.lang, { maximumFractionDigits: digits });
+    const tr = el('tr');
+    tr.append(el('td', state.t('sim.behaviour_' + key)), ...['mean', 'high', 'max'].map((k) => el('td', s ? nf.format(s[k]) : '–')));
+    rows.append(tr);
+  }
 }
 
 function drawOverlay(px, nx, ny, corners) {
