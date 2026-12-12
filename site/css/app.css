@@ -45,3 +45,6 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
   #region-name { display: none; }
   .top button { padding: 4px 8px; font-size: 13px; }
 }
+.modes { display: flex; gap: 14px; align-items: center; border: 0; padding: 0; margin: 6px 0; }
+.modes legend { float: left; padding: 0 10px 0 0; color: var(--muted); }
+#sim-fuel, #sim-dead, #sim-live { max-width: 100%; }
