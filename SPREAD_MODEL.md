@@ -759,11 +759,16 @@ X = D_S + D_W\cos\omega, \qquad Y = D_W\sin\omega, \qquad D_H = \sqrt{X^2 + Y^2}
 $$
 
 $$
-R_H = R_0 + D_H/t, \qquad \alpha = \sin^{-1}\!\bigl(|Y|/D_H\bigr),
+R_H = R_0 + D_H/t, \qquad \alpha = \operatorname{atan2}(Y, X),
 $$
 
 where $R_H$ is the head rate of spread and $\alpha$ the direction of maximum spread measured from
-upslope towards the wind. The combined effect is expressed as an effective wind factor and an
+upslope towards the wind, from $-180^\circ$ to $180^\circ$. Andrews (2018, Fig. 47) prints
+$\alpha = \sin^{-1}(|Y|/D_H)$, which is the same when $X \ge 0$ but cannot pass $90^\circ$. When the
+wind blows downslope and is the stronger push ($X < 0$), the fire runs downhill, beyond $90^\circ$:
+FARSITE uses the full angle of the resultant vector (Finney 1998, vectoring section), and Rothermel
+(1983, chapter IV) says the fire goes in the direction of the stronger vector, for the difference
+of the two. Argus uses the full angle in both modes. The combined effect is expressed as an effective wind factor and an
 effective midflame wind speed, the wind that alone would produce the same spread on flat ground:
 
 $$
@@ -1045,6 +1050,7 @@ grid are counted and reported, because their area is underestimated.
 | Hourly moisture series: UTC times moved to mean solar time (longitude ÷ 15 h); month taken from the solar date; hours outside the tables marked without a value | Equal to a direct table lookup for the same solar hour and month | — |
 | Finney L/B with no wind | 1.000 | Finney (1998, eq. 13) |
 | Ellipse: transect rate from Finney (2002, eqs. 1–4) against the polar form of 7.2 | Equal to rounding error | — |
+| Wind blowing downslope: strong wind runs the fire downhill (direction 180° from upslope); weak wind on a steep slope runs it uphill; opposing rates differ by the difference of the wind and slope increments | Rothermel (1983, chapter IV: stronger vector wins, for the difference); Finney (1998, full vector angle) | Rothermel (1983); Finney (1998) |
 | Unsheltered WAF from fuel bed depth, models 1–12 | BehavePlus values of Table 9, within 0.002 | Andrews (2012, Table 9) |
 | Crown fill portion from canopy cover and crown ratio; plain-language examples of section 5 | Tables 2 and 3 within rounding; about 0.42, 0.55 and 0.10 | Andrews (2012, Tables 2–3) |
 | Portuguese models: values in the code against the reference table, after unit conversion | Every value of Fernandes and Loureiro (2025, p. 4) recovered | Fernandes and Loureiro (2025) |

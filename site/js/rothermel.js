@@ -127,7 +127,9 @@ export function surfaceFire({ model, moisture, wind = 0, slope = 0, windToUpslop
   const X = R0 * phiS + R0 * phiW * Math.cos(w), Y = R0 * phiW * Math.sin(w);
   const DH = Math.hypot(X, Y);
   let RH = R0 + DH;
-  const alpha = DH > 1e-9 * R0 ? Math.sign(Y) * Math.asin(Math.min(1, Math.abs(Y) / DH)) * 180 / Math.PI : 0;
+  // Full angle of the resultant (-180 to 180): beyond 90 when the wind blows downslope and wins (X < 0).
+  // Andrews (2018, Fig. 47) prints asin(|Y|/DH), which cannot pass 90; FARSITE uses the full vector angle (Finney 1998, eq. 10).
+  const alpha = DH > 1e-9 * R0 ? Math.atan2(Y, X) * 180 / Math.PI : 0;
   const UE = R0 > 0 ? windFromPhi(RH / R0 - 1) : 0;
 
   // 5.3 no wind limit in either mode; argus mode caps the head rate at the effective wind

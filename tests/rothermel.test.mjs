@@ -68,6 +68,25 @@ test('wind across the slope: direction between upslope and the wind', () => {
   assert.ok(up.rateHead > r.rateHead, 'wind upslope spreads faster than wind across');
 });
 
+test('wind blowing downslope: the fire runs downhill when the wind wins, uphill when the slope wins', () => {
+  const m = sb.get('SH5');
+  const strong = surfaceFire({ model: m, moisture: dry, wind: 8 * MPH, slope: 0.1, windToUpslope: 180 });
+  assert.ok(Math.abs(Math.abs(strong.direction) - 180) < 1e-6, `direction ${strong.direction}`);
+  assert.ok(strong.rateHead > strong.rate0);
+  const weak = surfaceFire({ model: m, moisture: dry, wind: 0.5 * MPH, slope: 0.6, windToUpslope: 180 });
+  assert.ok(Math.abs(weak.direction) < 1e-6, `direction ${weak.direction}`);
+  // across and downhill with a strong wind: between 90 and 180 degrees from upslope, on the side of the wind
+  for (const side of [1, -1]) {
+    const c = surfaceFire({ model: m, moisture: dry, wind: 8 * MPH, slope: 0.1, windToUpslope: side * 135 });
+    assert.ok(Math.abs(c.direction) > 90 && Math.abs(c.direction) < 180 && Math.sign(c.direction) === side, `direction ${c.direction}`);
+  }
+  // opposing wind and slope: the rate is the difference of the two vectors (Rothermel 1983, chapter IV)
+  const flat = surfaceFire({ model: m, moisture: dry, wind: 8 * MPH });
+  const up = surfaceFire({ model: m, moisture: dry, slope: 0.1 });
+  const opp = (flat.rateHead - flat.rate0) - (up.rateHead - up.rate0);
+  assert.ok(Math.abs(strong.rateHead - strong.rate0 - opp) < 1e-9 * flat.rateHead);
+});
+
 test('wetter fuel spreads slower; dead fuel above extinction does not spread', () => {
   const m = sb.get('TL3');
   const a = surfaceFire({ model: m, moisture: dry, wind: 3 * MPH });
