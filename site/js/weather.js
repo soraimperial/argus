@@ -20,7 +20,7 @@ export function forecastUrl(lat, lon, days = 3) {
 /**
  * Checks an Open-Meteo answer and returns clean arrays. Hours with a missing value are filled
  * from the nearest good hour; more than 20% missing is refused.
- * Returns { time (ms), speed (km/h), wdir (deg, from), rh (%), temp (°C), filled }.
+ * Returns { time (ms), speed (km/h), wdir (deg, from), rh (%), temp (°C), elevation (m or null), filled }.
  */
 export function parseForecast(json) {
   const h = json && json.hourly;
@@ -47,8 +47,11 @@ export function parseForecast(json) {
     if (!Number.isFinite(t)) throw new Error('weather answer has a bad time');
     return t * 1000;
   });
+  // Height of the weather point in metres (needed for the moisture elevation correction); null when absent or implausible.
+  const e = json.elevation;
+  const elevation = typeof e === 'number' && e >= -500 && e <= 9000 ? e : null;
   return { time, speed: clean.wind_speed_10m, wdir: clean.wind_direction_10m, rh: clean.relative_humidity_2m,
-    temp: clean.temperature_2m, filled };
+    temp: clean.temperature_2m, elevation, filled };
 }
 
 /** Index of the hour that contains `now` (ms), or -1 if the forecast does not cover it. */

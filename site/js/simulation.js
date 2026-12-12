@@ -1,0 +1,118 @@
+// Page helpers for a Rothermel run: the lists the controls offer, the job sent to the worker, and the numbers read
+// back from the arrival times. No page code here, so each part is tested on its own (SPREAD_MODEL.md, sections 9 and 11).
+import { loadFuelModels } from './fuels.js';
+import { loadMoistureScenarios, scenarioMoisture } from './moisture.js';
+
+export const MODES = Object.freeze(['reference', 'argus']);
+export const HOURS = Object.freeze([3, 6, 12, 24]);
+const FAR = 1e8; // arrival times from the engine: 1e9 = never
+
+function invalid(msg) { throw new RangeError(msg); }
+
+/**
+ * Checks the three data files and returns what the controls offer.
+ * fuelFiles: [{ group: 'portugal', file, variant }, { group: 'scott-burgan', file }]; scenarios: the moisture scenario file.
+ * Every file is checked whole; a bad one stops the page with a message naming the problem.
+ */
+export function loadChoices(fuelFiles, scenariosFile) {
+  if (!Array.isArray(fuelFiles) || fuelFiles.length < 1) invalid('no fuel model files');
+  const fuels = [];
+  const seen = new Set();
+  for (const f of fuelFiles) {
+    if (!f || typeof f.group !== 'string' || !f.group) invalid('a fuel file needs a group name');
+    const models = loadFuelModels(f.file, f.variant);
+    for (const [code, model] of models) {
+      const id = `${f.group}:${code}`;
+      if (seen.has(id)) invalid(`fuel model ${id} appears twice`);
+      seen.add(id);
+      fuels.push({ id, group: f.group, code, number: model.number, model });
+    }
+  }
+  const scenarios = loadMoistureScenarios(scenariosFile);
+  return { fuels, scenarios };
+}
+
+/** The moisture values a pair of scenarios stands for, in percent, for showing next to the menus. */
+export function moisturePercents(scenarios, dead, live) {
+  const m = scenarioMoisture(scenarios, dead, live);
+  return Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Math.round(v * 100)]));
+}
+
+/**
+ * The job for the worker's `rothermel` kind.
+ *   choice: { mode, fuelId, dead, live, hours, noTrees (true: no trees over the fuel; some models have a second wind adjustment for that) }; choices: from loadChoices; grid: { nx, ny, cs, centreCell };
+ *   weather: parseForecast result; startIndex: first forecast hour of the run.
+ * The month is the UTC month of the first hour. Reference mode takes the first hour of weather only (the engine does that).
+ */
+export function buildJob({ choice, choices, grid, weather, startIndex }) {
+  if (!choice || !MODES.includes(choice.mode)) invalid('mode must be reference or argus');
+  if (!HOURS.includes(choice.hours)) invalid(`hours must be one of ${HOURS.join(', ')}`);
+  if (typeof choice.noTrees !== 'boolean') invalid('noTrees must be true or false');
+  const fuel = choices.fuels.find((f) => f.id === choice.fuelId);
+  if (!fuel) invalid('unknown fuel model');
+  if (!grid || !(grid.nx >= 1) || !(grid.ny >= 1) || !(grid.cs > 0) || !Array.isArray(grid.centreCell)) invalid('grid is not valid');
+  if (!weather || !Array.isArray(weather.time) || !Number.isInteger(startIndex) || startIndex < 0
+    || startIndex + choice.hours > weather.time.length) invalid('the forecast does not cover the chosen hours');
+  const month = new Date(weather.time[startIndex]).getUTCMonth() + 1;
+  if (!(month >= 1 && month <= 12)) invalid('the forecast time is not valid');
+  const cells = grid.nx * grid.ny;
+  const end = startIndex + choice.hours;
+  return {
+    mode: choice.mode,
+    models: [fuel.model],
+    nx: grid.nx, ny: grid.ny, cs: grid.cs,
+    Z: new Float64Array(cells),
+    fuel: new Float64Array(cells).fill(1),
+    noTrees: new Float64Array(cells).fill(choice.noTrees ? 1 : 0),
+    src: [grid.centreCell],
+    weather: { wind10Kmh: weather.speed.slice(startIndex, end), windFromDeg: weather.wdir.slice(startIndex, end) },
+    moisture: scenarioMoisture(choices.scenarios, choice.dead, choice.live),
+    month,
+    minutes: choice.hours * 60,
+  };
+}
+
+/** Burnt area (ha) at the end of each hour: cumulative, from the arrival times (minutes). */
+export function burntAreaPerHour(T, hours, cs) {
+  if (!T || typeof T.length !== 'number') invalid('arrival times missing');
+  if (!Number.isInteger(hours) || hours < 1) invalid('hours must be a whole number of 1 or more');
+  if (!(cs > 0)) invalid('cell size must be more than 0');
+  const counts = new Float64Array(hours);
+  for (let i = 0; i < T.length; i++) {
+    const t = T[i];
+    if (!(t >= 0) || t >= FAR) continue; // never reached (also catches NaN)
+    counts[Math.min(hours - 1, Math.max(0, Math.ceil(t / 60) - 1))] += 1;
+  }
+  for (let h = 1; h < hours; h++) counts[h] += counts[h - 1];
+  const ha = cs * cs / 1e4;
+  return counts.map((c) => c * ha);
+}
+
+/** True if the fire reached a cell on the border of the grid, so it would have continued outside it. */
+export function reachedEdge(T, nx, ny) {
+  if (!T || T.length !== nx * ny) invalid('arrival times do not match the grid');
+  const hit = (i) => T[i] >= 0 && T[i] < FAR;
+  for (let x = 0; x < nx; x++) if (hit(x) || hit((ny - 1) * nx + x)) return true;
+  for (let y = 0; y < ny; y++) if (hit(y * nx) || hit(y * nx + nx - 1)) return true;
+  return false;
+}
+
+/**
+ * Smallest box of grid cells holding every cell reached by the fire: { x0, x1, y0, y1 } (cell indices, inclusive),
+ * or null if no cell was reached.
+ */
+export function burntBounds(T, nx, ny) {
+  if (!T || T.length !== nx * ny) invalid('arrival times do not match the grid');
+  let x0 = nx, x1 = -1, y0 = ny, y1 = -1;
+  for (let y = 0; y < ny; y++) {
+    for (let x = 0; x < nx; x++) {
+      const t = T[y * nx + x];
+      if (!(t >= 0) || t >= FAR) continue;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  return x1 < 0 ? null : { x0, x1, y0, y1 };
+}

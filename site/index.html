@@ -37,11 +37,30 @@
     </section>
     <section>
       <h2 data-i18n="sim.title">Simulate</h2>
+      <fieldset class="modes">
+        <legend data-i18n="sim.mode">Mode</legend>
+        <label><input type="radio" name="mode" value="reference" checked> <span data-i18n="sim.mode_reference">Reference</span></label>
+        <label><input type="radio" name="mode" value="argus"> <span data-i18n="sim.mode_argus">Argus</span></label>
+      </fieldset>
+      <p id="mode-note" class="muted small"></p>
+      <div class="row">
+        <label><span data-i18n="sim.fuel">Fuel model</span>
+          <select id="sim-fuel"></select></label>
+      </div>
+      <div class="row">
+        <label><span data-i18n="sim.dead">Dead fuel moisture</span>
+          <select id="sim-dead"></select></label>
+        <label><span data-i18n="sim.live">Live fuel moisture</span>
+          <select id="sim-live"></select></label>
+      </div>
+      <p id="moisture-values" class="muted small"></p>
+      <div class="row">
+        <label><input type="checkbox" id="sim-notrees"> <span data-i18n="sim.no_trees">No trees over the fuel</span></label>
+      </div>
+      <p class="muted small" data-i18n="sim.no_trees_note">Only some Portuguese models change their wind adjustment with tree cover.</p>
       <div class="row">
         <label><span data-i18n="sim.hours">Hours</span>
           <select id="sim-hours"><option>3</option><option selected>6</option><option>12</option><option>24</option></select></label>
-        <label><span data-i18n="sim.runs">Runs</span>
-          <select id="sim-runs"><option>20</option><option selected>40</option><option>60</option></select></label>
       </div>
       <div class="row">
         <button id="sim-run" type="button" class="primary" disabled data-i18n="sim.run">Run</button>
@@ -49,16 +68,12 @@
       </div>
       <p id="status" class="status" role="status" aria-live="polite"></p>
       <div id="result" hidden>
-        <h3 id="map-view-title" data-i18n="sim.map_title">Map</h3>
-        <div class="row" role="radiogroup" aria-labelledby="map-view-title">
-          <label><input type="radio" name="view" value="arrival" checked> <span data-i18n="sim.view_arrival">Arrival hour</span></label>
-          <label><input type="radio" name="view" value="probability"> <span data-i18n="sim.view_probability">Conditional burn probability</span></label>
-        </div>
+        <h3 data-i18n="sim.map_title">Map</h3>
+        <p class="muted small" data-i18n="sim.view_arrival">Arrival hour</p>
         <div id="legend" class="legend"></div>
         <h3 data-i18n="sim.area_title">Burnt area (ha)</h3>
-        <p class="muted small" data-i18n="sim.area_note">p10, median and p90 across all runs.</p>
         <table class="compact">
-          <thead><tr><th data-i18n="sim.hour">Hour</th><th>p10</th><th>p50</th><th>p90</th></tr></thead>
+          <thead><tr><th data-i18n="sim.hour">Hour</th><th data-i18n="sim.area_unit">ha</th></tr></thead>
           <tbody id="result-rows"></tbody>
         </table>
       </div>

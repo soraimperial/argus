@@ -1,8 +1,8 @@
 # Argus calibration
 
-Fits the Argus lite spread engine to past fires. Python 3.10+.
+Prepares past fires for comparison with the Argus engine: one file per fire with perimeter, ignition, terrain, land cover and weather. Python 3.10+.
 
-    pip install numpy scipy numba pandas requests rasterio geopandas shapely pyproj
+    pip install numpy pandas requests rasterio geopandas shapely pyproj
 
 ## 1. Prepare your inputs
 - `fires.csv`: id, lat, lon, start_utc, end_utc (end_utc optional; it is only used for the speed stage)
@@ -16,17 +16,7 @@ Fits the Argus lite spread engine to past fires. Python 3.10+.
 ## 2. Build one file per fire (fetches weather from Open-Meteo once, then caches it)
     python prepare.py --fires fires.csv --perimeters per.gpkg --dem dem.tif --landcover-list editions.csv --crosswalk crosswalk.csv --out fires_npz
 
-## 3. Fit
-    python calibrate.py fires_npz --out calibration.json
-
-Prints held-out overlap before and after, the wind check, and the p10-p90 band coverage. Fires are
-split 70/30 at random; the 30% are never used for fitting.
-
-## 4. Test the tool itself on invented fires
-    python make_synthetic.py 80 synth 0     # 0 = clean weather, 1 = realistic noise
-    python calibrate.py synth
-
-## Feeding the result back
-`calibration.json` holds the fitted numbers. The browser engine reads it at start-up and the page
-shows "calibrated on N fires, YEARS". Keep the file, the fire list and this script in the repository
-(tag the release) so every result can be traced to a calibration.
+## 3. Comparison and fitting
+`score.py` has the overlap measures (intersection over union, Sørensen, size classes). The fitting and
+comparison scripts for the Rothermel engine are not written yet; the earlier fitting script belonged to
+a simpler engine that has been removed.

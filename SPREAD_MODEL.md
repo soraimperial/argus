@@ -1,0 +1,1502 @@
+# Argus surface fire spread model: methods and verification
+
+**Rothermel surface fire spread with standard and regional fuel models, minimum-travel-time growth,
+and two documented modes: Reference (reproduces BehavePlus/FlamMap) and Argus (Reference plus
+published improvements).**
+
+> **SIMULATION ≠ REALITY.** Argus is an exploratory and educational tool. It is not an operational
+> fire behaviour system, and its output must never be used to decide an evacuation, a suppression
+> tactic or a prescribed burn.
+
+> **Implementation status (December 2026).** The table says which parts of this document the software
+> implements today. Parts marked planned are specified here and not yet built; no result of the planned
+> parts is reported anywhere in this document.
+>
+> | Part | Status |
+> |---|---|
+> | Fuel models, Rothermel spread, wind, vectoring, shape, outputs (2, 3, 5–8) | Built; checked against published values and 13 BehavePlus runs (12.1) |
+> | Dead fine fuel moisture: tables, scenarios, hourly series (4) | Built; weather-driven moisture models and live moisture estimates are not (14) |
+> | Terrain: slope and aspect from an elevation grid (6.2) | Built; checked against `gdaldem` |
+> | Grid growth with Rothermel behaviour in every cell, both modes (9, 11) | Built as an engine; not yet connected to the web page |
+> | Stencil error against the analytic ellipse (C1, 12.2) | Measured for 16 and 32 steps |
+> | Forecast ensembles (11.1) | Planned |
+> | Comparison with FlamMap on real landscapes (12.3) | Planned |
+
+> **How to read this document.** It is written like a scientific methods paper, with every equation
+> and its source. You do not need the equations to follow it. Each section opens with a short
+> **In plain words** note that says what the section does and why it matters; the mathematics after
+> it is there so that anyone can check the work. Terms are explained in the glossary at the end.
+> Two words recur throughout: **Reference mode** copies the standard US tools (BehavePlus and
+> FlamMap) as exactly as possible, so that Argus can be checked against them; **Argus mode** adds
+> published improvements, each one named and cited.
+
+<!-- toc -->
+**Contents**
+
+- [Abstract](#abstract)
+- [1. Introduction](#1-introduction)
+  - [1.1 Purpose](#11-purpose)
+  - [1.2 Relation to existing systems](#12-relation-to-existing-systems)
+  - [1.3 Scope](#13-scope)
+  - [1.4 Units](#14-units)
+  - [1.5 Notation](#15-notation)
+- [2. Fuel description](#2-fuel-description)
+  - [2.1 Fuel model parameters](#21-fuel-model-parameters)
+  - [2.2 Standard fuel models](#22-standard-fuel-models)
+  - [2.3 Dynamic fuel models](#23-dynamic-fuel-models)
+  - [2.4 Regional fuel models: Portugal](#24-regional-fuel-models-portugal)
+  - [2.5 Custom fuel models](#25-custom-fuel-models)
+  - [2.6 Rate of spread adjustment factors](#26-rate-of-spread-adjustment-factors)
+- [3. Surface fire spread: Rothermel (1972) with Albini (1976a)](#3-surface-fire-spread-rothermel-1972-with-albini-1976a)
+  - [3.1 Model structure](#31-model-structure)
+  - [3.2 Weighting factors](#32-weighting-factors)
+  - [3.3 Moisture of extinction](#33-moisture-of-extinction)
+  - [3.4 Characteristic values by category](#34-characteristic-values-by-category)
+  - [3.5 Fuel bed values](#35-fuel-bed-values)
+  - [3.6 Reaction intensity](#36-reaction-intensity)
+  - [3.7 Propagating flux and heat sink](#37-propagating-flux-and-heat-sink)
+  - [3.8 Wind and slope factors](#38-wind-and-slope-factors)
+  - [3.9 Rate of spread](#39-rate-of-spread)
+- [4. Fuel moisture](#4-fuel-moisture)
+  - [4.1 Entered values](#41-entered-values)
+  - [4.2 Estimated dead fine fuel moisture: Rothermel (1983) tables](#42-estimated-dead-fine-fuel-moisture-rothermel-1983-tables)
+  - [4.3 Estimated 10-h and 100-h moisture](#43-estimated-10-h-and-100-h-moisture)
+  - [4.4 Live fuel moisture](#44-live-fuel-moisture)
+  - [4.5 Moisture over time](#45-moisture-over-time)
+- [5. Wind](#5-wind)
+  - [5.1 From the forecast height to the reference height](#51-from-the-forecast-height-to-the-reference-height)
+  - [5.2 Wind adjustment factor](#52-wind-adjustment-factor)
+  - [5.3 Wind limit](#53-wind-limit)
+- [6. Combining wind and slope](#6-combining-wind-and-slope)
+  - [6.1 Wind and slope as vectors](#61-wind-and-slope-as-vectors)
+  - [6.2 Slope and aspect from the elevation grid](#62-slope-and-aspect-from-the-elevation-grid)
+- [7. Fire shape](#7-fire-shape)
+  - [7.1 Length-to-breadth ratio](#71-length-to-breadth-ratio)
+  - [7.2 Ellipse dimensions and spread in any direction](#72-ellipse-dimensions-and-spread-in-any-direction)
+- [8. Fire behaviour outputs](#8-fire-behaviour-outputs)
+- [9. Fire growth: minimum travel time](#9-fire-growth-minimum-travel-time)
+  - [9.1 Method](#91-method)
+  - [9.2 Non-burnable cells](#92-non-burnable-cells)
+  - [9.3 Search](#93-search)
+  - [9.4 Weather during the run](#94-weather-during-the-run)
+- [10. Concessions for computation in a browser](#10-concessions-for-computation-in-a-browser)
+- [11. Reference mode and Argus mode](#11-reference-mode-and-argus-mode)
+  - [11.1 Ensembles and conditional burn probability (Argus mode)](#111-ensembles-and-conditional-burn-probability-argus-mode)
+- [12. Verification](#12-verification)
+  - [12.1 Tests against published values](#121-tests-against-published-values)
+  - [12.2 Tests of the growth method](#122-tests-of-the-growth-method)
+  - [12.3 Comparison with BehavePlus and FlamMap](#123-comparison-with-behaveplus-and-flammap)
+- [13. Limitations](#13-limitations)
+- [14. Future work](#14-future-work)
+- [Glossary](#glossary)
+- [References](#references)
+<!-- /toc -->
+
+### The calculation at a glance
+
+```mermaid
+flowchart LR
+    W[Weather forecast<br/>wind, temperature, humidity, cloud] --> M[Fuel moisture<br/>section 4]
+    W --> U[Wind at flame height<br/>section 5]
+    T[Terrain<br/>slope, aspect, elevation] --> M
+    T --> V
+    F[Fuel model<br/>section 2] --> R
+    M --> R[Rothermel spread rate<br/>section 3]
+    U --> R
+    R --> V[Wind and slope combined<br/>section 6]
+    V --> S[Fire shape<br/>section 7]
+    S --> O[Intensity, flame length<br/>section 8]
+    S --> G[Growth over the map<br/>section 9]
+```
+
+---
+
+## Abstract
+
+Argus computes surface fire behaviour and growth in a web browser from public weather, terrain and
+land cover data. Surface rate of spread, reaction intensity, fireline intensity and flame length
+follow Rothermel (1972) with the corrections of Albini (1976a), in the form documented by Andrews
+(2018), using the 13 fuel models of Anderson (1982), the 40 fuel models of Scott and Burgan (2005)
+and region-specific fuel models such as the Portuguese set of Fernandes and Loureiro (2025). Wind is
+reduced from the 10 m forecast height to the 20 ft reference height and then to midflame height
+following Andrews (2012). Wind and slope effects are combined as vectors. Fire shape is elliptical
+(Anderson 1983, as modified by Finney 1998), and growth over the landscape is computed as a minimum
+travel time problem (Finney 2002). Dead fine fuel moisture can be entered or estimated from
+temperature, relative humidity, date, time and site with the tables of Rothermel (1983).
+
+Two modes are provided. **Reference mode** reproduces the equations and options of BehavePlus 7 so
+that every result can be checked against it; it follows FlamMap where BehavePlus has no equivalent.
+**Argus mode** adds published improvements, each listed with its source: the cap on the head rate
+recommended by Andrews et al. (2013) in place of the Rothermel wind limit, the BehavePlus criterion
+for sheltered wind adjustment (Andrews 2012), hour-by-hour moisture and weather, and ensembles over
+forecast uncertainty. Every departure from the reference systems is listed in sections 10 and 11.
+Verification against published worked values and against BehavePlus is described in section 12.
+
+---
+
+## 1. Introduction
+
+### 1.1 Purpose
+
+Many web fire simulators do not state which equations they solve. Argus does the opposite: every
+equation used is written out here with its source, the reason it was chosen, and how the code is
+checked against it. Nothing in the fire physics is new. The contribution is the assembly of
+established, published methods into a tool that runs without installation, and an open account of
+every choice made in that assembly.
+
+### 1.2 Relation to existing systems
+
+| System | What it is | Role here |
+|---|---|---|
+| BehavePlus (Heinsch and Andrews 2010) | Point fire behaviour calculator built on the Rothermel model | Reference for point values: rate of spread, intensity, flame length, effective wind, fine dead fuel moisture tables |
+| FARSITE (Finney 1998) | Fire growth by perimeter expansion over time-varying conditions | Reference for wind adjustment, fire shape and vectoring rules in spatial runs |
+| FlamMap (Finney 2006) | Landscape fire behaviour and minimum-travel-time growth under constant conditions | Reference for spatial growth in Reference mode |
+
+FARSITE and FlamMap use the same wind adjustment method (Andrews 2012, Table 10) and the same fire
+shape (Finney 1998). Argus implements those rules, not FARSITE's perimeter-expansion algorithm.
+
+### 1.3 Scope
+
+Argus models **surface fire** only. Crown fire, spotting and fire acceleration are not modelled
+(section 13). Results describe steady-state spread under the stated inputs.
+
+### 1.4 Units
+
+The Rothermel equations are written and computed in the original US customary units (ft, lb, Btu,
+min), as in Rothermel (1972) and Andrews (2018), so that intermediate values can be compared directly
+with the published tables. Inputs are converted at entry and outputs at display. The conversion
+factors follow from the exact definitions of the foot, the pound and the International Table Btu:
+
+| Quantity | Conversion |
+|---|---|
+| Length | 1 ft = 0.3048 m |
+| Load | 1 lb/ft² = 4.88243 kg/m²; 1 t/ha = 0.0204816 lb/ft²; 1 ton/acre = 0.0459137 lb/ft² |
+| Surface-area-to-volume ratio | 1 m⁻¹ = 0.3048 ft⁻¹ |
+| Heat content | 1 Btu/lb = 2.326 kJ/kg |
+| Heat per unit area | 1 Btu/ft² = 11.3565 kJ/m² |
+| Reaction intensity | 1 Btu ft⁻² min⁻¹ = 0.189275 kW/m² |
+| Fireline intensity | 1 Btu ft⁻¹ s⁻¹ = 3.46147 kW/m |
+| Speed | 1 mi/h = 88 ft/min = 0.44704 m/s |
+| Reference wind height | 20 ft = 6.096 m |
+
+### 1.5 Notation
+
+Subscripts $i$ and $j$ mean category (dead, live) and size class. Where the literature uses one symbol
+for two quantities, one of them is renamed here. The symbols that recur across sections:
+
+| Symbol | Meaning | Section |
+|---|---|---|
+| $R_0$, $R_H$, $R_\gamma$ | Rate of spread with no wind and no slope; at the head of the fire; at angle $\gamma$ from the head | 3.9, 6, 7.2 |
+| $\phi_w$, $\phi_s$, $\phi_E$ | Wind, slope and effective wind factors (multipliers of $R_0$) | 3.8, 6 |
+| $\varphi$ | Slope angle; $\tan\varphi$ is rise over horizontal distance | 3.8, 6.2, 9.1 |
+| $\chi_k$ | Slope angle of cell $k$ along the direction of a step | 9.1 |
+| $\beta$, $\beta_{op}$ | Packing ratio and optimum packing ratio | 3.5 |
+| $\sigma$, $\delta$ | Surface-area-to-volume ratio; fuel bed depth | 2.1, 3.5 |
+| $U$, $U_{10}$, $U_{20}$, $U_E$ | Midflame wind speed; wind at 10 m and at 20 ft; effective wind speed | 5, 6 |
+| $H_c$, $f_c$ | Canopy height; crown fill portion | 5.2 |
+| $\omega$, $\alpha$ | Angle from upslope to the direction the wind blows towards; direction of maximum spread from upslope | 6.1 |
+| $\gamma$, $\theta$, $e$ | Angle from the head direction; angle on the ellipse; eccentricity | 7.2, 8 |
+| $\psi$, $\lambda_k$ | Direction of a step; upslope direction of cell $k$ (compass bearings) | 9.1 |
+
+---
+
+## 2. Fuel description
+
+> **In plain words.** The model cannot see a real shrubland or pine litter bed. It sees a *fuel
+> model*: a short list of numbers describing a typical fuel bed. How much fuel there is per square
+> metre, split by size (fine needles and twigs burn very differently from branches), how deep the
+> bed is, how fine the particles are, how much heat they release, and how wet the dead fuel can be
+> before it stops carrying fire. Choosing the fuel model is often the biggest decision in any
+> Rothermel simulation, because small fuel dominates fire spread.
+
+### 2.1 Fuel model parameters
+
+A fuel model describes a fuel bed by size class. For each class $j$ of category $i$ ($i = 1$ dead,
+$i = 2$ live) it gives:
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $\left(w_0\right)_{ij}$ | Oven-dry fuel load | lb/ft² |
+| $\sigma_{ij}$ | Surface-area-to-volume ratio | ft⁻¹ |
+| $h_{ij}$ | Low heat content | Btu/lb |
+| $(\rho_p)_{ij}$ | Oven-dry particle density | lb/ft³ |
+| $\left(S_T\right)_{ij}$ | Total mineral content | fraction |
+| $\left(S_e\right)_{ij}$ | Effective (silica-free) mineral content | fraction |
+| $\left(M_f\right)_{ij}$ | Fuel moisture content (dry weight basis) | fraction |
+| $\delta$ | Fuel bed depth | ft |
+| $\left(M_x\right)_1$ | Dead fuel moisture of extinction | fraction |
+
+Dead classes are 1-h, 10-h, 100-h and, in dynamic models, dead herbaceous. Live classes are
+herbaceous and woody.
+
+### 2.2 Standard fuel models
+
+- **Anderson (1982), 13 models.** Loads and surface-area-to-volume ratios are taken from Albini
+  (1976b, Table 7), which gives them in lb/ft² to three decimals. Andrews (2018, Table 8a) lists the
+  same models in tons/acre rounded to one or two figures. The unrounded values are used because the
+  characteristic values tabulated by Andrews (2018) are reproduced with them (section 12). The file
+  `fuels/anderson-1982.json` stores them as static models (codes FM1 to FM13) with one live class.
+  Albini (1976b) does not say whether it is herbaceous or woody; the class is taken from Andrews (2018,
+  Table 8a): herbaceous for model 2, woody for models 4, 5, 7 and 10. Anderson (1982, Table 1) gives the
+  same loads in tons/acre; the 10-h load of model 9 is printed there as "41" and is 0.41.
+- **Scott and Burgan (2005), 40 models.** Parameters from Scott and Burgan (2005, Table 7).
+- For all 53 models the 10-h surface-area-to-volume ratio is 109 ft⁻¹, the 100-h ratio 30 ft⁻¹,
+  total mineral content 0.0555, effective mineral content 0.010 and particle density 32 lb/ft³
+  (Scott and Burgan 2005; Andrews 2018, Table 8a). Heat content is as tabulated for each model.
+
+All values were transcribed from the page images of the original reports.
+
+**Fuel model 7, live woody surface-area-to-volume ratio.** Albini (1976b, Table 7) prints 1550 ft⁻¹;
+Andrews (2018, Table 8a) prints 1500 ft⁻¹. Andrews (2018) also tabulates the characteristic
+surface-area-to-volume ratio of model 7 as 1,552 ft⁻¹. Computing that value with the equations of
+section 3 and the loads of Albini (1976b) gives 1,552 ft⁻¹ with 1500 and 1,562 ft⁻¹ with 1550. Argus
+therefore uses 1500 ft⁻¹, the value consistent with current systems, and checks it against
+BehavePlus.
+
+### 2.3 Dynamic fuel models
+
+In dynamic models (Scott and Burgan 2005) part of the live herbaceous load is moved to a dead
+herbaceous class as the herbaceous fuel cures. The fraction transferred is
+
+$$
+T \;=\; \frac{1.2 - M_{\text{herb}}}{0.9}, \qquad 0 \le T \le 1,
+$$
+
+where $M_{\text{herb}}$ is live herbaceous moisture as a fraction. The formula takes a fraction, not
+a percentage: 60% is entered as 0.60, which gives $T = 0.667$. Andrews (2018, Table 7) prints the
+rounded form $T = -1.11\,M_{\text{herb}} + 1.33$ and credits Burgan (1979), which was not consulted.
+The exact form used here is the straight line through the two end points that Scott and Burgan
+(2005) state (all load at 30%, none at 120%). It reproduces their 67% transferred at 60% moisture
+and the BehavePlus 7.1.4 result for GR1 (section 12); the rounded form gives 66.4% and 0.7% less
+spread rate. The exact form is used in both Reference and Argus modes (section 11). All load is
+transferred at 30% moisture or less ($T = 1$), none at 120% or more ($T = 0$). The transferred load
+keeps the live herbaceous surface-area-to-volume ratio and takes the moisture of the dead 1-h class
+(Scott and Burgan 2005). Static models never transfer load.
+
+### 2.4 Regional fuel models: Portugal
+
+> **In plain words.** The US fuel models do not describe Portuguese eucalypt litter, gorse or
+> Mediterranean shrubland well, so Portugal has its own set of 18 fuel models. They were built from
+> the national forest inventory and tuned against real and experimental fires in Portugal. Argus
+> uses them exactly as published. Several slightly different copies of "the same" models are in
+> circulation. Argus uses the published reference table and keeps one other copy as a variant,
+> for checking against FlamMap and BehavePlus. Every difference between the two is listed below.
+
+**Source.** Fernandes and Loureiro (2025) define 18 fuel models for mainland Portugal in three
+groups: litter (F), litter with understorey (M) and shrub or herbaceous vegetation (V), with codes
+for FARSITE and FlamMap (211–237). For each model they give:
+- fuel bed depth;
+- 1-h, 10-h, 100-h, live woody and live herbaceous loads;
+- surface-area-to-volume ratios for 1-h, live herbaceous and live woody fuel;
+- one heat content;
+- dead fuel moisture of extinction.
+
+The parameter values are identical, model by model, to those of the 2021 edition (Fernandes and
+Loureiro 2021). The 2025 edition adds a wind adjustment factor per model (see below).
+
+The models were developed from 6911 plots of the 2005–06 National Forest Inventory (Fernandes et al.
+2009, p. 351). Fire behaviour was simulated in BehavePlus, and the models were calibrated against
+five benchmarks:
+- experimental fires, including cases from the literature;
+- laboratory fires in litter beds;
+- observations of prescribed fires and wildfires in Portugal;
+- post-fire severity assessments;
+- the eucalypt spread model of Gould et al. (2007).
+
+The calibration mainly adjusted fuel bed depth, and also surface-area-to-volume ratio, load and
+extinction moisture (Fernandes et al. 2009, p. 351). Because the set was calibrated with the
+Rothermel model as a whole, Argus uses it with the equations of section 3 unchanged and with no
+further adjustment factors (section 2.6). Loads in t/ha, surface-area-to-volume ratios in m⁻¹ and
+heat content in kJ/kg are converted with the factors of section 1.4.
+
+**Inputs not given in the reference document.**
+
+| Input | Value used | Source |
+|---|---|---|
+| 10-h and 100-h surface-area-to-volume ratio | 109 and 30 ft⁻¹ | Scott and Burgan (2005, p. 2) |
+| Total and effective mineral content | 0.0555 and 0.010 | Scott and Burgan (2005, p. 2) |
+| Particle density | 32 lb/ft³ | Scott and Burgan (2005, p. 2) |
+| Separate dead and live heat content | The document's single value, for both | Fernandes and Loureiro (2025) |
+| Static or dynamic | Dynamic: M-H, M-F, V-MH, V-Hb, V-Ha. All others static | The authors' BehavePlus files (Fernandes 2025) |
+
+Scott and Burgan (2005, p. 2) explain that mineral contents and particle density have never been
+under the user's control when building a custom fuel model in the fire modelling systems, and that
+10-h and 100-h ratios are generally not either. The constant values of Rothermel (1972) therefore
+apply to every custom model run in those systems, and Argus uses the same.
+
+**Variant for comparison: the simulation files.** The record of Fernandes (2025) distributes the
+models as ready-to-use files for BehavePlus (one file per model, metric units stated in each file)
+and for FlamMap/FARSITE. Argus keeps the values of the BehavePlus files as a named variant, *PT 2025
+simulation files*. It is used only to compare Argus with BehavePlus or FlamMap runs that load those
+files. It differs from the reference document in these values; all others agree within the rounding
+of the files:
+
+| Model | Parameter | Reference document (default) | Simulation files (variant) |
+|---|---|---|---|
+| V-Ha | 1-h load | 0.65 t/ha | 0.50 t/ha |
+| V-Ha | 10-h load | 0.15 t/ha | 0.10 t/ha |
+| V-Ha | Live herbaceous load | 2.35 t/ha | 2.50 t/ha |
+| V-Ha | Live woody load | 0.40 t/ha | 0.30 t/ha |
+| V-Ha | Live herbaceous surface-area-to-volume ratio | 5500 m⁻¹ | 6000 m⁻¹ |
+| M-ESC | Dead fuel moisture of extinction | 25% | 27% |
+| V-MMa | Dead fuel moisture of extinction | 25% | 24% |
+| F-EUC | Heat content, dead / live | 21000 / 21000 kJ/kg | 21000 / 20500 kJ/kg |
+| M-PIN | Heat content, dead / live | 21000 / 21000 kJ/kg | 20500 / 21500 kJ/kg |
+| M-EUCd | Heat content, dead / live | 21000 / 21000 kJ/kg | 21000 / 20500 kJ/kg |
+| F-PIN | Heat content, live | 20500 kJ/kg | 21500 kJ/kg (no effect: F-PIN has no live fuel) |
+
+Copies of the FlamMap file converted to US units also circulate. Those checked for this document
+reproduce the variant above, with two small conversion effects:
+- loads rounded to 0.01 ton/acre;
+- heat contents about 0.1% lower, from a conversion factor of about 2.328 kJ/kg per Btu/lb instead
+  of 2.326.
+
+The metric FlamMap/FARSITE file of the same record is not used, for three reasons:
+- it marks M-F as static;
+- its dead fuel moisture of extinction differs by 1 to 2 points for several models;
+- its surface-area-to-volume column could not be reconciled with the reference document under any
+  unit convention known to us.
+
+**Wind adjustment factors in the 2025 edition.** Fernandes and Loureiro (2025, p. 4) add, for each
+model, a factor that multiplies the 10 m open wind to give the midflame wind. It therefore includes
+the 10 m to 20 ft step of section 5.1.
+
+| Factor | Models |
+|---|---|
+| 0.15 | F-RAC |
+| 0.20 | M-ESC, M-PIN, M-EUC, M-H, M-F |
+| 0.20, or 0.30 from November to April | F-FOL, M-CAD |
+| 0.25 | F-PIN |
+| 0.30 | F-EUC, M-EUCd |
+| 0.30, or 0.35 in sparse forest or without trees | V-MAb, V-MMb, V-MH, V-Hb, V-Ha |
+| 0.40, or 0.45 in sparse forest or without trees | V-MAa, V-MMa |
+
+The document does not state how these factors were derived. In earlier work the same author
+computed wind adjustment factors for Portuguese forest types with the equations of Finney (1998), the
+method of section 5.2, from typical stand height, crown ratio and crown cover (Fernandes 2009). The
+factors therefore apply that method to typical Portuguese stands. **Argus mode** uses them for the
+Portuguese models (section 5.2); **Reference mode** does not.
+
+The guide does not define "sparse forest". Argus decides from the land cover class from which a cell's
+V- model is assigned. Shrubland, grassland and agricultural classes count as "without trees" and use
+the second value. Forest classes use the first value; the guide lists open or young stands among the
+places where V- models apply (Fernandes and Loureiro 2025, pp. 2–3). The November to April value of
+F-FOL and M-CAD is chosen from the date of the simulated hour.
+
+**Also in the 2025 edition**, not used by the spread model:
+- ranges of fine fuel load per model observed in the inventory plots;
+- a key for choosing the fuel model in the field;
+- the most similar models of Anderson (1982) and Scott and Burgan (2005);
+- a correspondence between the COS2018 land cover map and the fuel models (Sá et al. 2023).
+
+### 2.5 Custom fuel models
+
+A region pack may add fuel models or replace standard ones by code. A model is accepted only if
+every field listed in 2.1 is present and within plausible ranges wide enough for the standard and
+Portuguese sets; a file with any invalid model is refused as a whole. The file format is described in
+docs/FORMATS.md.
+
+### 2.6 Rate of spread adjustment factors
+
+FARSITE and FlamMap allow a multiplier on rate of spread per fuel model, fitted to observed fires.
+Argus supports the same mechanism, applied after the Rothermel calculation and shown in the results.
+No factors are applied unless they come from a documented calibration on observed fires.
+
+---
+
+## 3. Surface fire spread: Rothermel (1972) with Albini (1976a)
+
+> **In plain words.** Rothermel's model treats a spreading fire as a heat budget. On one side is the
+> heat the burning front sends forward into the fuel ahead (top of the fraction below). On the other
+> is the heat needed to dry that fuel and raise it to ignition (bottom of the fraction). Wet fuel, or
+> a dense, heavy fuel bed, needs more heat, so the fire spreads more slowly. Wind and slope tilt the
+> flames towards the unburnt fuel and deliver more of the heat forward, so they multiply the
+> no-wind, flat-ground rate. Sections 3.2 to 3.8 compute each piece of that fraction from the fuel
+> model and the moisture; section 3.9 puts them together. The numbers in the equations (0.174,
+> 495, 3.348 and so on) come from laboratory and field experiments and are used exactly as published.
+
+### 3.1 Model structure
+
+Rothermel (1972) treats steady surface spread as the ratio of the heat received by unburnt fuel ahead
+of the front to the heat needed to bring that fuel to ignition:
+
+$$
+R \;=\; \frac{I_R\,\xi\,(1 + \phi_w + \phi_s)}{\rho_b\,\varepsilon\,Q_{ig}} .
+$$
+
+The model is semi-empirical. Its coefficients come from wind tunnel and field experiments in uniform
+fuel beds. It is the basis of BehavePlus, FARSITE and FlamMap, and its behaviour, assumptions and
+limits are documented in detail by Andrews (2018).
+
+Albini (1976a, pp. 14–17) made six changes to the 1972 model, adopted by all current systems:
+mineral content applied as $w_0(1 - S_T)$; the mineral damping coefficient capped at 1; a new
+exponent $A$ in the reaction velocity; size-subclass weighting of net load; a new dead-to-live ratio,
+fine dead fuel moisture and live moisture of extinction; and no category weighting on reaction
+intensity. The equations below are the final forms as tabulated by Andrews (2018, Tables 6a–6c),
+checked against Albini (1976a) and against the equation summary of Rothermel (1972, pp. 26–27).
+
+### 3.2 Weighting factors
+
+Surface area of each size class and category, per unit area of fuel bed:
+
+$$
+A_{ij} = \frac{\sigma_{ij}\,(w_0)_{ij}}{(\rho_p)_{ij}}, \qquad
+A_i = \sum_j A_{ij}, \qquad
+A_T = \sum_i A_i,
+$$
+
+$$
+f_{ij} = \frac{A_{ij}}{A_i}, \qquad f_i = \frac{A_i}{A_T}.
+$$
+
+For net load, fuel is divided into six subclasses by surface-area-to-volume ratio (ft⁻¹):
+$\sigma \ge 1200$; $1200 > \sigma \ge 192$; $192 > \sigma \ge 96$; $96 > \sigma \ge 48$;
+$48 > \sigma \ge 16$; $\sigma < 16$. Every class in a subclass gets the subclass's weight
+
+$$
+g_{ij} = \sum_{\substack{\text{classes in the}\\\text{subclass of } j}} f_{ij},
+\qquad g_{ij} = 0 \text{ for } \sigma_{ij} < 16 .
+$$
+
+Albini (1976a, p. 15) introduced this so that splitting a load between two nearly equal size classes
+does not change the net load.
+
+### 3.3 Moisture of extinction
+
+Dead-to-live load ratio and "fine" dead fuel moisture (Albini 1976a, p. 16):
+
+$$
+W = \frac{\sum_j (w_0)_{1j}\, e^{-138/\sigma_{1j}}}{\sum_j (w_0)_{2j}\, e^{-500/\sigma_{2j}}},
+\qquad
+M_{f,\text{dead}} = \frac{\sum_j (M_f)_{1j}\,(w_0)_{1j}\, e^{-138/\sigma_{1j}}}
+{\sum_j (w_0)_{1j}\, e^{-138/\sigma_{1j}}} .
+$$
+
+Live fuel moisture of extinction:
+
+$$
+(M_x)_2 = 2.9\,W\left(1 - \frac{M_{f,\text{dead}}}{(M_x)_1}\right) - 0.226,
+\qquad (M_x)_2 \ge (M_x)_1 .
+$$
+
+Rothermel (1972, eq. 88) used 0.3 in place of $\left(M_x\right)_1$. Albini (1976a) replaced it because, with
+fuel models whose dead extinction moisture is not 0.3, the original form could let live fuel burn
+while the dead fuel could not.
+
+### 3.4 Characteristic values by category
+
+$$
+(w_n)_{ij} = (w_0)_{ij}\,\bigl(1 - (S_T)_{ij}\bigr), \qquad (w_n)_i = \sum_j g_{ij}\,(w_n)_{ij},
+$$
+
+$$
+h_i = \sum_j f_{ij}\, h_{ij}, \qquad (S_e)_i = \sum_j f_{ij}\,(S_e)_{ij}, \qquad
+(M_f)_i = \sum_j f_{ij}\,(M_f)_{ij}, \qquad \sigma_i = \sum_j f_{ij}\,\sigma_{ij} .
+$$
+
+Mineral damping and moisture damping:
+
+$$
+(\eta_s)_i = \min\!\bigl(0.174\,(S_e)_i^{-0.19},\,1\bigr),
+$$
+
+$$
+(\eta_M)_i = 1 - 2.59\,r_M + 5.11\,r_M^2 - 3.52\,r_M^3, \qquad
+r_M = \min\!\left(\frac{(M_f)_i}{(M_x)_i},\,1\right).
+$$
+
+### 3.5 Fuel bed values
+
+$$
+\sigma = \sum_i f_i\,\sigma_i, \qquad
+\rho_b = \frac{1}{\delta}\sum_i\sum_j (w_0)_{ij}, \qquad
+\beta = \frac{1}{\delta}\sum_i\sum_j \frac{(w_0)_{ij}}{(\rho_p)_{ij}},
+$$
+
+$$
+\beta_{op} = 3.348\,\sigma^{-0.8189} .
+$$
+
+### 3.6 Reaction intensity
+
+$$
+\Gamma'_{\max} = \sigma^{1.5}\,\bigl(495 + 0.0594\,\sigma^{1.5}\bigr)^{-1}, \qquad
+A = 133\,\sigma^{-0.7913},
+$$
+
+$$
+\Gamma' = \Gamma'_{\max}\left(\frac{\beta}{\beta_{op}}\right)^{A}
+\exp\!\left[A\left(1 - \frac{\beta}{\beta_{op}}\right)\right],
+$$
+
+$$
+I_R = \Gamma' \sum_i (w_n)_i\, h_i\, (\eta_M)_i\, (\eta_s)_i \quad [\text{Btu ft}^{-2}\,\text{min}^{-1}] .
+$$
+
+Albini (1976a, pp. 14–15) replaced Rothermel's exponent $A = 1/(4.774\,\sigma^{0.1} - 7.27)$, which is
+singular near $\sigma = 67.6$ ft⁻¹ and negative below it. The category weighting of the 1972 version
+is not used (Albini 1976a, p. 17). The exponent $A$ is not the surface area $A_{ij}$ of section 3.2.
+
+### 3.7 Propagating flux and heat sink
+
+$$
+\xi = \bigl(192 + 0.2595\,\sigma\bigr)^{-1}
+\exp\!\left[\bigl(0.792 + 0.681\,\sigma^{0.5}\bigr)(\beta + 0.1)\right],
+$$
+
+$$
+(Q_{ig})_{ij} = 250 + 1116\,(M_f)_{ij} \quad [\text{Btu/lb}],
+$$
+
+$$
+\rho_b\,\varepsilon\,Q_{ig} = \rho_b \sum_i f_i \sum_j f_{ij}\, e^{-138/\sigma_{ij}}\,(Q_{ig})_{ij} .
+$$
+
+### 3.8 Wind and slope factors
+
+$$
+\phi_s = 5.275\,\beta^{-0.3}\,(\tan\varphi)^2,
+$$
+
+$$
+\phi_w = C\,U^{B}\left(\frac{\beta}{\beta_{op}}\right)^{-E}, \quad
+C = 7.47\,e^{-0.133\,\sigma^{0.55}}, \quad
+B = 0.02526\,\sigma^{0.54}, \quad
+E = 0.715\,e^{-3.59\times10^{-4}\,\sigma},
+$$
+
+where $\tan\varphi$ is the slope as rise over horizontal distance and $U$ is the midflame wind speed
+in ft/min (section 5).
+
+### 3.9 Rate of spread
+
+$$
+R_0 = \frac{I_R\,\xi}{\rho_b\,\varepsilon\,Q_{ig}}, \qquad R = R_0\,(1 + \phi_w + \phi_s)
+\quad [\text{ft/min}],
+$$
+
+for wind blowing straight upslope. Other wind–slope directions are handled in section 6.
+
+---
+
+## 4. Fuel moisture
+
+> **In plain words.** Water in the fuel has to be boiled off before the fuel can burn, so wetter fuel
+> slows the fire. Above a threshold (the moisture of extinction) the model says the fuel will not
+> carry fire at all. Dead fuel gains and loses water with the air within hours (fine needles) or
+> weeks (logs); live plants control their own water and change with the season. If you know the
+> values, enter them. If you do not, Argus estimates dead fine fuel moisture from the weather, the
+> time of day and the site, using the same published tables fire behaviour analysts use with
+> BehavePlus, and it always labels the result as an estimate.
+
+After wind, fuel moisture is the input with the largest effect on Rothermel results, and often the
+least known. Argus accepts measured or chosen values and, when the user has none, estimates them by
+published methods. Estimated values are always shown as estimates, with their method, and can be
+overwritten.
+
+### 4.1 Entered values
+
+As in BehavePlus, the user may enter moisture for 1-h, 10-h and 100-h dead fuel and for live
+herbaceous and live woody fuel, or pick a standard moisture scenario (Scott and Burgan 2005,
+Tables 3 and 4). Values in percent:
+
+| Dead scenario | 1-h | 10-h | 100-h |
+|---|---|---|---|
+| D1 very low | 3 | 4 | 5 |
+| D2 low | 6 | 7 | 8 |
+| D3 moderate | 9 | 10 | 11 |
+| D4 high | 12 | 13 | 14 |
+
+| Live scenario | Herbaceous | Woody |
+|---|---|---|
+| L1 fully cured | 30 | 60 |
+| L2 two-thirds cured | 60 | 90 |
+| L3 one-third cured | 90 | 120 |
+| L4 fully green | 120 | 150 |
+
+Live herbaceous moisture may instead be set from the observed degree of curing (Scott and Burgan
+2005, Table 2), for example 75% for a half-cured fuel bed.
+
+### 4.2 Estimated dead fine fuel moisture: Rothermel (1983) tables
+
+When 1-h moisture is not entered, it is estimated with the tables of Rothermel (1983, Exhibit II-2,
+Tables A–F, pp. 17–19). These tables are the fine dead fuel moisture tool of BehavePlus (Heinsch and
+Andrews 2010).
+
+**Daytime (08:00–19:59).** A reference moisture is read from Table A by dry-bulb temperature (°F,
+six classes) and relative humidity (5% classes). A correction is then added from Table B
+(May–July), C (February–April, August–October) or D (November–January), chosen by:
+
+- exposure: *exposed* (less than 50% shading of surface fuels) or *shaded* (50% or more), where
+  shading may come from cloud cover or canopy cover;
+- aspect: N, E, S or W;
+- slope: 0–30% or 31% and over (exposed sites only);
+- time of day, in two-hour blocks;
+- elevation of the site relative to the weather source: 1000–2000 ft below (B), within ±1000 ft (L)
+  or 1000–2000 ft above (A).
+
+**Night (20:00–07:59).** A reference moisture is read from Table E. When there is no strong
+inversion, no correction is applied (Rothermel 1983, p. 14). Under a strong inversion, the
+correction is the Table F value for the site (its aspect and elevation class) minus the Table F value
+for the weather source (its aspect, level ground), as in Exhibit II-2, lines q–w. Table F therefore
+also corrects for a difference of aspect between the two places.
+
+The worked example of p. 20 (a south slope 700 ft higher than a weather site on a north aspect: 9%)
+is such an aspect correction. The example does not mention an inversion, although the printed
+procedure restricts Table F to strong inversions. Argus applies Table F only when an inversion is
+stated. The aspect of the weather source is not known for a forecast grid point; unless it is
+supplied, Argus takes it to be the aspect of the cell, so no aspect correction is made. This
+correction is applied in Argus mode only.
+
+**Inputs in Argus.** Temperature and relative humidity come from the hourly forecast. Cloud cover
+from the forecast and canopy cover from land cover data decide exposure. Aspect and slope come from
+the terrain model; aspect is assigned to the nearest of the four directions in the tables. The
+elevation difference is between the cell and the weather source.
+
+**Reading the tables.** Each input is placed in the class printed in the table (temperature class,
+5% humidity class, two-hour block, month group), and the printed value is used without
+interpolation, as the tables are designed to be read. The estimate therefore changes in steps: at
+the class boundaries, and between Table E and Tables A–D at 08:00 and 20:00. These steps belong to
+the published method and are not smoothed. If an input falls outside the printed classes, no
+estimate is made and moisture must be entered.
+
+**Elevation of the weather source.** Open-Meteo adjusts its forecast to the elevation of the
+requested point, taken from a 90 m elevation model, and returns that elevation with the forecast
+(Open-Meteo, Weather Forecast API documentation). That returned elevation is used as the elevation
+of the weather source. Using the model grid-cell height instead would correct for the same height
+difference twice.
+
+**Limits of applicability.** The tables are not applicable more than 2000 ft above or below the
+weather source (Rothermel 1983, p. 14); Argus marks such cells. The month classes describe the
+Northern Hemisphere sun; south of the equator the estimate is disabled and moisture must be entered.
+Nighttime inversion corrections are applied only when the user states that an inversion exists.
+
+### 4.3 Estimated 10-h and 100-h moisture
+
+Rothermel (1983, p. 14) gives, as a first approximation, the 1-h moisture plus 1 percentage point
+for 10-h fuel and plus 2 points for 100-h fuel. Argus uses this when larger-fuel moisture is not
+entered, and labels it as an approximation.
+
+### 4.4 Live fuel moisture
+
+No method in the sources used here estimates live fuel moisture from weather. Live moisture is
+entered, chosen from the scenarios in 4.1, or derived from curing for herbaceous fuel.
+
+### 4.5 Moisture over time
+
+In **Reference mode** moisture is constant during a run. This is FlamMap's default: a fixed set of
+moistures per fuel model, so that fire behaviour can be compared across the landscape under equal
+conditions (Finney 2006, p. 213). In **Argus mode** the table estimate of 4.2 is recomputed for each
+cell and each forecast hour, so moisture follows temperature, humidity, cloud, time of day and aspect
+through the run.
+
+The reference systems also offer weather-driven moisture models:
+- **FARSITE** computes dead fuel moisture continuously (Finney 1998, p. 18):
+  - 1-h and 10-h fuel: the model of Rothermel et al. (1986);
+  - 100-h fuel: the National Fire Danger Rating System equations (Bradshaw et al. 1984).
+- **FlamMap**, as an option, conditions 1-h and 10-h moisture on a weather stream with the model of
+  Nelson (2000). This takes elevation, slope, aspect and canopy cover into account (Finney 2006,
+  p. 213).
+
+Argus does not yet implement these models (section 14). Nelson (2000) developed and tested his model
+for 10-h fuel sticks. He states that applying the 10-h formulation to 1-h, 100-h and 1000-h fuel
+"undoubtedly would be faulty" (p. 1082). Finney (2006) does not describe how FlamMap sets the model up
+for 1-h fuel, so Argus will not use it for 1-h fuel until that is documented.
+
+---
+
+## 5. Wind
+
+> **In plain words.** A weather forecast gives the wind 10 m above open ground. The fire feels the
+> wind at the height of its flames, which is much slower: the ground, the shrubs and above all a
+> forest canopy slow the air near the surface. This section converts the forecast wind into
+> *midflame wind* in two steps: first to the 20 ft (6.1 m) height the US models were built on, then
+> down to flame height with a *wind adjustment factor* that depends on the fuel depth and on
+> whether a canopy shelters the fuel. Some values from the equations of 5.2:
+> - shrubs 2 ft (0.6 m) deep in the open: about 0.42;
+> - shrubs 6 ft (1.8 m) deep in the open: about 0.55;
+> - under a 60 ft (18 m) canopy with 60% cover: about 0.10.
+>
+> Because spread depends strongly on wind, this step matters as much as the fuel model.
+
+### 5.1 From the forecast height to the reference height
+
+Weather forecasts give wind at 10 m, the World Meteorological Organization standard. The wind
+adjustment models used with Rothermel are defined for wind 20 ft (6.1 m) above the vegetation. As in
+BehavePlus, the 10 m wind is divided by 1.15 (Andrews 2012, p. 16, after Turner and Lawson 1978):
+
+$$
+U_{20} = U_{10} / 1.15 .
+$$
+
+### 5.2 Wind adjustment factor
+
+Midflame wind speed is $U = \text{WAF}\cdot U_{20}$. Both models below come from the logarithmic
+wind profile of Albini and Baughman (1979), in the form documented by Andrews (2012, eqs. 1–2).
+
+**Unsheltered fuel** (no overstory). The wind is averaged from the top of the fuel bed to twice its
+depth:
+
+$$
+\text{WAF} = \frac{1.83}{\ln\!\left(\dfrac{20 + 0.36\,\delta}{0.13\,\delta}\right)},
+$$
+
+with $\delta$ the fuel bed depth in ft (section 2.1).
+
+**Sheltered fuel** (under a forest canopy):
+
+$$
+\text{WAF} = \frac{0.555}{\sqrt{f_c\,H_c}\;\ln\!\left(\dfrac{20 + 0.36\,H_c}{0.13\,H_c}\right)},
+$$
+
+with $H_c$ the canopy height in ft and $f_c$ the crown fill portion, the fraction of the volume under the
+canopy top filled with tree crowns. The systems differ in how $f_c$ is computed and when the
+sheltered form is used (Andrews 2012, pp. 11, 31–32):
+
+| | Crown fill portion | Sheltered form used when |
+|---|---|---|
+| BehavePlus | $f_c = CR \cdot CC/3$ (CC canopy cover as a fraction, CR crown ratio) | $f_c > 0.05$ |
+| FARSITE, FlamMap | $f_c = \dfrac{CC}{100}\,\dfrac{\pi}{12}$ (CC in percent; CR taken as 1) | $CC > 0$ |
+
+Andrews (2012, p. 32) notes that the FARSITE rule gives a sheltered factor higher than the
+unsheltered one at very low canopy cover (0.74 at 1% cover), and that sheltered WAF should not exceed
+unsheltered WAF.
+
+**Reference mode** uses the FARSITE/FlamMap rule for every fuel model, including the behaviour at
+very low canopy cover described above. Published model factors are never used in Reference mode.
+
+**Argus mode** decides for each cell in this order:
+
+1. If the fuel model has a published factor (the Portuguese models; Fernandes and Loureiro 2025,
+   section 2.4), that factor multiplies the 10 m wind directly. The division by 1.15 of section 5.1
+   is not applied and no canopy correction is added: the choice of model and factor already accounts
+   for the stand. F-FOL and M-CAD have a second value for November to April, taken from the month of
+   the simulated hour. The V- models have a second value for sparse forest or no trees, taken from
+   the land cover class of the cell. Both inputs are required; if either is missing, no estimate is
+   made.
+2. Otherwise the BehavePlus rule: the wind is divided by 1.15 and the factor of this section is
+   applied, with $CR = 1$ where crown ratio is not known (the FARSITE assumption). The sheltered form
+   is used only when $f_c > 0.05$. Andrews (2012) writes "less than 5 percent" in the text (p. 32) and
+   "F>5%" in Table 10; the two differ only at exactly 5%, and Argus follows Table 10. Where no canopy
+   data are available, all cells are treated as unsheltered.
+
+### 5.3 Wind limit
+
+Rothermel (1972) limited the wind effect above a "maximum reliable wind" that depends on reaction
+intensity:
+
+$$
+U_{\lim} = 0.9\,I_R \qquad (U \text{ in ft/min},\ I_R \text{ in Btu ft}^{-2}\,\text{min}^{-1}).
+$$
+
+FARSITE, FlamMap and Nexus impose it; BehavePlus 6 offered it as an option (Andrews 2018,
+pp. 25–26), and BehavePlus 7.1.5 applies none (verified in runs of that version). For fire behaviour it is
+generally applied to the effective wind speed, which includes slope (Andrews 2018, p. 106).
+
+Andrews et al. (2013) derived the limit in full, corrected an assumption to obtain
+$U_{\lim} = 96.8\,I_R^{1/3}$, and found that both forms are too restrictive: the 1967 Tasmanian grass
+fires on which the limit partly rests may not have burned in fully cured, continuous grass, and later
+grassfire data do not support a limit. They recommend that neither form be used, and that rate of
+spread be limited to the effective midflame wind speed instead. As an example of the effect, for
+fuel model GR1 at 8% dead and 100% live moisture, no slope and a 9 mi/h midflame wind, the limit
+(1.6 mi/h) reduces the rate of spread from 8.2 to 0.7 ft/min (Andrews 2018, p. 83).
+
+**Neither mode imposes the wind limit.** Wind is not limited in reality, and a limit would hide the
+very strong, plume-driven winds in which a fire is most dangerous; the limit also disagrees with
+BehavePlus 7. Reference mode therefore uses the unlimited effective wind speed, like BehavePlus 7,
+and differs from FlamMap and FARSITE here. **Argus mode** also caps the head rate of spread at the
+effective midflame wind speed, $R_H \le U_E$ (both in ft/min), following Andrews et al. (2013).
+The original limit is not in the code.
+
+The quantities that depend on the head rate follow these rules:
+- **Reference mode:** no limit and no cap; all later steps use the unlimited $U_E$ and the head rate
+  of section 6.
+- **Argus mode:** when the cap applies, the capped $R_H$ is used for intensity and flame length,
+  because fireline intensity is defined from the actual rate ($I_B = H_A R/60$). The
+  length-to-breadth ratio still uses the uncapped $U_E$, because the cap limits speed, not the
+  wind. The cap never lowers the rate below the no-wind, no-slope rate $R_0$; otherwise a fire in
+  calm air, where $U_E = 0$, could not spread at all. Andrews et al. (2013) do not say how the cap
+  affects fire shape or intensity, or how it behaves at very low wind; these three rules are Argus
+  choices.
+
+---
+
+## 6. Combining wind and slope
+
+> **In plain words.** Fire runs faster uphill and faster downwind. When the wind blows straight up
+> the slope the two effects simply add. When they point in different directions, the fire heads
+> somewhere in between, and its speed is less than the sum. Argus adds the two pushes as arrows
+> (vectors), as BehavePlus, FARSITE and FlamMap do. It then expresses the result as an *effective
+> wind*: the wind that, on flat ground, would make the fire spread just as fast.
+
+### 6.1 Wind and slope as vectors
+
+When the wind does not blow straight upslope, the wind and slope effects are added as vectors
+(Rothermel 1983; Finney 1998, eqs. 11–12; Andrews 2018, Table 26). With $\omega$ the angle between
+the direction the wind blows towards and the upslope direction, and $t$ any time interval:
+
+$$
+D_S = R_0\,\phi_s\,t, \qquad D_W = R_0\,\phi_w\,t,
+$$
+
+$$
+X = D_S + D_W\cos\omega, \qquad Y = D_W\sin\omega, \qquad D_H = \sqrt{X^2 + Y^2},
+$$
+
+$$
+R_H = R_0 + D_H/t, \qquad \alpha = \operatorname{atan2}(Y, X),
+$$
+
+where $R_H$ is the head rate of spread and $\alpha$ the direction of maximum spread, measured from
+upslope towards the wind, from $-180^\circ$ to $180^\circ$.
+
+**Direction when the wind blows downslope.** Andrews (2018, Fig. 47) prints
+$\alpha = \sin^{-1}(|Y|/D_H)$, which is the same when $X \ge 0$ but cannot pass $90^\circ$. When the
+wind blows downslope and is the stronger push ($X < 0$), the fire runs downhill, beyond $90^\circ$.
+FARSITE uses the full angle of the resultant vector (Finney 1998, vectoring section), and Rothermel
+(1983, chapter IV) says the fire goes in the direction of the stronger vector, for the difference
+of the two. Argus uses the full angle in both modes.
+
+The combined effect is expressed as an effective wind factor and an effective midflame wind speed,
+the wind that alone would produce the same spread on flat ground:
+
+$$
+\phi_E = R_H/R_0 - 1, \qquad
+U_E = \left[\frac{\phi_E\,(\beta/\beta_{op})^{E}}{C}\right]^{1/B} .
+$$
+
+**No wind and no slope.** If $D_H = 0$ (no wind and flat ground), the angle $\alpha$ is undefined
+($0/0$). Then $R_H = R_0$, $\phi_E = 0$, $U_E = 0$, $L/B = 1$, and the direction is irrelevant
+because the fire is a circle; $\alpha$ is set to 0. To avoid rounding problems, $D_H$ below
+$10^{-9}\,R_0\,t$ is treated as 0.
+
+$U_E$ is the inverse of the wind factor equation of section 3.8. Andrews (2018, Tables 7 and 26)
+prints the outer exponent as $-B$; only $1/B$ inverts the wind factor equation, so $1/B$ is used, and
+the result is checked against the effective wind speed reported by BehavePlus.
+
+Angles are computed in the horizontal plane, as in BehavePlus. FARSITE converts the wind azimuth to
+the local surface plane before vectoring (Finney 1998, p. 6); Argus does not (section 10, C4).
+
+### 6.2 Slope and aspect from the elevation grid
+
+> **In plain words.** The model needs to know how steep each cell is and which way it faces. Argus
+> works that out from the elevation grid by comparing each cell with its eight neighbours. *Slope* is
+> how much the ground rises for each metre travelled; *aspect* is the compass direction the ground
+> faces downhill. Both modes use the same terrain, so any difference between them comes from the fire
+> model and not from the map.
+
+FARSITE and FlamMap read slope and aspect as bands of a landscape (LCP) file together with elevation
+(Finney 2006); how those bands were made is not stated there. Argus derives both from the elevation
+grid when it runs. The method is a 3×3 finite difference with the weights 1-2-1 (Horn 1981, section
+IX, the weighted estimates $p_w$ and $q_w$). The same formulas are documented by Esri ("How Slope
+works", "How Aspect works") and used by `gdaldem`:
+
+$$
+\frac{\partial z}{\partial x} = \frac{(z_{NE} + 2z_E + z_{SE}) - (z_{NW} + 2z_W + z_{SW})}{8\,\Delta x}, \qquad
+\frac{\partial z}{\partial y} = \frac{(z_{SW} + 2z_S + z_{SE}) - (z_{NW} + 2z_N + z_{NE})}{8\,\Delta y},
+$$
+
+where $z_N$, $z_{NE}$, $z_E$ and so on are the elevations of the eight neighbours of the cell, named by
+compass direction, and $\Delta x$, $\Delta y$ are the cell width and height in metres. The slope is
+$\tan\varphi = \sqrt{(\partial z/\partial x)^2 + (\partial z/\partial y)^2}$. The aspect is the
+downhill direction as a compass bearing, $\operatorname{atan2}(-\partial z/\partial x,\ \partial z/\partial y)$
+in degrees clockwise from north; the upslope direction used in this section is the aspect plus
+$180^\circ$. Flat cells have aspect 0 (it is not used there).
+
+On the border of the grid the missing neighbours are replaced by the cell's own row or column, and the
+difference is divided by the real distance, so a tilted plane has the same slope in every cell, edges
+included. This edge rule is Argus's own (section 10, C6). Grids in degrees are converted to metres
+before this step, with the east-west spacing shortened by the cosine of the latitude.
+
+---
+
+## 7. Fire shape
+
+> **In plain words.** Rothermel gives only the speed of the head of the fire. A fire that starts
+> from a point grows into an egg-like shape: fast at the head, slower on the flanks, slowest at the
+> back. The standard models describe that shape as an ellipse whose length-to-width ratio grows
+> with the wind: nearly round in calm air, long and narrow in strong wind. From the head rate and
+> the ellipse, the speed in every direction follows.
+
+### 7.1 Length-to-breadth ratio
+
+Anderson (1983, eq. 17) derived fire shape from Fons' experimental fire shapes, as a function of
+midflame wind speed $U$ in mi/h:
+
+$$
+L/W = 0.936\,e^{0.1147\,U} + 0.461\,e^{-0.0692\,U} .
+$$
+
+The data come from fires burning in pine needle beds without variation in wind direction (Anderson
+1983, p. 5). The relationship describes one fire in uniform fuel; over a landscape, differences in
+fuel and slope between cells still make the fire irregular. Finney (1998, eq. 13) uses it with wind in
+m/s and subtracts 0.397, so that a fire with no wind and no slope is circular ($L/B = 1$). Anderson's fit
+itself gives 1.397 at zero wind, so the circle is a modelling choice of Finney (1998), not an
+experimental result. Finney also truncates the ratio at 8, the maximum of the empirical data
+referenced by Alexander (1985):
+
+$$
+L/B = 0.936\,e^{0.2566\,U} + 0.461\,e^{-0.1548\,U} - 0.397, \qquad 1 \le L/B \le 8,
+$$
+
+with $U$ the effective midflame wind speed in m/s. The coefficients 0.2566 and 0.1548 are Anderson's
+0.1147 and 0.0692 converted from mi/h to m/s (×2.237).
+
+BehavePlus uses a different relationship, $L/W = 1 + 0.25\,U_E$ with $U_E$ in mi/h (Andrews 2018,
+Table 26).
+
+**Both modes** use the Finney (1998) form for spatial growth, so that growth matches FlamMap and
+FARSITE. Point results reported for comparison with BehavePlus use the BehavePlus form, and say so.
+
+### 7.2 Ellipse dimensions and spread in any direction
+
+With the ignition at the rear focus of the ellipse (Alexander 1985; Finney 1998), the head-to-back
+ratio and the ellipse dimensions in rate units are (Finney 1998, eqs. 14–17):
+
+$$
+HB = \frac{L/B + \sqrt{(L/B)^2 - 1}}{L/B - \sqrt{(L/B)^2 - 1}},
+$$
+
+$$
+a = \frac{R_H + R_H/HB}{2\,(L/B)}, \qquad b = \frac{R_H + R_H/HB}{2}, \qquad c = b - \frac{R_H}{HB},
+$$
+
+where $a$ is the flanking rate, $b$ the semi-major axis and $c$ the offset of the ignition point from
+the centre. The rate of spread along a direction at angle $\gamma$ from the head direction, measured
+from the ignition point, is the polar equation of the ellipse from its focus (Andrews 2018, Table 26):
+
+$$
+R_\gamma = R_H\,\frac{1 - e}{1 - e\cos\gamma}, \qquad e = \frac{\sqrt{(L/B)^2 - 1}}{L/B},
+$$
+
+which gives the backing rate $R_B = R_H(1-e)/(1+e) = R_H/HB$. This is identical to the rate along a
+transect obtained from the parametric equations of Finney (2002, eqs. 1–4); the equality is checked
+by a test (section 12).
+
+---
+
+## 8. Fire behaviour outputs
+
+> **In plain words.** Besides speed, the model gives the numbers used on the fireline:
+> - *fireline intensity*: the heat released each second by each metre of fire front;
+> - *flame length*: estimated from fireline intensity;
+> - *heat per unit area*: the heat released by each square metre as the front passes.
+>
+> These differ around the fire. The head is the most intense, the back the least, so Argus reports
+> all three parts.
+
+Residence time, heat per unit area, fireline intensity and flame length (Andrews 2018, Table 7):
+
+$$
+t_r = 384/\sigma \quad [\text{min}] \qquad \text{(Anderson 1969)},
+$$
+
+$$
+H_A = I_R\,t_r \quad [\text{Btu/ft}^2], \qquad
+I_B = \frac{H_A\,R}{60} \quad [\text{Btu ft}^{-1}\,\text{s}^{-1}] \qquad \text{(Byram 1959; Albini 1976a)},
+$$
+
+$$
+F_B = 0.45\,I_B^{0.46} \quad [\text{ft}] \qquad \text{(Byram 1959)}.
+$$
+
+Intensity varies around the perimeter. The rate of spread normal to the fire front at ellipse
+angle $\theta$ is (Finney 2002, eq. 5; Catchpole et al. 1982)
+
+$$
+r = \frac{a\,(c\cos\theta + b)}{\sqrt{a^2\cos^2\theta + b^2\sin^2\theta}},
+$$
+
+and the fireline intensity there is $I_B = H_A\,r/60$. Argus reports intensity and flame length at
+the head, flanks and back.
+
+---
+
+## 9. Fire growth: minimum travel time
+
+> **In plain words.** To spread a fire over a real map, Argus divides the landscape into square
+> cells, each with its own fuel, slope and weather, and so its own ellipse of spread. It then asks,
+> for every cell: what is the fastest route by which fire can get here from the ignition? The time
+> along that route is the fire's arrival time at the cell. Drawing lines of equal arrival time gives
+> the fire perimeter hour by hour. This is the method FlamMap uses; satnav route-finding works the
+> same way, with fire speed in place of road speed.
+
+### 9.1 Method
+
+Finney (2002) showed that fire growth under constant conditions can be computed as the minimum time
+for fire to travel between nodes of a lattice, and that the resulting perimeters are essentially
+identical to those of perimeter expansion (FARSITE). Each landscape cell holds its precomputed
+behaviour: head rate, direction of maximum spread and ellipse dimensions. The time for fire to travel
+along a straight segment is the sum, over the cells the segment crosses, of the length in each cell
+divided by the rate in that direction in that cell:
+
+$$
+\Delta t = \sum_k \frac{\ell_k}{R_{\gamma,k}\,\cos\chi_k},
+$$
+
+where $\ell_k$ is the horizontal length of the segment inside cell $k$, $R_{\gamma,k}$ the rate of
+spread in cell $k$ along the segment direction (section 7.2), and $\chi_k$ the slope angle of cell $k$
+along the direction of travel:
+
+$$
+\tan\chi_k = \tan\varphi_k\,\cos(\psi - \lambda_k),
+$$
+
+where $\varphi_k$ is the maximum slope angle of cell $k$ (section 6.2), $\lambda_k$ its upslope
+direction and $\psi$ the direction of the segment, both as compass bearings. $\chi_k$ is negative
+when the segment goes downhill, but $\cos\chi_k = 1/\sqrt{1 + \tan^2\chi_k}$ is always positive.
+The slope factor of Rothermel's model (section 3.8) uses the maximum slope $\varphi_k$ and acts
+upslope; the wind–slope combination of section 6 gives the rate in each direction. Dividing by
+$\cos\chi_k$ converts horizontal distance to distance along the ground, on which the ellipse is
+defined (Finney 2002, p. 1421). The arrival time at each node is the smallest cumulative travel time
+over all paths from the ignition.
+
+There is no upper limit on slope: a near-vertical cell has a large $\tan\varphi_k$ and a long ground
+distance, and Rothermel's slope factor grows with $\tan^2\varphi_k$. No published ceiling for cliffs
+is known to the authors; none is applied. No published model describes fire spread on a wall, so the
+rates a model gives on slopes steeper than about 70° (a rise of three over one) are formal
+extrapolations of the equations, not predictions. Read them as "the fire crosses at once". In Argus
+mode the rate cap of section 5.3 limits them, but they stay far above any rate seen in reality.
+
+FlamMap computes travel times between cell corners, on a lattice whose spacing the user chooses
+independently of the input data (Finney 2006, p. 215). Argus places nodes at cell centres, with the
+spacing of the input grid (section 10, C2).
+
+### 9.2 Non-burnable cells
+
+Because travel time is summed cell by cell along the segment, a segment that crosses a non-burnable
+cell (road, water, rock, firebreak) has infinite travel time. Fire therefore cannot step over a
+non-burnable cell, however narrow, without a spotting model. This is tested explicitly (section 12).
+
+The cells crossed by each step, and the length $\ell_k$ in each, follow exactly from the geometry
+of a straight line between cell centres:
+
+| Step | Cells crossed | Length in each |
+|---|---|---|
+| One cell along a row or column | start, end | half the step in each |
+| One cell diagonally | start, end; the line passes through the corner shared with the two side cells | half in each of start and end, none in the side cells |
+| Knight's move (two along, one across) | start, the two cells between, end | a quarter of the step in each of the four |
+| Three along, one across | start, the two cells between, end | 1/6, 1/3, 1/3 and 1/6 of the step |
+| Three along, two across | start, four cells between, end | 1/6, 1/12, 1/4, 1/4, 1/12 and 1/6 of the step |
+
+The lengths follow from clipping the line against each cell; the engine computes them in this way for every step. A step is blocked if any cell crossed cannot burn. A diagonal step is also blocked when **both** side
+cells cannot burn, so that a diagonal line of non-burnable cells touching at their corners holds
+fire. It is not blocked by a single non-burnable side cell. This corner rule is a choice made for
+Argus; it is needed because the exact line touches the two side cells only at a point.
+
+### 9.3 Search
+
+Arrival times are found with Dijkstra's shortest-path algorithm over a 32-neighbour stencil: the eight
+adjacent cells, the eight cells reached by one-by-two steps, and the sixteen reached by three-by-one and
+three-by-two steps. The directions are at most 18.4° apart. A 16-neighbour stencil (without the
+three-by steps, at most 26.6° apart) can be chosen instead; it takes about half the time. Finney (2002)
+places no restriction on path direction or length; the stencil is a concession to computation in a
+browser (section 10, C1).
+
+### 9.4 Weather during the run
+
+In **Reference mode** weather and moisture are constant during a run, as in FlamMap minimum travel
+time. In **Argus mode** they change hour by hour: the travel time of each segment is computed with
+the conditions of the hour in which fire reaches the start of the segment (section 10, C3).
+
+---
+
+## 10. Concessions for computation in a browser
+
+> **In plain words.** A browser on a phone has far less computing power than a desktop running
+> FlamMap. The shortcuts below change *how* the numbers are computed, never *which* physics is
+> used. Each shortcut is listed with its effect and with how that effect is measured.
+
+Each concession below changes the numerical method, not the physics, and its effect is measured.
+
+| # | Concession | Reference systems | Effect and how it is measured |
+|---|---|---|---|
+| C1 | 32-neighbour stencil (16 selectable) | FlamMap: unrestricted transects (Finney 2002) | Spread directions are limited to 32, at most 18.4° apart (16 and 26.6° with the smaller stencil). Shape error is measured against the analytic ellipse on a uniform landscape (12.2): about half that of 16 steps, and still large for very narrow ellipses. |
+| C2 | Nodes at cell centres, spaced as the input grid; one fuel, slope and aspect value per cell | FlamMap MTT: nodes at cell corners, spacing chosen by the user (Finney 2006) | Results depend on cell size, which is stated with every result. Compared with FlamMap at the same resolution. |
+| C3 | Hourly conditions applied per segment at its start time (Argus mode) | FARSITE: continuous time steps; FlamMap MTT: constant conditions | A segment that crosses an hour boundary uses the earlier hour. Segments are at most √5 cells long. |
+| C4 | Wind–slope angle in the horizontal plane | FARSITE: surface plane | Differs only where wind direction and aspect are not aligned on steep slopes. Compared with FlamMap runs on real terrain. |
+| C5 | Hard limits on grid size, duration and run time | — | Runs that hit a limit stop and say so; no partial result is shown as complete. |
+| C6 | Terrain at the grid border: one-sided differences; grids in degrees converted to metres before slope and aspect | `gdaldem` leaves border cells empty, or computes them by another rule (`-compute_edges`) | Affects only the outer ring of cells. A tilted plane is exact everywhere; on one real 30 m tile the border cells differ from `gdaldem -compute_edges` by up to 6° in slope and 18° in aspect (section 12.1). |
+
+---
+
+## 11. Reference mode and Argus mode
+
+> **In plain words.** This table is the summary of the whole document: what each mode does, and
+> where the Argus choice comes from. If a result looks surprising, run it again in Reference mode;
+> the difference between the two runs is the effect of the published improvements.
+
+| Element | Reference mode | Argus mode | Source of the Argus choice |
+|---|---|---|---|
+| Surface spread | Rothermel (1972) + Albini (1976a) | Same | — |
+| Fuel models | Standard 53; regional sets (Portugal: reference document, or simulation-file variant for comparisons) | Same | — |
+| Herbaceous curing transfer (dynamic models) | $T = (1.2 - M)/0.9$, not the rounded printed form | Same | Scott and Burgan (2005) end points; BehavePlus 7.1.4 run (2.3) |
+| 10 m → 20 ft wind | ÷ 1.15 | Same | — |
+| Wind adjustment factor | FARSITE/FlamMap rule | BehavePlus rule (sheltered only if $f_c > 0.05$); Portuguese models: published factors | Andrews (2012, p. 32); Fernandes and Loureiro (2025) |
+| Wind limit | Not imposed (as BehavePlus 7) | Not imposed; head rate capped, $R_H \le U_E$ | Andrews et al. (2013) |
+| Wind–slope | Vector addition; direction of maximum spread is the full angle of the resultant (beyond 90° from upslope when a downslope wind wins) | Same | Finney (1998); Rothermel (1983) |
+| Slope and aspect | 3×3 weighted difference of the elevation grid (6.2) | Same | Horn (1981) |
+| Travel time over the grid | Sum over the cells crossed, each with its own behaviour and slope along the step; no upper limit on slope | Same | Finney (2002) |
+| Fire shape | Finney (1998), capped at 8 | Same | — |
+| Dead fuel moisture | Entered, or table estimate at ignition time, constant | Table estimate per cell and hour | Rothermel (1983) |
+| Weather in time | Constant during the run | Hourly | — |
+| Uncertainty | One deterministic run | Ensemble over forecast members (11.1) | — |
+| Label in results | "Reference mode" | "Argus mode" | — |
+| Model details (opened from the results) | Equations and options used | Same, plus each change from Reference mode used in the run, with its source | — |
+
+### 11.1 Ensembles and conditional burn probability (Argus mode)
+
+Forecast uncertainty is represented by running the deterministic model once for each member of an
+ensemble weather forecast, where the data source provides one. Each member supplies its own wind,
+temperature and humidity, and therefore its own estimated moisture. No random perturbations are
+added to inputs or results unless their distribution comes from a published source.
+
+For each cell, the **conditional burn probability** is the fraction of members in which fire reaches
+the cell within the simulated duration, given the ignition. The term follows FlamMap. There, burn
+probabilities from many random ignitions are "properly interpreted as conditional probabilities",
+because they assume that a large fire occurs (Finney 2006, p. 216). In Argus the condition is
+narrower: one given ignition, and the weather of the forecast members. Burnt area is reported as the 10th
+percentile, median and 90th percentile across members. Members whose fire reaches the edge of the
+grid are counted and reported, because their area is underestimated.
+
+---
+
+## 12. Verification
+
+> **In plain words.** A model in code is only as good as the proof that the code does what the
+> papers say. Argus checks itself in three ways:
+> 1. against worked examples and tables printed in the original reports;
+> 2. against mathematical properties the method must have (for example, a one-cell firebreak must
+>    stop the fire);
+> 3. against BehavePlus and FlamMap, run with the same inputs.
+>
+> The checks run automatically every time the code changes.
+
+### 12.1 Tests against published values
+
+Each table gives the test, the published or expected value, how closely Argus agrees, and the source.
+The inputs of every test are in the `tests/` folder of the repository.
+
+**Fuel models**
+
+| Test | Published or expected value | Agreement | Source |
+|---|---|---|---|
+| Characteristic surface-area-to-volume ratio, bulk density and relative packing ratio, models 1–13 | Values of Table 8a | Matches the printed values | Andrews (2018, p. 31) |
+| Same for the 40 Scott and Burgan models | Values of Tables 8b–8c | Matches the printed values | Andrews (2018) |
+| GR1 characteristic surface-area-to-volume ratio and bulk density | 2,054 ft⁻¹ and 0.05 lb/ft³ | Matches | Andrews (2018, Table 8b) |
+| Portuguese models: values in the code against the reference table, after unit conversion | Every value of Fernandes and Loureiro (2025, p. 4) | Every value recovered | Fernandes and Loureiro (2025) |
+| Portuguese variant: values in the code against the BehavePlus files | Every value in the files | Every value recovered | Fernandes (2025) |
+
+**Rate of spread and fire behaviour at a point**
+
+| Test | Published or expected value | Agreement | Source |
+|---|---|---|---|
+| GR1, 8% dead, 100% live moisture, no slope, 9 mi/h midflame wind | 8.2 ft/min without wind limit (0.7 ft/min with it; limit value 1.6 mi/h, not applied) | Argus 8.17 ft/min; limit value 1.63 mi/h | Andrews (2018, p. 83) |
+| Same case in BehavePlus 7.1.4 (20 ft wind 9 mi/h, wind adjustment factor 1, 8 h) | Spread distance 59.5 ch, i.e. 8.17–8.19 ft/min | Argus is 0.1% below the lower bound of that rounding range | BehavePlus 7.1.4 |
+| 13 cases: Anderson (1982) and Scott and Burgan (2005) fuel models; flat and sloping ground, wind blowing upslope; one case above the moisture of extinction | Rate of spread, fireline intensity and flame length printed by BehavePlus | Rate within 1% (0.01 ft/min); intensity within 2% (1 Btu/ft/s); flame length within 0.55 ft (BehavePlus prints whole feet) | BehavePlus 7.1.5 runs, inputs in `tests/fixtures/behaveplus-golden.json` |
+| Wind blowing downslope: strong wind; weak wind on a steep slope; opposing rates | Strong wind runs the fire downhill (180° from upslope); weak wind on a steep slope runs it uphill; the head rate rises by the difference of the wind and slope increments | Matches | Rothermel (1983, chapter IV); Finney (1998) |
+
+**Fuel moisture**
+
+| Test | Published or expected value | Agreement | Source |
+|---|---|---|---|
+| Daytime 1-h moisture: 80 °F, 20% RH, 35% north slope, exposed, August, 13:00 | 6%; 4% at 1200 ft lower on an east slope; 7% if shaded | Matches | Rothermel (1983, p. 20) |
+| Nighttime 1-h moisture: 60 °F, 50% RH, north aspect, 23:00 | 10%; 9% on a south slope 700 ft higher, weather site on a north aspect, inversion stated (Table F aspect change); 22% at 1500 ft lower under an inversion | Matches | Rothermel (1983, p. 20) |
+| Hourly series: UTC times moved to mean solar time (longitude ÷ 15 h); month taken from the solar date; hours outside the tables marked without a value | The same result as a direct table lookup for the same solar hour and month | Equal | — |
+
+**Wind**
+
+| Test | Published or expected value | Agreement | Source |
+|---|---|---|---|
+| Unsheltered wind adjustment factor from fuel bed depth, models 1–12 | BehavePlus values of Table 9 | Within 0.002 | Andrews (2012, Table 9) |
+| Crown fill portion from canopy cover and crown ratio; plain-language examples of section 5 | Tables 2 and 3; about 0.42, 0.55 and 0.10 | Within rounding | Andrews (2012, Tables 2–3) |
+
+**Fire shape**
+
+| Test | Published or expected value | Agreement | Source |
+|---|---|---|---|
+| Length-to-breadth ratio with no wind | 1.000 | Exact | Finney (1998, eq. 13) |
+| Transect rate from the parametric equations against the polar form of 7.2 | The two forms are identical | Equal to rounding error | Finney (2002, eqs. 1–4) |
+
+**Terrain**
+
+| Test | Published or expected value | Agreement | Source |
+|---|---|---|---|
+| Hand-worked 3×3 window; tilted planes facing the four directions and both diagonals; unequal cell width and height | Hand-computed values; the same slope and aspect in every cell of a plane, edges included | Exact to rounding | Horn (1981); Esri (How Slope works, How Aspect works) |
+| Real 30 m elevation tile (19 × 20 cells), interior cells, against `gdaldem` (Horn algorithm) | `gdaldem` slope and aspect | Slope within 2×10⁻⁶ degrees; aspect within 4×10⁻⁵ degrees (float rounding). Border cells differ from `gdaldem -compute_edges` by design (C6) | `gdaldem` (GDAL); elevation: ASTER GDEM Version 3 (see References) |
+
+**Grid growth engine**
+
+| Test | Published or expected value | Agreement | Source |
+|---|---|---|---|
+| Uniform flat grid: arrival time along and against the wind | Distance over the head rate and over the back rate of the point calculation | To 10⁻⁹ | Section 9.1 |
+| Step across the boundary of two fuels; diagonal and one-by-two steps; a one-by-two step blocked by a cell that cannot burn | Half-and-half sum of the two head rates; √2 and √5 cell lengths over the rate; the blocked step is not used | Matches | Sections 9.1, 9.2 |
+| Slope up to a rise of 1000 over 1 (cliffs); hourly weather in Argus mode; moisture series in Reference mode | Finite arrival times; Argus faster than Reference after the wind rises; Reference refuses the series | Matches | Sections 9.4, 11 |
+| Uniform flat grid at $L/B$ about 1, 2, 4 and 8: arrival time along each of the 16 step directions, against distance over the rate of the polar ellipse (7.2) | The exact ellipse | To 10⁻⁹; no cell is reached faster than the ellipse allows | Section 7.2; Finney (2002) |
+| Uniform flat grid with wind: arrival time along each of the 32 step directions; a 3×1 step across two fuels; shares of the cells crossed | The exact ellipse; unequal shares (1/6, 1/3, 1/3, 1/6) | To 10⁻⁹; 16 steps cannot reach the cell, 32 steps do; never slower than 16 steps | Sections 7.2, 9.2 |
+| Tilted plane (rise 12 m per 30 m cell), wind across the slope: the same, along the 16 step directions, with the ground length of 9.1 | The exact ellipse on the ground | To 10⁻⁶ (slope is stored in 32 bits) | Sections 7.2, 9.1 |
+| Very steep ground (rise of 3 over 1; a wall of 8000 m between two cells), GR7, dry fuel, no wind: Argus against Reference | Argus capped at the effective wind (5.3), Reference not | Argus arrives later than Reference; all times finite; the fire crosses the wall | Section 5.3; Andrews et al. (2013) |
+| Reference and Argus modes on a Portuguese model with its own wind adjustment factor | Each mode runs on the rate of its own point calculation | To 10⁻⁹; the two modes differ | Sections 5.2, 11 |
+
+### 12.2 Tests of the growth method
+
+Done (section 12.1):
+- uniform fuel, flat ground, constant wind: arrival time along and against the wind equals the distance
+  over the head and back rate of the point calculation;
+- steps across the boundary of two fuels, diagonal steps and one-by-two steps;
+- a non-burnable cell stops the fire, and stops a one-by-two step that crosses it;
+- arrival times along the 16 step directions equal the exact ellipse, flat and tilted ground; along all 32 with the larger stencil.
+
+Shape error of the stencil (C1). Uniform flat grid of 141 × 141 cells of 30 m, one ignition at the
+centre, fuel GR4, Reference mode. For every cell between 10 and 65 cells from the ignition, reached
+within 80% of the simulated time, the relative difference between the engine's arrival time and the
+exact time of the ellipse (distance over the rate of section 7.2) is taken. The engine is never faster
+than the ellipse.
+
+| $L/B$ | 10 m wind (km/h) | 16 steps: largest / mean | 32 steps: largest / mean |
+|---|---|---|---|
+| 1.00 | 0 | 2.7% / 1.4% | 1.3% / 0.5% |
+| 2.00 | 31.5 | 17.9% / 3.0% | 9.1% / 1.1% |
+| 3.99 | 58 | 56% / 6.4% | 32% / 2.5% |
+| 8.00 | 84.25 | 145% / 16% | 89% / 7.4% |
+
+The error grows with $L/B$: the narrower the ellipse, the faster the rate changes with direction, and
+steps up to 26.6° (16 steps) or 18.4° (32 steps) apart follow it badly. The wind speeds for $L/B$ of 4
+and 8 are extreme; 8 is the upper limit of the Finney ratio (section 7.1). The 32-step stencil roughly
+halves the error; a fire this narrow would need a method that is not limited to a grid of directions
+(section 14).
+
+Run time on a 1000 × 1000 grid (the engine's limit) over 72 hours of hourly weather in Argus mode,
+measured in Node.js on a desktop computer: about 5.2 s with 32 steps and 2.7 s with 16. On 141 × 141
+cells: 0.06–0.08 s with 16 steps and 0.09–0.15 s with 32. The time is mostly the fire behaviour
+calculation and the search; both scale with the number of cells.
+
+Planned:
+- more wind never gives a smaller fire, other inputs equal.
+
+### 12.3 Comparison with BehavePlus and FlamMap
+
+The point calculation is compared with 13 BehavePlus 7.1.5 runs in Reference mode (12.1); the
+tolerances are those of 12.1, set by the precision BehavePlus prints. Cases with wind and slope in
+different directions are still to be added. Spatial runs on a real landscape will be compared with
+FlamMap minimum travel time under the same inputs; differences will be reported in this section, not
+hidden. Portuguese fuel models are compared using the simulation-file variant (section 2.4), because
+those are the values BehavePlus and FlamMap load.
+
+---
+
+## 13. Limitations
+
+> **In plain words.** Every model leaves things out. These are the main things this one leaves out,
+> and the situations in which its answers are most likely to be wrong.
+
+- **Surface fire only.** Crown fire initiation and spread, and spotting, are not modelled. Where
+  canopy fire is likely, the results underestimate spread and intensity.
+- **Steady state.** Spread is at the steady rate for the conditions from the first moment; there is
+  no acceleration from a point ignition.
+- **No fire–atmosphere coupling.** The fire does not change the wind.
+- **Wind** is the forecast wind adjusted only vertically; terrain effects on wind speed and direction
+  are not modelled.
+- **Rothermel model.** It was developed from experiments in uniform fuel beds. Empirical models have
+  been developed specifically for shrublands, including Portuguese shrublands (Fernandes 2001;
+  Anderson et al. 2015).
+- **Moisture tables** were developed for conditions in the United States; their accuracy in other
+  regions has not been evaluated here.
+- **Fire shape** comes from experimental fires in pine needle beds with steady wind direction
+  (Anderson 1983).
+- **Fuel models** describe typical fuel beds; real fuel varies within any mapped class.
+
+---
+
+## 14. Future work
+
+Each item is added only after its source has been read and its equations checked, and each is
+switchable and listed in the results when used.
+
+- **Continuous dead fuel moisture** from the hourly weather history, with the models FARSITE uses
+  (Rothermel et al. 1986; Bradshaw et al. 1984).
+- **Crown fire:** initiation and type of crown fire (Van Wagner 1977), crown fire spread rate
+  (Rothermel 1991), and the linking of surface and crown fire models of Scott and Reinhardt (2001).
+  This needs canopy layers: canopy base height, canopy bulk density, cover and height, and foliar
+  moisture content.
+- **Fire growth not limited to a grid of directions**, to reduce the shape error of very narrow fires (12.2); perimeter expansion as in FARSITE (Finney 1998) is the reference, and any method used must be fast enough for the browser.
+- **Spotting** from burning trees (Albini 1979).
+- **Shrubland spread models** run alongside Rothermel, never replacing it silently: the generic
+  shrubland model of Anderson et al. (2015), developed from experimental fires in Australia, New
+  Zealand, Europe and South Africa; and the Portuguese shrubland model of Fernandes (2001), whose
+  author restricts its use to mild to moderate burning conditions.
+- **Grassland spread model:** the CSIRO grassland fire spread model, as an alternative for grass
+  fuels, run alongside Rothermel in the same way.
+- **Balbi operational model** (Balbi et al. 2026; Chatelon et al. 2026), a simplified physical model
+  with algebraic equations, as a clearly labelled experimental second opinion.
+- **Canopy wind:** the canopy wind model of Massman et al. (2017), evaluated by Hung et al. (2024),
+  as an alternative to the uniform-canopy assumption of section 5.2.
+- **Plausibility check:** Cruz and Alexander (2019) found that the forward spread of wildfires in
+  forests and shrublands in dry conditions is roughly 10% of the average 10 m open wind speed. Showing
+  this value next to the model result would flag large disagreements.
+- **Data assimilation:** re-weighting ensemble members against satellite fire detections.
+- **Terrain-adjusted winds** from a simplified diagnostic wind model in the spirit of WindNinja,
+  if it can be made light enough to run in the browser.
+
+---
+
+## Glossary
+
+Results are shown in metric units. The equations are computed in the US customary units of the
+original reports (section 1.4).
+
+| Term | Meaning |
+|---|---|
+| **Rate of spread** | How fast the fire front advances, in m/min or ft/min. "Head rate" is the speed of the fastest part of the front. |
+| **Fuel model** | A set of numbers describing a typical fuel bed (section 2). |
+| **Fuel load** | Mass of dry fuel per unit ground area, in t/ha. |
+| **1-h, 10-h, 100-h fuel** | Dead fuel by thickness: under 0.6 cm, 0.6 to 2.5 cm and 2.5 to 7.6 cm. The names refer to how fast each class gains or loses water. |
+| **Surface-area-to-volume ratio (SAV)** | How fine a fuel particle is. Fine needles have a high ratio and heat up fast; thick twigs have a low one. |
+| **Fuel bed depth** | Height of the surface fuel layer. |
+| **Packing ratio** | Fraction of the fuel bed volume occupied by fuel. Too loose and the flames cannot reach the next particles; too dense and air cannot get in. The *optimum packing ratio* burns best. |
+| **Moisture of extinction** | Dead fuel moisture above which the model says fire will not spread. |
+| **Dynamic fuel model** | A model in which part of the live grass and herbs is counted as dead as they cure (dry out) during the season. Static models never move load between live and dead. |
+| **Reaction intensity** | Heat released per unit area of the flaming zone, per minute. |
+| **Fireline intensity** | Heat released each second by each metre of fire front, in kW/m (Byram's intensity). |
+| **Heat per unit area** | Heat released by each square metre of ground as the flaming front passes. |
+| **Midflame wind** | Wind speed at the height of the flames, lower than the forecast wind. |
+| **Wind adjustment factor (WAF)** | Number that converts the 20 ft wind (or, in some tables, the 10 m wind) into midflame wind. |
+| **Effective wind** | The wind that, on flat ground, would produce the same spread as the actual wind and slope together. |
+| **Wind limit** | An upper bound on the wind effect proposed by Rothermel (1972), now considered too restrictive (section 5.3). |
+| **Length-to-breadth ratio** | Ratio of fire length to fire width; describes how elongated the fire is. |
+| **Slope** | How steeply the ground rises: rise over horizontal distance (0.5 is a 50% slope, about 27°). |
+| **Aspect** | The compass direction a slope faces downhill (0° north, clockwise). |
+| **Upslope** | The direction straight up the slope: the aspect plus 180°. |
+| **Eccentricity** | How stretched the fire ellipse is: 0 is a circle, close to 1 a long narrow ellipse (section 7.2). |
+| **Minimum travel time (MTT)** | Method that computes fire growth as the fastest route from the ignition to every point (section 9). |
+| **Conditional burn probability** | Share of simulations in which a place burns, assuming the ignition and conditions of the run (section 11.1). It is not the chance that a fire happens. |
+| **Ensemble** | A set of runs, each with one plausible version of the weather forecast, used to show the range of outcomes. |
+| **Reference mode / Argus mode** | Argus copying BehavePlus and FlamMap, or Argus with published improvements (section 11). |
+
+---
+
+## References
+
+- Albini, F.A. 1976a. *Computer-based models of wildland fire behavior: a user's manual.* Ogden, UT:
+  USDA Forest Service, Intermountain Forest and Range Experiment Station. 68 p.
+- Albini, F.A. 1976b. *Estimating wildfire behavior and effects.* Gen. Tech. Rep. INT-30. Ogden, UT:
+  USDA Forest Service, Intermountain Forest and Range Experiment Station. 92 p.
+- Albini, F.A. 1979. *Spot fire distance from burning trees — a predictive model.* Gen. Tech. Rep.
+  INT-56. Ogden, UT: USDA Forest Service, Intermountain Forest and Range Experiment Station.
+- Anderson, H.E. 1982. *Aids to determining fuel models for estimating fire behavior.* Gen. Tech.
+  Rep. INT-122. Ogden, UT: USDA Forest Service, Intermountain Forest and Range Experiment Station.
+- Anderson, H.E. 1983. *Predicting wind-driven wild land fire size and shape.* Res. Pap. INT-305.
+  Ogden, UT: USDA Forest Service, Intermountain Forest and Range Experiment Station.
+- Anderson, W.R.; Cruz, M.G.; Fernandes, P.M.; McCaw, L.; Vega, J.A.; Bradstock, R.A.; Fogarty, L.;
+  Gould, J.; McCarthy, G.; Marsden-Smedley, J.B.; Matthews, S.; et al. 2015. A generic,
+  empirical-based model for predicting rate of fire spread in shrublands. *International Journal of
+  Wildland Fire* 24: 443–460. https://doi.org/10.1071/WF14130
+- Andrews, P.L. 2012. *Modeling wind adjustment factor and midflame wind speed for Rothermel's
+  surface fire spread model.* Gen. Tech. Rep. RMRS-GTR-266. Fort Collins, CO: USDA Forest Service,
+  Rocky Mountain Research Station.
+- Andrews, P.L. 2018. *The Rothermel surface fire spread model and associated developments: a
+  comprehensive explanation.* Gen. Tech. Rep. RMRS-GTR-371. Fort Collins, CO: USDA Forest Service,
+  Rocky Mountain Research Station.
+- Andrews, P.L.; Cruz, M.G.; Rothermel, R.C. 2013. Examination of the wind speed limit function in
+  the Rothermel surface fire spread model. *International Journal of Wildland Fire* 22: 959–969.
+  https://doi.org/10.1071/WF12122
+- ASTER GDEM Version 3 (ASTGTM.003). NASA/METI; distributed by the NASA Land Processes Distributed Active
+  Archive Center (LP DAAC). https://doi.org/10.5067/ASTER/ASTGTM.003
+- Balbi, J.H.; Chatelon, F.J.; Cruz, M.G.; Marcelli, T.; Meradji, S.; Morvan, D.; Rossi, J.L. 2026.
+  The Balbi operational model, a simplified physical model for surface fires. Part I – modelling.
+  *International Journal of Wildland Fire.* https://doi.org/10.1071/WF25203
+- Bradshaw, L.S.; Deeming, J.E.; Burgan, R.E.; Cohen, J.D. (compilers) 1984. *The 1978 National
+  Fire-Danger Rating System: technical documentation.* Gen. Tech. Rep. INT-169. Ogden, UT: USDA Forest
+  Service, Intermountain Forest and Range Experiment Station.
+- Chatelon, F.J.; Cruz, M.G.; Balbi, J.H.; Marcelli, T.; Meradji, S.; Morvan, D.; Rossi, J.L. 2026.
+  The Balbi operational model, a simplified physical model for surface fires spread. Part II – model
+  parameterisation and evaluation. *International Journal of Wildland Fire* 35: WF25204.
+  https://doi.org/10.1071/WF25204
+- Cruz, M.G.; Alexander, M.E. 2019. The 10% wind speed rule of thumb for estimating a wildfire's
+  forward rate of spread in forests and shrublands. *Annals of Forest Science* 76: 44.
+  https://doi.org/10.1007/s13595-019-0829-8
+- Fernandes, P.A.M. 2001. Fire spread prediction in shrub fuels in Portugal. *Forest Ecology and
+  Management* 144: 67–74.
+- Fernandes, P. 2025. *Modelos nacionais de combustível: documento de referência e ficheiros para
+  simulação* (version v2). Zenodo. Licence CC BY 4.0. https://doi.org/10.5281/zenodo.15031117
+- Fernandes, P.; Gonçalves, H.; Loureiro, C.; Fernandes, M.; Costa, T.; Cruz, M.G.; Botelho, H. 2009.
+  Modelos de combustível florestal para Portugal. Conference poster, theme 3, pp. 348–354.
+- Fernandes, P.M. 2009. Combining forest structure data and fuel modelling to classify fire hazard
+  in Portugal. *Annals of Forest Science* 66: 415. https://doi.org/10.1051/forest/2009013
+- Fernandes, P.; Loureiro, C. 2021. *Modelos de combustível florestal para Portugal. Documento de
+  referência, versão de 2021.* Vila Real: Universidade de Trás-os-Montes e Alto Douro, Departamento
+  de Ciências Florestais e Arquitetura Paisagista.
+- Fernandes, P.; Loureiro, C. 2025. *Modelos nacionais de combustível florestal. Documento de
+  referência, versão de 2025.* Vila Real: Universidade de Trás-os-Montes e Alto Douro, Departamento
+  de Ciências Florestais e Arquitetura Paisagista. Distributed in Fernandes (2025).
+- Finney, M.A. 1998 (revised 2004). *FARSITE: Fire Area Simulator — model development and
+  evaluation.* Res. Pap. RMRS-RP-4. Ogden, UT: USDA Forest Service, Rocky Mountain Research Station.
+- Finney, M.A. 2002. Fire growth using minimum travel time methods. *Canadian Journal of Forest
+  Research* 32: 1420–1424. https://doi.org/10.1139/X02-068
+- Finney, M.A. 2006. An overview of FlamMap fire modeling capabilities. In: Andrews, P.L.; Butler,
+  B.W., comps. *Fuels management — how to measure success: conference proceedings*, 28–30 March 2006,
+  Portland, OR. Proceedings RMRS-P-41. Fort Collins, CO: USDA Forest Service, Rocky Mountain Research
+  Station. pp. 213–220.
+- Heinsch, F.A.; Andrews, P.L. 2010. *BehavePlus fire modeling system, version 5.0: design and
+  features.* Gen. Tech. Rep. RMRS-GTR-249. Fort Collins, CO: USDA Forest Service, Rocky Mountain
+  Research Station.
+- Horn, B.K.P. 1981. Hill shading and the reflectance map. *Proceedings of the IEEE* 69(1): 14–47.
+- Hung, W.-T.; Campbell, P.C.; Moon, Z.; Saylor, R.; Kochendorfer, J.; Lee, T.R.; Massman, W. 2024.
+  Evaluation of an in-canopy wind and wind adjustment factor model for wildfire spread applications
+  across scales. *Journal of Advances in Modeling Earth Systems.* https://doi.org/10.1029/2024MS004300
+- Massman, W.J.; Forthofer, J.M.; Finney, M.A. 2017. An improved canopy wind model for predicting wind
+  adjustment factors and wildland fire behavior. *Canadian Journal of Forest Research* 47: 594–603.
+  https://doi.org/10.1139/cjfr-2016-0354
+- Nelson, R.M., Jr. 2000. Prediction of diurnal change in 10-h fuel stick moisture content. *Canadian
+  Journal of Forest Research* 30: 1071–1087.
+- Open-Meteo. *Weather Forecast API documentation.* https://open-meteo.com/en/docs (consulted
+  11 December 2026).
+- Rothermel, R.C. 1972. *A mathematical model for predicting fire spread in wildland fuels.* Res. Pap.
+  INT-115. Ogden, UT: USDA Forest Service, Intermountain Forest and Range Experiment Station.
+- Rothermel, R.C. 1983. *How to predict the spread and intensity of forest and range fires.* Gen.
+  Tech. Rep. INT-143. Ogden, UT: USDA Forest Service, Intermountain Forest and Range Experiment
+  Station.
+- Rothermel, R.C. 1991. *Predicting behavior and size of crown fires in the Northern Rocky
+  Mountains.* Res. Pap. INT-438. Ogden, UT: USDA Forest Service, Intermountain Research Station.
+- Rothermel, R.C.; Wilson, R.A., Jr.; Morris, G.A.; Sackett, S.S. 1986. *Modeling moisture content of
+  fine dead wildland fuels: input to the BEHAVE fire prediction system.* Res. Pap. INT-359. Ogden, UT:
+  USDA Forest Service, Intermountain Research Station.
+- Scott, J.H.; Burgan, R.E. 2005. *Standard fire behavior fuel models: a comprehensive set for use
+  with Rothermel's surface fire spread model.* Gen. Tech. Rep. RMRS-GTR-153. Fort Collins, CO: USDA
+  Forest Service, Rocky Mountain Research Station.
+- Scott, J.H.; Reinhardt, E.D. 2001. *Assessing crown fire potential by linking models of surface and
+  crown fire behavior.* Res. Pap. RMRS-RP-29. Fort Collins, CO: USDA Forest Service, Rocky Mountain
+  Research Station. 59 p.
+- Van Wagner, C.E. 1977. Conditions for the start and spread of crown fire. *Canadian Journal of
+  Forest Research* 7: 23–34.
+
+The works cited only as future work (Albini 1979; Bradshaw et al. 1984; Rothermel 1991; Rothermel et
+al. 1986; Scott and Reinhardt 2001; Van Wagner 1977) have been obtained in the original. No equation
+or value is taken from them yet; each will be checked against the original before use.
+
+Works cited through other sources, without being consulted in the original for this document. The
+full citation is as printed in the source named in brackets.
+
+- Albini, F.A.; Baughman, R.G. 1979. *Estimating windspeeds for predicting wildland fire behavior.* Res.
+  Pap. INT-221. Ogden, UT: USDA Forest Service, Intermountain Forest and Range Experiment Station.
+  12 p. [Andrews 2012]
+- Alexander, M.E. 1985. Estimating the length-to-breadth ratio of elliptical forest fire patterns. In:
+  *Proceedings of the 8th Conference on Fire and Forest Meteorology*, pp. 287–304. [Finney 1998]
+- Anderson, H.E. 1969. *Heat transfer and fire spread.* Res. Pap. INT-69. Ogden, UT: USDA Forest
+  Service, Intermountain Forest and Range Experiment Station. 20 p. [Andrews 2018]
+- Burgan, R.E. 1979. Andrews (2018) lists two works of 1979 by this author (Res. Pap. INT-226 on live
+  fuel moisture; Gen. Tech. Rep. INT-61 on a calculator manual) and does not say which one Table 7
+  credits; not resolved.
+- Byram, G.M. 1959. Combustion of forest fuels. In: Davis, K.P., ed. *Forest fire: control and use*,
+  chapter 3. New York: McGraw-Hill. [Finney 1998]
+- Catchpole, E.A.; deMestre, N.J.; Gill, A.M. 1982. Intensity of fire at its perimeter. *Australian
+  Forest Research* 12: 47–54. [Andrews 2018]
+- Gould, J.S.; McCaw, W.L.; Cheney, N.P.; Ellis, P.F.; Knight, I.K.; Sullivan, A.L. 2007. *Project
+  Vesta: fire in dry eucalypt forest: fuel structure, fuel dynamics and fire behaviour.* Ensis-CSIRO,
+  Canberra, and Department of Environment and Conservation, Perth. [Fernandes et al. 2009]
+- Sá, A.C.L.; Benali, A.; Aparicio, B.A.; Bruni, C.; Mota, C.; Pereira, J.M.C.; Fernandes, P.M. 2023. A
+  method to produce a flexible and customized fuel models dataset. *MethodsX* 10: 102218.
+  [Fernandes and Loureiro 2025]
+- Turner, J.A.; Lawson, B.D. 1978. *Weather in the Canadian Forest Fire Danger Rating System: a user's
+  guide to national standards and practices.* Information Report BC-X-177. Victoria, BC: Environment
+  Canada, Canadian Forest Service, Pacific Forest Research Centre. [Andrews 2012]

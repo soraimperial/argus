@@ -1,0 +1,20 @@
+{
+  "format": "argus-moisture-scenarios",
+  "version": 1,
+  "name": "Standard dead and live fuel moisture scenarios",
+  "source": "Scott, J.H.; Burgan, R.E. 2005. Standard fire behavior fuel models. USDA Forest Service Gen. Tech. Rep. RMRS-GTR-153, Tables 3 and 4.",
+  "licence": "Public domain (US Government work)",
+  "units": { "moisture": "percent of dry weight" },
+  "dead": {
+    "D1": { "label": "Very low", "h1": 3, "h10": 4, "h100": 5 },
+    "D2": { "label": "Low", "h1": 6, "h10": 7, "h100": 8 },
+    "D3": { "label": "Moderate", "h1": 9, "h10": 10, "h100": 11 },
+    "D4": { "label": "High", "h1": 12, "h10": 13, "h100": 14 }
+  },
+  "live": {
+    "L1": { "label": "Fully cured (very low)", "herb": 30, "woody": 60 },
+    "L2": { "label": "Two-thirds cured (low)", "herb": 60, "woody": 90 },
+    "L3": { "label": "One-third cured (moderate)", "herb": 90, "woody": 120 },
+    "L4": { "label": "Fully green, uncured (high)", "herb": 120, "woody": 150 }
+  }
+}

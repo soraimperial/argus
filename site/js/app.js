@@ -3,12 +3,17 @@ import { makeT, applyTranslations, compass, LANGS } from './i18n.js';
 import { loadRegion, toRasterSource } from './layers.js';
 import { getForecast, currentHourIndex } from './weather.js';
 import { gridAround } from './geo.js';
-import { arrivalPixels, probabilityPixels, hourColours, rampColour } from './render.js';
-import { percentiles } from './engine.js';
+import { arrivalPixels, hourColours } from './render.js';
+import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds } from './simulation.js';
 import { fetchJson } from './net.js';
 import * as store from './storage.js';
 
 const REGION = 'portugal';
+const DATA = Object.freeze({
+  portugalFuels: new URL('../../regions/portugal/fuels.json', import.meta.url).href,
+  scottBurgan: new URL('../../fuels/scott-burgan-2005.json', import.meta.url).href,
+  scenarios: new URL('../../tables/scott-burgan-2005-moisture-scenarios.json', import.meta.url).href,
+});
 // Simulated area grows with the duration: 3 h = 6 km wide, 24 h = 36 km wide.
 const GRIDS = Object.freeze({
   3: { nx: 240, ny: 240, cs: 25 }, 6: { nx: 300, ny: 300, cs: 40 },
@@ -22,7 +27,7 @@ const state = {
   dicts: {}, lang: 'en', t: (k) => k, theme: 'dark',
   region: null, layers: [], map: null, marker: null,
   point: null, weather: null, weatherCtrl: null,
-  worker: null, jobId: 0, running: false, result: null, view: 'arrival', imageUrl: null,
+  worker: null, jobId: 0, running: false, result: null, imageUrl: null, choices: null,
 };
 
 function setStatus(text, isError = false) {
@@ -50,6 +55,8 @@ function setLang(lang) {
   renderLayerList();
   renderThemeButton();
   if (state.weather) renderWeather();
+  if (state.choices) groupLabels();
+  renderChoiceNotes();
   if (state.result) renderResult();
   store.save('lang', state.lang);
 }
@@ -166,28 +173,82 @@ function newWorker() {
   return w;
 }
 
+function currentMode() {
+  const r = document.querySelector('input[name="mode"]:checked');
+  return r && r.value === 'argus' ? 'argus' : 'reference';
+}
+
+function renderChoiceNotes() {
+  $('mode-note').textContent = state.t(currentMode() === 'argus' ? 'sim.mode_note_argus' : 'sim.mode_note_reference');
+  if (state.choices) {
+    $('moisture-values').textContent = state.t('sim.moisture_values', moisturePercents(state.choices.scenarios, $('sim-dead').value, $('sim-live').value));
+  }
+}
+
+function fillChoices() {
+  const fuelSel = $('sim-fuel');
+  const groups = new Map();
+  for (const f of state.choices.fuels) {
+    if (!groups.has(f.group)) { const g = document.createElement('optgroup'); g.dataset.group = f.group; groups.set(f.group, g); fuelSel.append(g); }
+    const o = el('option', `${f.code} (${f.number})`);
+    o.value = f.id;
+    groups.get(f.group).append(o);
+  }
+  for (const [id, sel] of [['dead', $('sim-dead')], ['live', $('sim-live')]]) {
+    for (const key of Object.keys(state.choices.scenarios[id])) {
+      const sc = state.choices.scenarios[id][key];
+      const o = el('option', id === 'dead' ? `${key} (${sc.h1}/${sc.h10}/${sc.h100} %)` : `${key} (${sc.herb}/${sc.woody} %)`);
+      o.value = key;
+      sel.append(o);
+    }
+  }
+  const pick = (sel, saved) => { if ([...sel.options].some((o) => o.value === saved)) sel.value = saved; };
+  pick(fuelSel, store.load('sim.fuel', 'scott-burgan:GR4'));
+  pick($('sim-dead'), store.load('sim.dead', 'D2'));
+  pick($('sim-live'), store.load('sim.live', 'L2'));
+  $('sim-notrees').checked = store.load('sim.notrees', false) === true;
+  const mode = store.load('sim.mode', 'reference');
+  for (const r of document.querySelectorAll('input[name="mode"]')) r.checked = r.value === mode;
+  if (!document.querySelector('input[name="mode"]:checked')) document.querySelector('input[name="mode"]').checked = true;
+}
+
+function groupLabels() {
+  for (const g of document.querySelectorAll('#sim-fuel optgroup')) g.label = state.t('sim.fuel_group_' + g.dataset.group);
+}
+
 function runSimulation() {
   if (state.running || !state.point || !state.weather) return;
-  const hours = Number($('sim-hours').value), runs = Number($('sim-runs').value);
+  if (!state.choices) { setStatus(state.t('sim.data_error', { detail: state.dataError || '' }), true); return; }
+  const hours = Number($('sim-hours').value);
   const w = state.weather, i0 = currentHourIndex(w.time);
-  if (i0 < 0 || i0 + hours > w.time.length) { setStatus(state.t('sim.no_weather'), true); return; }
   const size = GRIDS[hours];
-  if (!size) { setStatus(state.t('sim.no_weather'), true); return; }
+  if (!size || i0 < 0 || i0 + hours > w.time.length) { setStatus(state.t('sim.no_weather'), true); return; }
   const { nx, ny, cs } = size;
-  const grid = gridAround(state.point.lon, state.point.lat, nx, ny, cs);
-  const slice = (a) => a.slice(i0, i0 + hours);
-  const args = {
-    Z: new Float64Array(nx * ny), fuel: new Float64Array(nx * ny).fill(1), nx, ny, cs, src: [grid.centreCell],
-    speed: slice(w.speed), wdir: slice(w.wdir), rh: slice(w.rh), hours, runs, seed: 1, budgetMs: BUDGET_MS,
-  };
+  let grid;
+  try {
+    grid = gridAround(state.point.lon, state.point.lat, nx, ny, cs);
+  } catch {
+    setStatus(state.t('sim.too_far_north'), true);
+    return;
+  }
+  const choice = { mode: currentMode(), fuelId: $('sim-fuel').value, dead: $('sim-dead').value, live: $('sim-live').value, hours, noTrees: $('sim-notrees').checked };
+  let args;
+  try {
+    args = buildJob({ choice, choices: state.choices, grid: { nx, ny, cs, centreCell: grid.centreCell }, weather: w, startIndex: i0 });
+  } catch (err) {
+    setStatus(state.t('engine.error.INVALID_INPUT', { detail: err.message }), true);
+    return;
+  }
+  args.budgetMs = BUDGET_MS;
+  for (const [k, v] of [['mode', choice.mode], ['fuel', choice.fuelId], ['dead', choice.dead], ['live', choice.live], ['notrees', choice.noTrees]]) store.save('sim.' + k, v);
   if (!state.worker) state.worker = newWorker();
   state.jobId += 1;
   state.running = true;
-  state.pending = { grid, hours, runs, nx, ny, start: w.time[i0] };
+  state.pending = { grid, hours, nx, ny, cs, start: w.time[i0] };
   $('sim-run').disabled = true;
   $('sim-cancel').hidden = false;
-  setStatus(state.t('sim.running', { runs }));
-  state.worker.postMessage({ id: state.jobId, kind: 'ensembleDetail', args });
+  setStatus(state.t('sim.running'));
+  state.worker.postMessage({ id: state.jobId, kind: 'rothermel', args });
 }
 
 function finishRun() {
@@ -204,18 +265,21 @@ function onWorkerMessage(e) {
     setStatus(state.t('engine.error.' + msg.code, { detail: msg.detail }), true);
     return;
   }
-  state.result = { ...state.pending, ...msg.result };
-  setStatus(touchesEdge(state.result.prob, state.result.nx, state.result.ny) ? state.t('sim.edge') : '');
+  state.result = { ...state.pending, T: msg.result };
+  setStatus(reachedEdge(state.result.T, state.result.nx, state.result.ny) ? state.t('sim.edge') : '');
   renderResult();
-  const c = state.result.grid.corners;
-  state.map.fitBounds([c[3], c[1]], { padding: 40, maxZoom: 14, duration: 600 });
+  zoomToFire();
 }
 
-/** True if any run burnt a cell on the border: the fire would have continued outside the simulated area. */
-function touchesEdge(prob, nx, ny) {
-  for (let x = 0; x < nx; x++) if (prob[x] > 0 || prob[(ny - 1) * nx + x] > 0) return true;
-  for (let y = 0; y < ny; y++) if (prob[y * nx] > 0 || prob[y * nx + nx - 1] > 0) return true;
-  return false;
+/** Zooms the map to the burnt area, with some room around it. */
+function zoomToFire() {
+  const r = state.result;
+  const box = burntBounds(r.T, r.nx, r.ny);
+  if (!box) return;
+  const [[west, north], [east], [, south]] = r.grid.corners;
+  const lon = (x) => west + (x / r.nx) * (east - west);
+  const lat = (y) => north - (y / r.ny) * (north - south);
+  state.map.fitBounds([[lon(box.x0), lat(box.y1 + 1)], [lon(box.x1 + 1), lat(box.y0)]], { padding: 60, maxZoom: 15, duration: 600 });
 }
 
 function cancelSimulation() {
@@ -230,36 +294,25 @@ function cancelSimulation() {
 function renderResult() {
   const r = state.result;
   const { nx, ny } = r;
-  const px = state.view === 'probability' ? probabilityPixels(r.prob, nx, ny) : arrivalPixels(r.central, nx, ny, r.hours);
-  drawOverlay(px, nx, ny, r.grid.corners);
-
+  drawOverlay(arrivalPixels(r.T, nx, ny, r.hours), nx, ny, r.grid.corners);
   const legend = $('legend');
   legend.replaceChildren();
-  if (state.view === 'probability') {
-    for (const p of [0.1, 0.5, 0.9]) {
-      const sw = el('span', undefined, 'sw');
-      sw.style.background = `rgb(${rampColour(p).join(',')})`;
-      legend.append(sw, el('span', `${Math.round(p * 100)}%`, 'lab'));
-    }
-  } else {
-    // Long runs: show five steps instead of one swatch per hour.
-    const cols = hourColours(r.hours);
-    const steps = r.hours <= 6 ? cols.map((_, h) => h)
-      : [...new Set([0, r.hours / 4, r.hours / 2, (3 * r.hours) / 4, r.hours - 1].map((h) => Math.round(h)))];
-    for (const h of steps) {
-      const sw = el('span', undefined, 'sw');
-      sw.style.background = `rgb(${cols[h].join(',')})`;
-      legend.append(sw, el('span', `${h + 1} h`, 'lab'));
-    }
+  // Long runs: show five steps instead of one swatch per hour.
+  const cols = hourColours(r.hours);
+  const steps = r.hours <= 6 ? cols.map((_, h) => h)
+    : [...new Set([0, r.hours / 4, r.hours / 2, (3 * r.hours) / 4, r.hours - 1].map((h) => Math.round(h)))];
+  for (const h of steps) {
+    const sw = el('span', undefined, 'sw');
+    sw.style.background = `rgb(${cols[h].join(',')})`;
+    legend.append(sw, el('span', state.t('sim.hours_mark', { n: h + 1 }), 'lab'));
   }
-
   const rows = $('result-rows');
   rows.replaceChildren();
-  const nf = new Intl.NumberFormat(state.lang, { maximumFractionDigits: 0 });
+  const nf = new Intl.NumberFormat(state.lang, { maximumFractionDigits: 1 });
+  const area = burntAreaPerHour(r.T, r.hours, r.cs);
   for (let h = 0; h < r.hours; h++) {
-    const q = percentiles(r.areas.map((a) => a[h]));
     const tr = el('tr');
-    tr.append(el('td', `+${h + 1} h`), el('td', nf.format(q.p10)), el('td', nf.format(q.p50)), el('td', nf.format(q.p90)));
+    tr.append(el('td', state.t('sim.hours_after', { n: h + 1 })), el('td', nf.format(area[h])));
     rows.append(tr);
   }
   $('result').hidden = false;
@@ -297,6 +350,14 @@ async function init() {
   state.region = loaded.region;
   state.layers = loaded.layers;
 
+  try {
+    const [pt, sb, sc] = await Promise.all([DATA.portugalFuels, DATA.scottBurgan, DATA.scenarios].map((u) => fetchJson(u, { timeoutMs: 10000 })));
+    state.choices = loadChoices([{ group: 'portugal', file: pt, variant: 'simulation-files' }, { group: 'scott-burgan', file: sb }], sc);
+    fillChoices();
+  } catch (err) {
+    console.error(err);
+    state.dataError = String((err && err.message) || err);
+  }
   setTheme(store.load('theme', 'dark'));
 
   if (!ml) throw new Error('map library did not load');
@@ -317,9 +378,9 @@ async function init() {
   $('theme').addEventListener('click', () => setTheme(state.theme === 'dark' ? 'light' : 'dark'));
   $('sim-run').addEventListener('click', runSimulation);
   $('sim-cancel').addEventListener('click', cancelSimulation);
-  for (const r of document.querySelectorAll('input[name="view"]')) {
-    r.addEventListener('change', () => { state.view = r.value; if (state.result) renderResult(); });
-  }
+  for (const r of document.querySelectorAll('input[name="mode"]')) r.addEventListener('change', renderChoiceNotes);
+  for (const id of ['sim-dead', 'sim-live']) $(id).addEventListener('change', renderChoiceNotes);
+  if (state.dataError) setStatus(state.t('sim.data_error', { detail: state.dataError }), true);
 }
 
 init().catch((err) => {

@@ -27,6 +27,13 @@ test('weather: good answer, gaps filled, bad answers refused', () => {
   assert.equal(currentHourIndex([0], 9e9), -1);
 });
 
+test('weather: elevation of the weather point is kept, never guessed', () => {
+  assert.equal(parseForecast({ ...hourly(3), elevation: 412.5 }).elevation, 412.5);
+  assert.equal(parseForecast({ ...hourly(3), elevation: 0 }).elevation, 0);
+  assert.equal(parseForecast(hourly(3)).elevation, null);
+  for (const bad of ['412', NaN, null, 99999, -9999, Infinity]) assert.equal(parseForecast({ ...hourly(3), elevation: bad }).elevation, null);
+});
+
 test('translations: lookup, fallback, placeholders, compass', () => {
   const t = makeT({ a: { b: 'Olá {name}' } }, { a: { c: 'fallback' } });
   assert.equal(t('a.b', { name: 'Ana' }), 'Olá Ana');

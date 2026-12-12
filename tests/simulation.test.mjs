@@ -1,0 +1,97 @@
+// Page helpers for a Rothermel run: choices from the data files, the worker job, burnt area, edge check, bad input.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds, HOURS } from '../site/js/simulation.js';
+import { simulateRothermel } from '../site/js/engine.js';
+
+const read = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url)));
+const files = () => [
+  { group: 'portugal', file: read('regions/portugal/fuels.json'), variant: 'simulation-files' },
+  { group: 'scott-burgan', file: read('fuels/scott-burgan-2005.json') },
+];
+const scenarios = () => read('tables/scott-burgan-2005-moisture-scenarios.json');
+const choices = loadChoices(files(), scenarios());
+const grid = { nx: 31, ny: 31, cs: 30, centreCell: [15, 15] };
+const T0 = Date.UTC(2026, 6, 15, 10); // 15 July 2026, 10:00 UTC
+const weather = { time: Array.from({ length: 48 }, (_, i) => T0 + i * 3600e3), speed: Array(48).fill(15), wdir: Array(48).fill(270) };
+const choice = { mode: 'reference', fuelId: 'scott-burgan:GR4', dead: 'D2', live: 'L2', hours: 3, noTrees: false };
+
+test('choices: Portuguese and Scott and Burgan models, ids unique, scenarios checked', () => {
+  const ids = choices.fuels.map((f) => f.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(choices.fuels.filter((f) => f.group === 'portugal').length, 18);
+  assert.equal(choices.fuels.filter((f) => f.group === 'scott-burgan').length, 40);
+  assert.ok(ids.includes('portugal:M-ESC') && ids.includes('scott-burgan:GR4'));
+  assert.deepEqual(moisturePercents(choices.scenarios, 'D2', 'L2'), { h1: 6, h10: 7, h100: 8, herb: 60, woody: 90 });
+});
+
+test('choices: a bad file is refused whole', () => {
+  const bad = files(); bad[1].file.models[0].depth = -1;
+  assert.throws(() => loadChoices(bad, scenarios()), /refused/);
+  assert.throws(() => loadChoices([], scenarios()), /no fuel model files/);
+  assert.throws(() => loadChoices([{ group: '', file: read('fuels/scott-burgan-2005.json') }], scenarios()));
+  assert.throws(() => loadChoices([files()[1], files()[1]], scenarios()), /twice/);
+  const s = scenarios(); s.dead.D1.h1 = 0;
+  assert.throws(() => loadChoices(files(), s));
+  assert.throws(() => loadChoices(files(), null));
+});
+
+test('job: the worker runs it, in both modes, and the ignition burns first', () => {
+  for (const mode of ['reference', 'argus']) {
+    const job = buildJob({ choice: { ...choice, mode }, choices, grid, weather, startIndex: 2 });
+    assert.equal(job.month, 7);
+    assert.equal(job.weather.wind10Kmh.length, 3);
+    const T = simulateRothermel(job);
+    assert.equal(T[15 * 31 + 15], 0);
+    assert.ok(T[15 * 31 + 17] > 0 && T[15 * 31 + 17] < 1e9, mode);
+  }
+});
+
+test('job: bad input is refused with a clear message', () => {
+  const ok = { choice, choices, grid, weather, startIndex: 0 };
+  const cases = [
+    { ...ok, choice: { ...choice, mode: 'fast' } }, { ...ok, choice: { ...choice, hours: 5 } }, { ...ok, choice: { ...choice, noTrees: 'no' } }, { ...ok, choice: { ...choice, noTrees: undefined } }, { ...ok, choice: { ...choice, fuelId: 'x' } },
+    { ...ok, choice: { ...choice, dead: 'D9' } }, { ...ok, choice: null }, { ...ok, grid: null }, { ...ok, grid: { ...grid, cs: 0 } },
+    { ...ok, startIndex: -1 }, { ...ok, startIndex: 46 }, { ...ok, startIndex: 1.5 }, { ...ok, weather: null },
+    { ...ok, weather: { ...weather, time: [Number.NaN, 1, 2, 3, 4] } },
+  ];
+  for (const c of cases) assert.throws(() => buildJob(c), (e) => e instanceof Error, JSON.stringify(Object.keys(c)));
+  assert.deepEqual(HOURS, [3, 6, 12, 24]);
+});
+
+test('burnt area: cumulative hectares from arrival times; never-reached and bad values are not counted', () => {
+  const T = Float64Array.from([0, 30, 60, 61, 119, 120, 121, 1e9, NaN, -5]);
+  const a = burntAreaPerHour(T, 3, 100); // 1 ha per cell
+  assert.deepEqual(Array.from(a), [3, 6, 7]); // 0, 30, 60 in hour 1; 61, 119, 120 in hour 2; 121 in hour 3
+  assert.throws(() => burntAreaPerHour(null, 3, 100));
+  assert.throws(() => burntAreaPerHour(T, 0, 100));
+  assert.throws(() => burntAreaPerHour(T, 3, 0));
+});
+
+test('edge check: finds a burnt cell on any side, ignores the inside', () => {
+  const n = 5, never = () => new Float64Array(n * n).fill(1e9);
+  const inside = never(); inside[2 * n + 2] = 0;
+  assert.equal(reachedEdge(inside, n, n), false);
+  for (const i of [0, 4, 20, 24, 2, 22, 10, 14]) { const T = never(); T[i] = 10; assert.equal(reachedEdge(T, n, n), true, `cell ${i}`); }
+  assert.throws(() => reachedEdge(never(), 4, 4));
+  assert.throws(() => reachedEdge(null, 5, 5));
+});
+
+test('a Portuguese model with a second wind adjustment for no trees runs in both modes, and the choice changes the fire', () => {
+  const run = (mode, noTrees) => simulateRothermel(buildJob({ choice: { ...choice, mode, fuelId: 'portugal:V-MMa', noTrees }, choices, grid, weather, startIndex: 0 }));
+  for (const mode of ['reference', 'argus']) {
+    const withTrees = run(mode, false), without = run(mode, true);
+    assert.equal(withTrees[15 * 31 + 15], 0);
+    if (mode === 'argus') assert.notEqual(withTrees[15 * 31 + 20], without[15 * 31 + 20]);
+  }
+});
+
+test('burnt bounds: the box around reached cells; null when nothing burnt', () => {
+  const n = 6, T = new Float64Array(n * n).fill(1e9);
+  assert.equal(burntBounds(T, n, n), null);
+  T[2 * n + 1] = 0; T[4 * n + 3] = 90; T[3 * n + 5] = 200;
+  assert.deepEqual(burntBounds(T, n, n), { x0: 1, x1: 5, y0: 2, y1: 4 });
+  assert.throws(() => burntBounds(T, 5, 5));
+  assert.throws(() => burntBounds(null, 6, 6));
+});

@@ -1,0 +1,540 @@
+{
+ "format": "argus-fuel-models",
+ "version": 1,
+ "name": "Portuguese fuel models",
+ "source": "Fernandes and Loureiro (2025), Modelos nacionais de combustivel florestal, documento de referencia, p. 4, https://doi.org/10.5281/zenodo.15031117",
+ "licence": "CC BY 4.0",
+ "typeSource": "Fernandes (2025), BehavePlus files",
+ "units": {
+  "depth": "m",
+  "load": "t/ha",
+  "sav": "1/m",
+  "heat": "kJ/kg",
+  "mx": "%"
+ },
+ "models": [
+  {
+   "code": "F-RAC",
+   "number": 214,
+   "type": "static",
+   "depth": 0.05,
+   "load": {
+    "h1": 3.75,
+    "h10": 2.0,
+    "h100": 1.0,
+    "woody": 1.18,
+    "herb": 0.0
+   },
+   "sav": {
+    "h1": 6500.0,
+    "herb": null,
+    "woody": 4500.0
+   },
+   "heat": {
+    "dead": 20500.0,
+    "live": 20500.0
+   },
+   "mx": 28.0,
+   "waf": {
+    "value": 0.15
+   }
+  },
+  {
+   "code": "F-FOL",
+   "number": 212,
+   "type": "static",
+   "depth": 0.15,
+   "load": {
+    "h1": 2.67,
+    "h10": 1.27,
+    "h100": 0.69,
+    "woody": 1.16,
+    "herb": 0.0
+   },
+   "sav": {
+    "h1": 4500.0,
+    "herb": null,
+    "woody": 5000.0
+   },
+   "heat": {
+    "dead": 20500.0,
+    "live": 20500.0
+   },
+   "mx": 25.0,
+   "waf": {
+    "value": 0.2,
+    "novToApr": 0.3
+   }
+  },
+  {
+   "code": "F-PIN",
+   "number": 213,
+   "type": "static",
+   "depth": 0.1,
+   "load": {
+    "h1": 6.5,
+    "h10": 1.5,
+    "h100": 0.0,
+    "woody": 0.0,
+    "herb": 0.0
+   },
+   "sav": {
+    "h1": 5500.0,
+    "herb": null,
+    "woody": null
+   },
+   "heat": {
+    "dead": 20500.0,
+    "live": 20500.0
+   },
+   "mx": 45.0,
+   "waf": {
+    "value": 0.25
+   }
+  },
+  {
+   "code": "F-EUC",
+   "number": 211,
+   "type": "static",
+   "depth": 0.32,
+   "load": {
+    "h1": 4.63,
+    "h10": 2.96,
+    "h100": 1.27,
+    "woody": 1.12,
+    "herb": 0.0
+   },
+   "sav": {
+    "h1": 4200.0,
+    "herb": null,
+    "woody": 5000.0
+   },
+   "heat": {
+    "dead": 21000.0,
+    "live": 21000.0
+   },
+   "mx": 26.0,
+   "waf": {
+    "value": 0.3
+   }
+  },
+  {
+   "code": "M-CAD",
+   "number": 221,
+   "type": "static",
+   "depth": 0.63,
+   "load": {
+    "h1": 4.54,
+    "h10": 1.87,
+    "h100": 0.61,
+    "woody": 9.08,
+    "herb": 0.0
+   },
+   "sav": {
+    "h1": 6000.0,
+    "herb": null,
+    "woody": 5000.0
+   },
+   "heat": {
+    "dead": 20000.0,
+    "live": 20000.0
+   },
+   "mx": 30.0,
+   "waf": {
+    "value": 0.2,
+    "novToApr": 0.3
+   }
+  },
+  {
+   "code": "M-ESC",
+   "number": 222,
+   "type": "static",
+   "depth": 0.5,
+   "load": {
+    "h1": 5.65,
+    "h10": 1.5,
+    "h100": 0.48,
+    "woody": 7.89,
+    "herb": 0.0
+   },
+   "sav": {
+    "h1": 5000.0,
+    "herb": null,
+    "woody": 5500.0
+   },
+   "heat": {
+    "dead": 20500.0,
+    "live": 20500.0
+   },
+   "mx": 25.0,
+   "waf": {
+    "value": 0.2
+   }
+  },
+  {
+   "code": "M-PIN",
+   "number": 227,
+   "type": "static",
+   "depth": 0.5,
+   "load": {
+    "h1": 7.21,
+    "h10": 3.0,
+    "h100": 0.0,
+    "woody": 6.89,
+    "herb": 0.0
+   },
+   "sav": {
+    "h1": 5500.0,
+    "herb": null,
+    "woody": 6000.0
+   },
+   "heat": {
+    "dead": 21000.0,
+    "live": 21000.0
+   },
+   "mx": 40.0,
+   "waf": {
+    "value": 0.2
+   }
+  },
+  {
+   "code": "M-EUC",
+   "number": 223,
+   "type": "static",
+   "depth": 0.64,
+   "load": {
+    "h1": 8.37,
+    "h10": 3.81,
+    "h100": 0.0,
+    "woody": 4.51,
+    "herb": 0.0
+   },
+   "sav": {
+    "h1": 4700.0,
+    "herb": null,
+    "woody": 5000.0
+   },
+   "heat": {
+    "dead": 21000.0,
+    "live": 21000.0
+   },
+   "mx": 32.0,
+   "waf": {
+    "value": 0.2
+   }
+  },
+  {
+   "code": "M-EUCd",
+   "number": 224,
+   "type": "static",
+   "depth": 0.4,
+   "load": {
+    "h1": 1.37,
+    "h10": 2.89,
+    "h100": 1.59,
+    "woody": 1.84,
+    "herb": 0.0
+   },
+   "sav": {
+    "h1": 4500.0,
+    "herb": null,
+    "woody": 5000.0
+   },
+   "heat": {
+    "dead": 21000.0,
+    "live": 21000.0
+   },
+   "mx": 26.0,
+   "waf": {
+    "value": 0.3
+   }
+  },
+  {
+   "code": "M-H",
+   "number": 226,
+   "type": "dynamic",
+   "depth": 0.1,
+   "load": {
+    "h1": 2.71,
+    "h10": 1.0,
+    "h100": 0.0,
+    "woody": 0.1,
+    "herb": 0.66
+   },
+   "sav": {
+    "h1": 5500.0,
+    "herb": 8000.0,
+    "woody": 4500.0
+   },
+   "heat": {
+    "dead": 20500.0,
+    "live": 20500.0
+   },
+   "mx": 30.0,
+   "waf": {
+    "value": 0.2
+   }
+  },
+  {
+   "code": "M-F",
+   "number": 225,
+   "type": "dynamic",
+   "depth": 0.3,
+   "load": {
+    "h1": 4.5,
+    "h10": 1.5,
+    "h100": 0.5,
+    "woody": 0.48,
+    "herb": 2.35
+   },
+   "sav": {
+    "h1": 6000.0,
+    "herb": 8000.0,
+    "woody": 4500.0
+   },
+   "heat": {
+    "dead": 19500.0,
+    "live": 19500.0
+   },
+   "mx": 35.0,
+   "waf": {
+    "value": 0.2
+   }
+  },
+  {
+   "code": "V-MAb",
+   "number": 234,
+   "type": "static",
+   "depth": 0.5,
+   "load": {
+    "h1": 6.0,
+    "h10": 0.5,
+    "h100": 0.0,
+    "woody": 7.5,
+    "herb": 0.0
+   },
+   "sav": {
+    "h1": 4500.0,
+    "herb": null,
+    "woody": 4500.0
+   },
+   "heat": {
+    "dead": 21000.0,
+    "live": 21000.0
+   },
+   "mx": 35.0,
+   "waf": {
+    "value": 0.3,
+    "noTrees": 0.35
+   }
+  },
+  {
+   "code": "V-MAa",
+   "number": 233,
+   "type": "static",
+   "depth": 1.05,
+   "load": {
+    "h1": 9.5,
+    "h10": 2.5,
+    "h100": 0.0,
+    "woody": 14.5,
+    "herb": 0.0
+   },
+   "sav": {
+    "h1": 3500.0,
+    "herb": null,
+    "woody": 4000.0
+   },
+   "heat": {
+    "dead": 21000.0,
+    "live": 21000.0
+   },
+   "mx": 35.0,
+   "waf": {
+    "value": 0.4,
+    "noTrees": 0.45
+   }
+  },
+  {
+   "code": "V-MMb",
+   "number": 237,
+   "type": "static",
+   "depth": 0.9,
+   "load": {
+    "h1": 4.0,
+    "h10": 0.5,
+    "h100": 0.0,
+    "woody": 7.0,
+    "herb": 0.0
+   },
+   "sav": {
+    "h1": 3000.0,
+    "herb": null,
+    "woody": 3000.0
+   },
+   "heat": {
+    "dead": 20500.0,
+    "live": 20500.0
+   },
+   "mx": 20.0,
+   "waf": {
+    "value": 0.3,
+    "noTrees": 0.35
+   }
+  },
+  {
+   "code": "V-MMa",
+   "number": 236,
+   "type": "static",
+   "depth": 1.7,
+   "load": {
+    "h1": 6.0,
+    "h10": 4.0,
+    "h100": 0.0,
+    "woody": 13.0,
+    "herb": 0.0
+   },
+   "sav": {
+    "h1": 2500.0,
+    "herb": null,
+    "woody": 3000.0
+   },
+   "heat": {
+    "dead": 20500.0,
+    "live": 20500.0
+   },
+   "mx": 25.0,
+   "waf": {
+    "value": 0.4,
+    "noTrees": 0.45
+   }
+  },
+  {
+   "code": "V-MH",
+   "number": 235,
+   "type": "dynamic",
+   "depth": 0.55,
+   "load": {
+    "h1": 1.0,
+    "h10": 1.0,
+    "h100": 0.0,
+    "woody": 5.5,
+    "herb": 1.5
+   },
+   "sav": {
+    "h1": 4500.0,
+    "herb": 8500.0,
+    "woody": 4000.0
+   },
+   "heat": {
+    "dead": 19500.0,
+    "live": 19500.0
+   },
+   "mx": 25.0,
+   "waf": {
+    "value": 0.3,
+    "noTrees": 0.35
+   }
+  },
+  {
+   "code": "V-Hb",
+   "number": 232,
+   "type": "dynamic",
+   "depth": 0.35,
+   "load": {
+    "h1": 0.3,
+    "h10": 0.0,
+    "h100": 0.0,
+    "woody": 0.0,
+    "herb": 1.2
+   },
+   "sav": {
+    "h1": 6000.0,
+    "herb": 6000.0,
+    "woody": null
+   },
+   "heat": {
+    "dead": 19000.0,
+    "live": 19000.0
+   },
+   "mx": 24.0,
+   "waf": {
+    "value": 0.3,
+    "noTrees": 0.35
+   }
+  },
+  {
+   "code": "V-Ha",
+   "number": 231,
+   "type": "dynamic",
+   "depth": 0.6,
+   "load": {
+    "h1": 0.65,
+    "h10": 0.15,
+    "h100": 0.0,
+    "woody": 0.4,
+    "herb": 2.35
+   },
+   "sav": {
+    "h1": 4000.0,
+    "herb": 5500.0,
+    "woody": 4000.0
+   },
+   "heat": {
+    "dead": 19000.0,
+    "live": 19000.0
+   },
+   "mx": 24.0,
+   "waf": {
+    "value": 0.3,
+    "noTrees": 0.35
+   }
+  }
+ ],
+ "variants": [
+  {
+   "name": "simulation-files",
+   "source": "Fernandes (2025), BehavePlus files, https://doi.org/10.5281/zenodo.15031117",
+   "changes": {
+    "V-Ha": {
+     "load": {
+      "h1": 0.5,
+      "h10": 0.1,
+      "herb": 2.5,
+      "woody": 0.3
+     },
+     "sav": {
+      "herb": 6000
+     }
+    },
+    "M-ESC": {
+     "mx": 27
+    },
+    "V-MMa": {
+     "mx": 24
+    },
+    "F-EUC": {
+     "heat": {
+      "live": 20500
+     }
+    },
+    "M-PIN": {
+     "heat": {
+      "dead": 20500,
+      "live": 21500
+     }
+    },
+    "M-EUCd": {
+     "heat": {
+      "live": 20500
+     }
+    },
+    "F-PIN": {
+     "heat": {
+      "live": 21500
+     }
+    }
+   }
+  }
+ ]
+}

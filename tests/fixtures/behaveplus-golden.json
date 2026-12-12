@@ -1,0 +1,24 @@
+{
+  "source": "BehavePlus 7.1.5 surface fire runs, wind limit not applied (BehavePlus 7 has no such option)",
+  "notes": [
+    "Moisture in percent. Wind is midflame speed in mi/h (wind adjustment factor 1). Slope in percent, wind blowing upslope. Elapsed time 8 h.",
+    "rateFtMin = heading spread distance (ch) x 66 / (8 h x 60). BehavePlus prints the ch/h rate as a whole number, the spread distance has one decimal.",
+    "Fireline intensity in Btu/ft/s, flame length in ft (whole numbers, as printed). flameBelow1 means BehavePlus printed < 1.",
+    "Moisture values marked 'unused' were not inputs in that run; the model has no such fuel class, any value gives the same result."
+  ],
+  "cases": [
+    { "id": "GS2-flat", "fuel": "GS2", "file": "sb", "moisture": { "h1": 6, "h10": 7, "h100": 8, "herb": 80, "woody": 100 }, "windMph": 5, "slopePct": 0, "spreadDistanceCh": 136.6, "firelineIntensity": 124, "flameLength": 4 },
+    { "id": "SH5", "fuel": "SH5", "file": "sb", "moisture": { "h1": 6, "h10": 7, "h100": 8, "herb": 80, "woody": 100 }, "windMph": 5, "slopePct": 0, "spreadDistanceCh": 421.3, "firelineIntensity": 1510, "flameLength": 13 },
+    { "id": "SB2", "fuel": "SB2", "file": "sb", "moisture": { "h1": 6, "h10": 7, "h100": 8, "herb": 80, "woody": 100 }, "windMph": 5, "slopePct": 0, "spreadDistanceCh": 122.7, "firelineIntensity": 282, "flameLength": 6 },
+    { "id": "Anderson4", "fuel": "FM4", "file": "an", "moisture": { "h1": 6, "h10": 7, "h100": 8, "herb": 80, "woody": 100 }, "windMph": 5, "slopePct": 0, "spreadDistanceCh": 604.7, "firelineIntensity": 3628, "flameLength": 20 },
+    { "id": "GR1", "fuel": "GR1", "file": "sb", "moisture": { "h1": 6, "h10": 7, "h100": 8, "herb": 60, "woody": 90 }, "windMph": 5, "slopePct": 0, "spreadDistanceCh": 133.3, "firelineIntensity": 25, "flameLength": 2, "unused": ["h10", "h100", "woody"] },
+    { "id": "GR2", "fuel": "GR2", "file": "sb", "moisture": { "h1": 6, "h10": 7, "h100": 8, "herb": 60, "woody": 90 }, "windMph": 5, "slopePct": 0, "spreadDistanceCh": 278.3, "firelineIntensity": 155, "flameLength": 5, "unused": ["woody"] },
+    { "id": "Anderson2", "fuel": "FM2", "file": "an", "moisture": { "h1": 6, "h10": 7, "h100": 8, "herb": 60, "woody": 90 }, "windMph": 5, "slopePct": 0, "spreadDistanceCh": 325.6, "firelineIntensity": 364, "flameLength": 7, "unused": ["woody"] },
+    { "id": "GR2-calm", "fuel": "GR2", "file": "sb", "moisture": { "h1": 6, "h10": 7, "h100": 8, "herb": 60, "woody": 90 }, "windMph": 0, "slopePct": 0, "spreadDistanceCh": 11.2, "firelineIntensity": 6, "flameLength": 1, "unused": ["woody"] },
+    { "id": "GS2-upslope30", "fuel": "GS2", "file": "sb", "moisture": { "h1": 6, "h10": 7, "h100": 8, "herb": 80, "woody": 100 }, "windMph": 5, "slopePct": 30, "spreadDistanceCh": 155.2, "firelineIntensity": 140, "flameLength": 4 },
+    { "id": "TL3-slope30", "fuel": "TL3", "file": "sb", "moisture": { "h1": 6, "h10": 7, "h100": 8, "herb": 80, "woody": 100 }, "windMph": 3, "slopePct": 30, "spreadDistanceCh": 10.0, "firelineIntensity": 5, "flameBelow1": true, "unused": ["herb", "woody"] },
+    { "id": "TU1-slope20", "fuel": "TU1", "file": "sb", "moisture": { "h1": 6, "h10": 7, "h100": 8, "herb": 80, "woody": 100 }, "windMph": 3, "slopePct": 20, "spreadDistanceCh": 10.8, "firelineIntensity": 8, "flameLength": 1 },
+    { "id": "GR1-wind20-slope20", "fuel": "GR1", "file": "sb", "moisture": { "h1": 6, "h10": 7, "h100": 8, "herb": 60, "woody": 90 }, "windMph": 20, "slopePct": 20, "spreadDistanceCh": 1114.6, "firelineIntensity": 208, "flameLength": 5, "unused": ["h10", "h100", "woody"] },
+    { "id": "GS1-above-extinction", "fuel": "GS1", "file": "sb", "moisture": { "h1": 20, "h10": 21, "h100": 22, "herb": 100, "woody": 120 }, "windMph": 3, "slopePct": 0, "spreadDistanceCh": 0.0, "firelineIntensity": 0, "flameLength": 0, "unused": ["h10", "h100"] }
+  ]
+}
