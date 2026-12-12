@@ -47,6 +47,7 @@ published improvements).**
   - [2.4 Regional fuel models: Portugal](#24-regional-fuel-models-portugal)
   - [2.5 Custom fuel models](#25-custom-fuel-models)
   - [2.6 Rate of spread adjustment factors](#26-rate-of-spread-adjustment-factors)
+  - [2.7 Fuel models from land cover: Portugal](#27-fuel-models-from-land-cover-portugal)
 - [3. Surface fire spread: Rothermel (1972) with Albini (1976a)](#3-surface-fire-spread-rothermel-1972-with-albini-1976a)
   - [3.1 Model structure](#31-model-structure)
   - [3.2 Weighting factors](#32-weighting-factors)
@@ -401,6 +402,65 @@ docs/FORMATS.md.
 FARSITE and FlamMap allow a multiplier on rate of spread per fuel model, fitted to observed fires.
 Argus supports the same mechanism, applied after the Rothermel calculation and shown in the results.
 No factors are applied unless they come from a documented calibration on observed fires.
+
+### 2.7 Fuel models from land cover: Portugal
+
+**Status: defined, not yet used by the page**, which still applies one fuel model to the whole grid.
+
+Each cell of the grid takes its fuel model from its class in the national land cover map, COS2025 (Direção-Geral
+do Território). The starting points are the correspondence of Sá et al. (2023, Table 2), made for COS2018, and the
+descriptions of the models in Fernandes et al. (2009). Argus adapts it to the 102 classes of COS2025 as follows.
+The same table serves both modes, since fuel is part of the landscape.
+
+| COS2025 classes | Land cover | Fuel model |
+|---|---|---|
+| 5.1.1.1, 5.1.1.2 | Cork oak and holm oak forest | M-ESC |
+| 5.1.1.3, 5.1.1.4, 5.1.1.8 | Other oaks, chestnut, other broadleaved forest | M-CAD |
+| 5.1.1.5 | Carob forest | F-FOL |
+| 5.1.1.6 | Eucalypt forest | M-EUC |
+| 5.1.1.7 | Acacia forest | V-MAa |
+| 5.1.2.1–5.1.2.3 | Maritime pine, stone pine and other conifer forest | M-PIN |
+| 6.1.1.1 | Shrubland | V-MAa |
+| 7.1.3.1 | Sparse vegetation | V-MH |
+| 4.1.1.1–4.2.2.2 | Agroforestry and silvopastoral land | V-Hb |
+| 2.1.1.1, 2.3.1.1–2.3.1.3 | Temporary crops, alone or with vines, orchards or olives | V-Hb |
+| 2.2.1.1–2.2.3.3 | Vineyards, orchards, olive groves | V-Hb |
+| 3.1.1.1 | Improved pasture | V-Hb |
+| 3.1.2.1 | Natural (spontaneous) pasture | V-Ha |
+| 2.1.1.2, 2.4.1.1 | Rice; protected crops and nurseries | does not burn |
+| 1.x | Built-up land, industry, infrastructure, quarries, gardens | does not burn |
+| 7.1.1.1–7.1.2.1 | Beaches, dunes, sand and bare rock | does not burn |
+| 8.x, 9.x | Wetlands and water | does not burn |
+
+**Why, where the choice is not obvious**
+
+- **Cork and holm oak forest: M-ESC**, the model described for these stands. It is an approximation: Sá et al.
+  found it in only 27 % of the cork oak areas they surveyed, and dense stands may behave as litter (F-FOL).
+- **Other oaks: M-CAD**, the model described for oak, chestnut, birch and beech stands. Open or young stands
+  with tall shrubs would be better described by V-MAa, which the land cover class alone cannot tell apart.
+- **Carob: F-FOL**, litter of evergreen or deciduous hardwoods. **Acacia: V-MAa**, whose description includes
+  young acacia stands; very compact acacia litter would be F-RAC.
+- **Shrubland: V-MAa** (tall, Atlantic), as in Sá et al. They further separate Mediterranean shrubs (V-MMa,
+  V-MMb) with a bioclimatic and soil map, which Argus does not yet use.
+- **Grass under agroforestry, crops, vines, orchards and olives: V-Hb** (low grass), for summer conditions:
+  cereals cut to stubble, groves mown or tilled, woodland grazed. Sá et al. use taller grass (V-Ha) for crops
+  and low shrubs (V-MH) for vines, orchards and olives, which suits unharvested or abandoned land. COS maps open
+  montado as its own agroforestry classes, so it is not mixed with closed oak forest.
+- **Pasture: V-Hb if improved** (grazed or cut, short) **and V-Ha if natural** (tall, cured grass in summer).
+  Sá et al. assign the two the other way round. V-Ha is not yet confirmed against BehavePlus (section 12.3).
+
+**Season.** The table describes cured summer conditions. Applied to spring, or to a standing cereal crop, it
+misstates the grass fuels.
+
+**Irrigated farmland** should not burn. COS does not separate it from rainfed temporary crops (class 2.1.1.1),
+so this needs a second layer (Sá et al. use CORINE Land Cover); until then the class takes V-Hb.
+
+**Tree cover** for the second wind factor of the V- models (section 2.4): agroforestry, shrubland, grassland and
+farmland use the value for sparse forest or no trees; forest classes use the first value.
+
+**Not yet covered:** fuel changes after fire, open stands within forest classes, and land outside mainland
+Portugal. Fuel models that follow stand structure measured by airborne lidar or satellite, instead of a fixed
+value per class, are future work.
 
 ---
 
