@@ -181,3 +181,13 @@ export function checkLocales(a, b, names = ['en', 'pt']) {
   }
   return problems;
 }
+
+/** The country outline file: GeoJSON multipolygons, each with a three-letter code. */
+export function checkCountries(x) {
+  if (!isObj(x) || x.type !== 'FeatureCollection' || !Array.isArray(x.features) || !x.features.length) return ['not a list of country outlines'];
+  const point = (p) => Array.isArray(p) && isNum(p[0]) && isNum(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
+  const ring = (r) => Array.isArray(r) && r.length >= 4 && r.every(point);
+  const bad = x.features.findIndex((f) => !(isObj(f) && /^[A-Z]{3}$/.test(f.properties?.code) && f.geometry?.type === 'MultiPolygon'
+    && Array.isArray(f.geometry.coordinates) && f.geometry.coordinates.every((p) => Array.isArray(p) && p.length && p.every(ring))));
+  return bad < 0 ? [] : [`country outline ${bad + 1} is not valid`];
+}

@@ -2,12 +2,13 @@
 import { makeT, applyTranslations, compass, LANGS } from './i18n.js';
 import { loadRegion, toRasterSource, toReliefSource, toDatedSource, isDated } from './layers.js';
 import { findPictureDay, shiftDate } from './pictures.js';
+import { placeAt } from './countries.js';
 import { getForecast, currentHourIndex } from './weather.js';
 import { gridAround } from './geo.js';
 import { zoomFor, MAX_ZOOM } from './elevation.js';
 import { gridElevation } from './elevation-load.js';
 import { gridLandcover } from './landcover.js';
-import { checkCrosswalk } from './validate.js';
+import { checkCrosswalk, checkCountries } from './validate.js';
 import { arrivalPixels, hourColours } from './render.js';
 import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds, pointSlope } from './simulation.js';
 import { fetchJson } from './net.js';
@@ -38,16 +39,18 @@ const state = {
   region: null, layers: [], map: null, marker: null,
   point: null, weather: null, weatherCtrl: null,
   worker: null, jobId: 0, running: false, result: null, imageUrl: null, choices: null,
-  terrain: null, tiles: new Map(), terrainCtrl: null, height: null, slope: null, startMarker: null,
+  countries: null, terrain: null, tiles: new Map(), terrainCtrl: null, height: null, slope: null, startMarker: null,
   pictureDate: daysAgo(NEWEST_DAYS_BACK), pictureNote: '', pictureCtrl: null, mapIds: new Map(), // mapIds: layer id -> ids of its layers on the map
   run: null, // { start, hours } of the last run at this point: the weather table then shows those hours
   land: null, cover: null, // land: { url, crosswalk, attribution }; cover: what is at the clicked point
 };
 
-function setStatus(text, isError = false) {
+/** boxed: a red warning box, for a fire that cannot start where the point is. */
+function setStatus(text, isError = false, boxed = false) {
   const el = $('status');
   el.textContent = text;
   el.classList.toggle('error', isError);
+  el.classList.toggle('alert', boxed);
 }
 
 function el(tag, text, cls) {
@@ -409,6 +412,13 @@ async function runSimulation() {
   if (!state.choices) { setStatus(state.t('sim.data_error', { detail: state.dataError || '' }), true); return; }
   if (!state.terrain) { setStatus(state.t('sim.terrain_error'), true); return; }
   if (!state.land) { setStatus(state.t('sim.landcover_error'), true); return; }
+  // Far from the region nothing is fetched: there is no land cover map to ask for.
+  const [west, south, east, north] = state.region.bbox;
+  if (state.point.lon < west || state.point.lon > east || state.point.lat < south || state.point.lat > north) {
+    setStatus('');
+    showOutside(state.point);
+    return;
+  }
   const hours = Number($('sim-hours').value);
   const w = state.weather, i0 = currentHourIndex(w.time);
   const size = GRIDS[hours];
@@ -449,9 +459,11 @@ async function runSimulation() {
     return;
   }
   if (job !== state.jobId) return;
-  if (terrain.noData[grid.centreCell[1] * nx + grid.centreCell[0]]) {
+  const centre = grid.centreCell[1] * nx + grid.centreCell[0];
+  if (terrain.noData[centre]) {
     finishRun();
-    setStatus(state.t('sim.no_height_here'), true);
+    if (land.cls[centre] < 0) showOutside(state.point);
+    else setStatus(state.t('sim.no_height_here'), true);
     return;
   }
   let args;
@@ -460,8 +472,9 @@ async function runSimulation() {
       landcover: { cls: land.cls, classes: state.land.crosswalk.classes, group: REGION } });
   } catch (err) {
     finishRun();
-    const refused = { NO_FUEL: 'sim.no_fuel_here', OUTSIDE_MAP: 'sim.outside_map' }[err.code];
-    setStatus(refused ? state.t(refused) : state.t('engine.error.INVALID_INPUT', { detail: err.message }), true);
+    if (err.code === 'OUTSIDE_MAP') showOutside(state.point);
+    else if (err.code === 'NO_FUEL') setStatus(state.t('sim.no_fuel_here'), false, true);
+    else setStatus(state.t('engine.error.INVALID_INPUT', { detail: err.message }), true);
     return;
   }
   args.budgetMs = BUDGET_MS;
@@ -470,6 +483,30 @@ async function runSimulation() {
   state.pending = { grid, hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing };
   setStatus(state.t('sim.running'));
   state.worker.postMessage({ id: state.jobId, kind: 'rothermel', args });
+}
+
+/** Says why there is no fire where the point is outside the land cover map, naming the people of the country. */
+async function showOutside(point) {
+  const job = state.jobId;
+  let key = 'sim.outside_map', values;
+  try {
+    if (!state.countries) {
+      const data = await fetchJson(new URL('../../regions/world/countries.geojson', import.meta.url).href, { timeoutMs: 15000 });
+      const problems = checkCountries(data);
+      if (problems.length) throw new Error(problems[0]);
+      state.countries = data;
+    }
+    const place = placeAt(state.countries, point.lon, point.lat);
+    if (place === 'sea') key = 'sim.outside_sea';
+    else if (place === 'islands') key = 'sim.outside_islands';
+    else if (place !== 'mainland' && state.dicts.en.people[place]) {
+      key = 'sim.outside_country';
+      values = { people: state.t('people.' + place) };
+    }
+  } catch (err) {
+    console.warn(err); // the general line still says why
+  }
+  if (state.point === point && state.jobId === job && !state.running) setStatus(state.t(key, values), false, true);
 }
 
 function finishRun() {

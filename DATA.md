@@ -9,6 +9,7 @@ Each source keeps its own licence. Nothing goes into Argus before it has a row h
 | Fire detections, polar orbit | NASA FIRMS (VIIRS 375 m) | Open data, free map key needed, credit NASA | To check |
 | Fire detections, geostationary | GOES, Meteosat (EUMETSAT), Himawari | Varies by agency | To check |
 | Reanalysis weather for calibration | ERA5 (Copernicus), via Open-Meteo | Copernicus licence, credit required | To check |
+| Country outlines | Natural Earth 1:10m admin 0 countries, simplified, shipped in `regions/world/countries.geojson`; only used to word the message for a click outside the map | Public domain | Yes, terms page read 2026-12-12 |
 | Land cover, global | ESA WorldCover or CORINE | Open, credit required | To check |
 | Land cover, Portugal | COS2025 (DGT), map pictures from its WMS; read by the simulator | Open data on dados.gov.pt | To check licence text |
 | Burnt-area perimeters, Portugal | ICNF | Not confirmed as open. Keep in your own browser, never in this repository | To check |

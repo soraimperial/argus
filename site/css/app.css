@@ -41,6 +41,7 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .wind-arrow { display: inline-block; width: 1em; margin-left: 4px; text-align: center; }
 .status { min-height: 1.4em; margin: 6px 0; }
 .status.error { color: #ff6b6b; }
+.status.alert { background: #b3261e; color: #fff; font-weight: 600; padding: 8px 10px; border-radius: 4px; }
 .legend { display: flex; gap: 2px; align-items: center; flex-wrap: wrap; margin: 6px 0; font-size: 12px; }
 .legend .sw { width: 18px; height: 12px; border-radius: 2px; }
 .legend .lab { margin: 0 6px 0 2px; color: var(--muted); }

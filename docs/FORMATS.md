@@ -85,3 +85,10 @@ Read by `site/js/moisture.js`; a file with any problem is refused as a whole. Fi
 - `dead`: scenarios `D1` to `D4`, each `{label, h1, h10, h100}`.
 - `live`: scenarios `L1` to `L4`, each `{label, herb, woody}`.
 - All values are percent of dry weight, from 1 to 300.
+
+## Country outlines (`regions/world/countries.geojson`)
+
+A GeoJSON `FeatureCollection`. Each feature has `properties.code` (three capital letters) and a `MultiPolygon` geometry
+in longitude and latitude. The page uses it only to choose the message for a fire started outside the land cover map;
+the names of each country's people are under `people` in the language files. Made from Natural Earth 1:10m countries,
+simplified (about 500 m for Portugal and Spain, 2 km elsewhere).

@@ -7,8 +7,9 @@ import { makeT, compass } from '../site/js/i18n.js';
 import { gridAround } from '../site/js/geo.js';
 import { arrivalPixels, probabilityPixels, rampColour } from '../site/js/render.js';
 import { loadRegion, toRasterSource, toReliefSource, toDatedSource, isDated } from '../site/js/layers.js';
+import { countryAt, placeAt } from '../site/js/countries.js';
 import { findPictureDay, mercatorBox, shiftDate, LOOK_PX, MAX_DAYS } from '../site/js/pictures.js';
-import { checkLayer } from '../site/js/validate.js';
+import { checkLayer, checkCountries } from '../site/js/validate.js';
 import { fetchJson, NetError } from '../site/js/net.js';
 
 const hourly = (n, f = {}) => ({ hourly: {
@@ -193,4 +194,35 @@ test('aerial photos are asked for as JPEG, and only known formats pass', () => {
   const photo = layerFile('portugal').find((l) => l.id === 'dgt-ortos-2025');
   assert.match(toRasterSource(photo).tiles[0], /FORMAT=image%2Fjpeg.*LAYERS=Ortos2025-RGB/);
   assert.ok(checkLayer({ ...photo, params: { ...photo.params, format: 'text/html' } }).length);
+});
+
+const countries = JSON.parse(readFileSync(new URL('../regions/world/countries.geojson', import.meta.url), 'utf8'));
+
+test('outside the map: the outline file says which country, sea or island a click is in', () => {
+  assert.deepEqual(checkCountries(countries), []);
+  for (const [lon, lat, place] of [[-7.6, 40.2, 'mainland'], [-3.7, 40.4, 'ESP'], [2.35, 48.85, 'FRA'], [-47.9, -15.8, 'BRA'],
+    [-16.95, 32.75, 'islands'], [-25.67, 37.75, 'islands'], [-12.5, 40, 'sea'], [-140, -40, 'sea'],
+    [27.5, -29.5, 'LSO'], [12.453, 41.903, 'VAT']]) assert.equal(placeAt(countries, lon, lat), place, `${lon}, ${lat}`);
+  assert.equal(countryAt(countries, -8.6, 41.15), 'PRT');
+});
+
+test('outside the map: both languages name the same people, all of them countries in the file', () => {
+  const codes = new Set(countries.features.map((f) => f.properties.code));
+  const [en, pt] = ['en', 'pt'].map((l) => JSON.parse(readFileSync(new URL(`../site/locales/${l}.json`, import.meta.url), 'utf8')).people);
+  assert.deepEqual(Object.keys(en), Object.keys(pt));
+  for (const code of Object.keys(en)) assert.ok(codes.has(code), code);
+});
+
+test('outside the map: a broken outline file is refused', () => {
+  const f = countries.features[0];
+  for (const bad of [null, {}, { type: 'FeatureCollection', features: [] },
+    { type: 'FeatureCollection', features: [{ ...f, properties: { code: 'x' } }] },
+    { type: 'FeatureCollection', features: [{ ...f, geometry: { type: 'MultiPolygon', coordinates: [[[[0, 0], [1, 'a'], [1, 1], [0, 0]]]] } }] }]) {
+    assert.ok(checkCountries(bad).length);
+  }
+});
+
+test('outside the map: the Portuguese jokes are European Portuguese, addressed with "tu"', () => {
+  const { sim } = JSON.parse(readFileSync(new URL('../site/locales/pt.json', import.meta.url), 'utf8'));
+  for (const line of [sim.outside_country, sim.outside_sea]) assert.match(line, /^Porque é que estás /);
 });
