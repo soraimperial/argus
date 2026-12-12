@@ -203,7 +203,7 @@ function runRothermel(g, c, tmax, deadline) {
   const bHead = new Float64Array(cells), bTow = new Float64Array(cells), bEcc = new Float64Array(cells);
   const bHour = new Int32Array(cells); // hour + 1; 0 = not calculated
   // Fire behaviour where the front arrived, kept only when asked for. NaN: not reached, or where the fire started.
-  const out = c.details ? Object.fromEntries(['rate', 'flame', 'intensity', 'heat'].map((k) => [k, new Float32Array(cells).fill(NaN)])) : null;
+  const out = c.details ? Object.fromEntries(['rate', 'flame', 'intensity', 'heat', 'heading'].map((k) => [k, new Float32Array(cells).fill(NaN)])) : null;
   const bInt = out && new Float64Array(cells), bFlame = out && new Float64Array(cells), bHeat = out && new Float64Array(cells);
   const behaviour = (i, hour) => {
     if (bHour[i] === hour + 1) return;
@@ -267,6 +267,7 @@ function runRothermel(g, c, tmax, deadline) {
           out.intensity[i2] = bInt[i2] * part;
           out.flame[i2] = bFlame[i2] * part ** 0.46;
           out.heat[i2] = bHeat[i2];
+          out.heading[i2] = bTow[i2];
         }
       }
     }
@@ -276,8 +277,8 @@ function runRothermel(g, c, tmax, deadline) {
 
 /**
  * One run with Rothermel fire behaviour in every cell. Returns minutes until each cell burns (1e9 = never).
- *   details: true returns { T, rate (m/min), flame (m), intensity (kW/m), heat (kJ/m2) }: each cell's values in the
- *   direction the fire arrived from, NaN where it did not arrive or where it started.
+ *   details: true returns { T, rate (m/min), flame (m), intensity (kW/m), heat (kJ/m2), heading (degrees) }: each cell's
+ *   values in the direction the fire arrived from; heading is the compass bearing of fastest spread there; NaN where it did not arrive or where it started.
  *   mode: 'reference' (first hour of weather, one moisture set) or 'argus' (hourly weather; moisture one set or one per hour).
  *   Z (m, row 0 at the top), nx, ny, cs (m); fuel: nx*ny whole numbers, 0 = cannot burn, k = models[k - 1];
  *   models: fuel models from fuels.js; src: [[x, y], ...].

@@ -11,7 +11,8 @@ import { gridLandcover } from './landcover.js';
 import { withIrrigated } from './irrigation.js';
 import { checkCrosswalk, checkCountries } from './validate.js';
 import { arrivalPixels, hourColours } from './render.js';
-import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, summarise, isRunResult, reachedEdge, burntBounds, pointSlope } from './simulation.js';
+import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, reachedEdge, burntBounds, pointSlope } from './simulation.js';
+import { renderResults, CLASS_COLOURS } from './results.js';
 import { fetchJson } from './net.js';
 import * as store from './storage.js';
 
@@ -36,6 +37,8 @@ const $ = (id) => document.getElementById(id);
 const ml = globalThis.maplibregl;
 
 const state = {
+  view: 'map',
+  box: { open: true, minimised: false, docked: true }, // the box of fire numbers over the map
   dicts: {}, lang: 'en', t: (k) => k, theme: 'dark',
   region: null, layers: [], map: null, marker: null,
   point: null, weather: null, weatherCtrl: null,
@@ -483,7 +486,7 @@ async function runSimulation() {
   args.details = true;
   for (const [k, v] of [['mode', choice.mode], ['dead', choice.dead], ['live', choice.live]]) store.save('sim.' + k, v);
   if (!state.worker) state.worker = newWorker();
-  state.pending = { grid, mode: choice.mode, hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing, noIrrigation: land.noIrrigation };
+  state.pending = { grid, mode: choice.mode, wind: args.weather, hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing, noIrrigation: land.noIrrigation };
   setStatus(state.t('sim.running'));
   state.worker.postMessage({ id: state.jobId, kind: 'rothermel', args });
 }
@@ -539,6 +542,7 @@ function onWorkerMessage(e) {
   if (state.result.noIrrigation) notes.push(state.t('sim.no_irrigation'));
   setStatus(notes.join(' '));
   markStart();
+  Object.assign(state.box, { open: true, minimised: false });
   renderResult();
   zoomToFire();
 }
@@ -558,7 +562,14 @@ function zoomToFire() {
   const [[west, north], [east], [, south]] = r.grid.corners;
   const lon = (x) => west + (x / r.nx) * (east - west);
   const lat = (y) => north - (y / r.ny) * (north - south);
-  state.map.fitBounds([[lon(box.x0), lat(box.y1 + 1)], [lon(box.x1 + 1), lat(box.y0)]], { padding: 60, maxZoom: 15, duration: 600, bearing: state.map.getBearing() });
+  state.map.fitBounds([[lon(box.x0), lat(box.y1 + 1)], [lon(box.x1 + 1), lat(box.y0)]], { padding: { top: 60, right: 60, bottom: 60, left: 60 + boxCover() }, maxZoom: 15, duration: 600, bearing: state.map.getBearing() });
+}
+
+/** Width of the map hidden behind the docked box, so the fire is not framed under it; 0 on a narrow map. */
+function boxCover() {
+  const box = $('fire-box');
+  if (box.hidden || !state.box.docked || box.parentElement.clientWidth < 2 * box.offsetWidth) return 0;
+  return box.offsetWidth;
 }
 
 function cancelSimulation() {
@@ -596,7 +607,82 @@ function renderResult() {
     rows.append(tr);
   }
   renderBehaviour(r);
-  $('result').hidden = false;
+  renderSectors(r);
+  $('box-summary').textContent = state.t('sim.summary', {
+    ha: nf.format(area[r.hours - 1]), km: nf.format(perimeterMetres(r.T, r.nx, r.ny, r.cs) / 1000), h: r.hours,
+  });
+  renderBox();
+  $('view-results').disabled = false;
+  if (state.view === 'results') renderResults($('results'), r, { t: state.t, lang: state.lang });
+}
+
+/** Switches between the map and the results of the last run. */
+function setView(view) {
+  state.view = view;
+  $('view-map').setAttribute('aria-pressed', String(view === 'map'));
+  $('view-results').setAttribute('aria-pressed', String(view === 'results'));
+  $('results').hidden = view !== 'results';
+  if (view === 'results') renderResults($('results'), state.result, { t: state.t, lang: state.lang });
+}
+
+/** The head, flanks and back of the edge at the end of the run. */
+function renderSectors(r) {
+  const rows = $('sector-rows');
+  rows.replaceChildren();
+  const { parts } = edgeSummary(r, r.nx, r.ny, r.cs);
+  const fmt = (v, digits) => new Intl.NumberFormat(state.lang, { maximumFractionDigits: digits }).format(v);
+  for (const key of PARTS) {
+    const p = parts[key];
+    const tr = el('tr');
+    tr.append(el('td', state.t('sim.sector_' + key)),
+      ...[['metres', 1, 1000], ['rate', 1, 1], ['flame', 1, 1], ['intensity', 0, 1]].map(([k, digits, per]) => el('td', p ? fmt(p[k] / per, digits) : '–')));
+    rows.append(tr);
+  }
+}
+
+/** Shows the box of fire numbers as the person left it: open, minimised, docked in the corner or moved. */
+function renderBox() {
+  const { open, minimised, docked } = state.box;
+  const box = $('fire-box');
+  box.hidden = !open || !state.result;
+  $('box-show').hidden = open || !state.result;
+  box.classList.toggle('docked', docked);
+  if (docked) { box.style.left = ''; box.style.top = ''; }
+  $('box-body').hidden = minimised;
+  $('box-min').textContent = minimised ? '+' : '–';
+  $('box-min').title = state.t(minimised ? 'sim.box_expand' : 'sim.box_minimise');
+  $('box-dock').textContent = state.t(docked ? 'sim.box_undock' : 'sim.box_dock');
+}
+
+/** Puts an undocked box at x, y, kept inside the map. */
+function moveBox(x, y) {
+  const box = $('fire-box'), area = box.parentElement;
+  const keep = (v, max) => Math.max(0, Math.min(v, max));
+  box.style.left = `${keep(x, area.clientWidth - box.offsetWidth)}px`;
+  box.style.top = `${keep(y, area.clientHeight - box.offsetHeight)}px`;
+}
+
+function setUpBox() {
+  const box = $('fire-box'), head = $('box-head');
+  const change = (patch) => () => {
+    const { offsetLeft, offsetTop } = box;
+    Object.assign(state.box, patch());
+    renderBox();
+    if (!state.box.docked && !box.hidden) moveBox(offsetLeft, offsetTop);
+  };
+  $('box-dock').addEventListener('click', change(() => ({ docked: !state.box.docked })));
+  $('box-min').addEventListener('click', change(() => ({ minimised: !state.box.minimised })));
+  $('box-close').addEventListener('click', change(() => ({ open: false })));
+  $('box-show').addEventListener('click', () => { state.box.open = true; renderBox(); });
+  let grab = null;
+  head.addEventListener('pointerdown', (e) => {
+    if (state.box.docked || e.button !== 0 || e.target.closest('button')) return;
+    grab = { x: e.clientX - box.offsetLeft, y: e.clientY - box.offsetTop };
+    head.setPointerCapture(e.pointerId);
+  });
+  head.addEventListener('pointermove', (e) => { if (grab) moveBox(e.clientX - grab.x, e.clientY - grab.y); });
+  for (const type of ['pointerup', 'pointercancel']) head.addEventListener(type, () => { grab = null; });
+  window.addEventListener('resize', () => { if (!state.box.docked && !box.hidden) moveBox(box.offsetLeft, box.offsetTop); });
 }
 
 /** Average, high and maximum of the fire behaviour over the burnt cells. */
@@ -609,6 +695,27 @@ function renderBehaviour(r) {
     const nf = new Intl.NumberFormat(state.lang, { maximumFractionDigits: digits });
     const tr = el('tr');
     tr.append(el('td', state.t('sim.behaviour_' + key)), ...['mean', 'high', 'max'].map((k) => el('td', s ? nf.format(s[k]) : '–')));
+    rows.append(tr);
+  }
+  renderClasses(r);
+}
+
+/** Burnt area in each intensity class. */
+function renderClasses(r) {
+  const rows = $('class-rows');
+  rows.replaceChildren();
+  const areas = classAreas(r.intensity, r.cs);
+  const nf = new Intl.NumberFormat(state.lang, { maximumFractionDigits: 1 });
+  const whole = new Intl.NumberFormat(state.lang, { maximumFractionDigits: 0 });
+  const limits = [0, ...INTENSITY_LIMITS];
+  for (let c = 0; c < limits.length; c++) {
+    const name = el('td');
+    const sw = el('span', undefined, 'sw');
+    sw.style.background = CLASS_COLOURS[c];
+    name.append(sw, state.t('sim.class_' + c));
+    const range = c === INTENSITY_LIMITS.length ? `≥ ${whole.format(limits[c])}` : `${whole.format(limits[c])}–${whole.format(limits[c + 1])}`;
+    const tr = el('tr');
+    tr.append(name, el('td', range), el('td', areas ? nf.format(areas[c].ha) : '–'), el('td', areas ? whole.format(areas[c].percent) : '–'));
     rows.append(tr);
   }
 }
@@ -695,6 +802,9 @@ async function init() {
   $('view3d').addEventListener('click', toggle3d);
   $('sim-run').addEventListener('click', runSimulation);
   $('sim-cancel').addEventListener('click', cancelSimulation);
+  setUpBox();
+  $('view-map').addEventListener('click', () => setView('map'));
+  $('view-results').addEventListener('click', () => setView('results'));
   $('sim-hours').addEventListener('change', () => {
     if (!state.point || !state.weatherCtrl) return;
     state.slope = null;

@@ -165,6 +165,33 @@ export function burntAreaPerHour(T, hours, cs) {
   return counts.map((c) => c * ha);
 }
 
+// Fireline intensity classes: the lower limit (kW/m) of classes 2 to 5 of the Portuguese fire danger
+// interpretation table, from low (position 0) to extreme (position 4).
+export const INTENSITY_LIMITS = Object.freeze([500, 2000, 4000, 10000]);
+
+/** The class (0 to 4) of a fireline intensity in kW/m. */
+export function intensityClass(kw) {
+  if (typeof kw !== 'number' || !(kw >= 0)) invalid('intensity must be a number of 0 or more');
+  return INTENSITY_LIMITS.filter((limit) => kw >= limit).length;
+}
+
+/**
+ * Burnt area in each intensity class: five of { ha, percent }, percent of the cells that have an intensity, or null if
+ * none has one.
+ */
+export function classAreas(values, cs) {
+  if (!values || typeof values.length !== 'number') invalid('behaviour values missing');
+  if (!(cs > 0)) invalid('cell size must be more than 0');
+  const counts = new Array(INTENSITY_LIMITS.length + 1).fill(0);
+  let n = 0;
+  for (const v of values) {
+    if (!(v >= 0 && Number.isFinite(v))) continue;
+    counts[intensityClass(v)] += 1;
+    n += 1;
+  }
+  return n ? counts.map((c) => ({ ha: c * cs * cs / 1e4, percent: 100 * c / n })) : null;
+}
+
 /**
  * Average, high (95 % of cells are at or below it) and maximum of one behaviour value over the burnt cells,
  * or null if no cell has one. NaN (not reached, or where the fire started) is left out.
@@ -178,12 +205,161 @@ export function summarise(values) {
   return { mean: sum / v.length, high: v[Math.ceil(v.length * 95 / 100) - 1], max: v[v.length - 1] };
 }
 
+export const SECTORS = Object.freeze(['head', 'flank', 'back']);
+
+// The burnt cells up to a time, on a grid with a frame of one unburnt cell all round, and which of the unburnt cells
+// connect to that frame: those are outside the fire, the rest are unburnt patches inside it.
+function edgeGrid(T, nx, ny, until) {
+  if (!T || T.length !== nx * ny) invalid('arrival times do not match the grid');
+  const w = nx + 2, h = ny + 2;
+  const burnt = (x, y) => {
+    if (x < 1 || y < 1 || x > nx || y > ny) return false;
+    const t = T[(y - 1) * nx + x - 1];
+    return t >= 0 && t < FAR && t <= until;
+  };
+  const outside = new Uint8Array(w * h);
+  const queue = [0];
+  outside[0] = 1;
+  for (let q = 0; q < queue.length; q++) {
+    const i = queue[q], x = i % w, y = (i - x) / w;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const xn = x + dx, yn = y + dy, n = yn * w + xn;
+      if (xn < 0 || yn < 0 || xn >= w || yn >= h || outside[n] || burnt(xn, yn)) continue;
+      outside[n] = 1;
+      queue.push(n);
+    }
+  }
+  return { w, h, outside };
+}
+
+// Marching squares: every piece of the outer edge, with its length in cells, the top left corner of its 2 x 2 block
+// and the four corners inside the fire.
+function edgePieces({ w, h, outside }, piece) {
+  for (let y = 0; y < h - 1; y++) {
+    for (let x = 0; x < w - 1; x++) {
+      const corners = [y * w + x, y * w + x + 1, (y + 1) * w + x, (y + 1) * w + x + 1];
+      const [a, b, c, d] = corners.map((i) => 1 - outside[i]);
+      const n = a + b + c + d;
+      if (n === 0 || n === 4) continue;
+      const length = n !== 2 ? Math.SQRT1_2 : (a === d ? Math.SQRT2 : 1);
+      piece(length, x, y, corners.filter((i) => !outside[i]));
+    }
+  }
+}
+
+/**
+ * Length in metres of the outer edge of the burnt area at a time (minutes; the whole run if left out). Unburnt patches
+ * inside the fire are not counted. The line runs half way between burnt and unburnt cell centres.
+ */
+export function perimeterMetres(T, nx, ny, cs, until = FAR) {
+  if (!(cs > 0)) invalid('cell size must be more than 0');
+  let length = 0;
+  edgePieces(edgeGrid(T, nx, ny, until), (l) => { length += l; });
+  return length * cs;
+}
+
+export const PARTS = Object.freeze(['head', 'flank', 'back']);
+const NORMAL_REACH = 4; // cells looked at on each side to find which way a piece of edge faces
+
+/**
+ * The outer edge at the end of the run: its length, the length in each intensity class, and its head, flanks and back
+ * with their length and average rate, flame length and intensity. A piece of edge is head where it faces within 45
+ * degrees of the direction of fastest spread there, back where it faces more than 135 degrees from it, flank otherwise.
+ * A part with no edge is null.
+ */
+export function edgeSummary({ T, rate, flame, intensity, heading }, nx, ny, cs) {
+  if (!rate || !flame || !intensity || !heading) invalid('behaviour values missing');
+  if (!(cs > 0)) invalid('cell size must be more than 0');
+  const grid = edgeGrid(T, nx, ny, FAR);
+  const { w, h, outside } = grid;
+  const byClass = new Array(INTENSITY_LIMITS.length + 1).fill(0);
+  const sums = PARTS.map(() => ({ length: 0, rate: 0, flame: 0, intensity: 0 }));
+  let total = 0;
+  edgePieces(grid, (length, x, y, inside) => {
+    total += length;
+    const cells = inside.map((i) => (Math.floor(i / w) - 1) * nx + (i % w) - 1).filter((c) => intensity[c] >= 0);
+    if (!cells.length) return; // only the cell where the fire started
+    const mean = (v) => cells.reduce((s, c) => s + v[c], 0) / cells.length;
+    // The edge faces where the outside cells around it lie (compass bearing, row 0 north).
+    let east = 0, south = 0;
+    for (let dy = -NORMAL_REACH; dy <= NORMAL_REACH + 1; dy++) {
+      for (let dx = -NORMAL_REACH; dx <= NORMAL_REACH + 1; dx++) {
+        const xn = Math.max(0, Math.min(w - 1, x + dx)), yn = Math.max(0, Math.min(h - 1, y + dy));
+        if (outside[yn * w + xn]) { east += dx - 0.5; south += dy - 0.5; }
+      }
+    }
+    const faces = Math.atan2(east, -south) * 180 / Math.PI;
+    const angle = Math.abs(((faces - heading[cells[0]]) % 360 + 540) % 360 - 180);
+    const part = sums[angle <= 45 ? 0 : angle > 135 ? 2 : 1];
+    const kw = mean(intensity);
+    byClass[intensityClass(kw)] += length * cs;
+    part.length += length; part.rate += length * mean(rate); part.flame += length * mean(flame); part.intensity += length * kw;
+  });
+  return {
+    metres: total * cs,
+    byClass,
+    parts: Object.fromEntries(sums.map((s, k) => [PARTS[k], s.length
+      ? { metres: s.length * cs, rate: s.rate / s.length, flame: s.flame / s.length, intensity: s.intensity / s.length }
+      : null])),
+  };
+}
+
+/**
+ * Shape of the burnt area: run (metres from where it started to the farthest burnt cell), length (the longest extent
+ * in any direction), width (the extent across it) and ratio length / width. origin: [x, y] cell. Null if nothing burnt.
+ */
+export function fireShape(T, nx, ny, cs, origin) {
+  if (!T || T.length !== nx * ny) invalid('arrival times do not match the grid');
+  if (!(cs > 0)) invalid('cell size must be more than 0');
+  if (!Array.isArray(origin)) invalid('the starting cell is missing');
+  const xs = [], ys = [];
+  const burnt = (x, y) => x >= 0 && y >= 0 && x < nx && y < ny && T[y * nx + x] >= 0 && T[y * nx + x] < FAR;
+  let run = 0;
+  for (let y = 0; y < ny; y++) {
+    for (let x = 0; x < nx; x++) {
+      if (!burnt(x, y)) continue;
+      run = Math.max(run, Math.hypot(x - origin[0], y - origin[1]));
+      if (burnt(x - 1, y) && burnt(x + 1, y) && burnt(x, y - 1) && burnt(x, y + 1)) continue; // inside: never an extreme
+      xs.push(x); ys.push(y);
+    }
+  }
+  if (!xs.length) return null;
+  const extent = (degrees) => {
+    const c = Math.cos(degrees * Math.PI / 180), s = Math.sin(degrees * Math.PI / 180);
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < xs.length; i++) {
+      const p = xs[i] * c + ys[i] * s;
+      if (p < lo) lo = p;
+      if (p > hi) hi = p;
+    }
+    return (hi - lo + 1) * cs; // + 1: a cell has a size
+  };
+  let length = 0, along = 0;
+  for (let a = 0; a < 180; a += 2) {
+    const l = extent(a);
+    if (l > length) { length = l; along = a; }
+  }
+  const width = extent(along + 90);
+  return { run: run * cs, length, width, ratio: length / width };
+}
+
+/** For each hour, the high value (see summarise) of a behaviour among the cells first reached in that hour, or null. */
+export function highPerHour(T, values, hours) {
+  if (!T || !values || T.length !== values.length) invalid('behaviour values do not match the arrival times');
+  if (!Number.isInteger(hours) || hours < 1) invalid('hours must be a whole number of 1 or more');
+  const lists = Array.from({ length: hours }, () => []);
+  for (let i = 0; i < T.length; i++) {
+    if (T[i] >= 0 && T[i] < FAR && values[i] >= 0) lists[Math.min(hours - 1, Math.max(0, Math.ceil(T[i] / 60) - 1))].push(values[i]);
+  }
+  return lists.map((list) => summarise(list)?.high ?? null);
+}
+
 /**
  * True if a worker answer holds the arrival times and every behaviour value, one per cell. An older worker kept by
  * the browser answers in another shape.
  */
 export function isRunResult(result, cells) {
-  return !!result && ['T', 'rate', 'flame', 'intensity', 'heat'].every((k) => ArrayBuffer.isView(result[k]) && result[k].length === cells);
+  return !!result && ['T', 'rate', 'flame', 'intensity', 'heat', 'heading'].every((k) => ArrayBuffer.isView(result[k]) && result[k].length === cells);
 }
 
 /** True if the fire reached a cell on the border of the grid, so it would have continued outside it. */
