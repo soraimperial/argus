@@ -1,0 +1,89 @@
+// Map layers of a run: value steps and colours, hour contours and the values written on them.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { quarterSteps, valuePixels, hourColours } from '../site/js/render.js';
+import { hourContours, perimeterMetres, majorPaths } from '../site/js/simulation.js';
+import { layerPicture, contourLabels, MAP_LAYERS } from '../site/js/mapview.js';
+
+const tools = { t: (key, v) => (v ? `${key} ${v.n}` : key), lang: 'en' };
+
+// 5 x 1 grid started in the middle: two cells more in hour 1, two more in hour 2.
+const run = {
+  T: Float64Array.from([90, 30, 0, 30, 90]), nx: 5, ny: 1, cs: 100, hours: 2, grid: { centreCell: [2, 0] },
+  rate: Float32Array.from([3, 1, NaN, 2, 4]), flame: Float32Array.from([1, 1, NaN, 1, 1]),
+  intensity: Float32Array.from([600, 100, NaN, 200, 900]), heat: Float32Array.from([1, 2, NaN, 3, 4]),
+  from: Int32Array.from([1, 2, -1, 2, 3]),
+};
+
+test('quarter steps split the values and drop the steps that would be empty', () => {
+  assert.deepEqual(quarterSteps([NaN, 1, 2, 3, 4, 5, 6, 7, 8]), { min: 1, max: 8, limits: [3, 5, 7] });
+  assert.deepEqual(quarterSteps([2, 2, 5, 5]).limits, [5]);
+  assert.deepEqual(quarterSteps([3, 3]).limits, []);
+  assert.equal(quarterSteps([NaN]), null);
+  assert.throws(() => quarterSteps(null));
+});
+
+test('speed has fixed classes, one colour each', () => {
+  const { key } = layerPicture(run, 'rate', tools);
+  assert.deepEqual(key.map(([, label]) => label), ['<5', '5\u201315', '15\u201320', '20\u201350', '50\u2013100', '\u2265100']);
+  assert.equal(new Set(key.map(([rgb]) => rgb.join())).size, 6);
+});
+
+test('value pixels colour by step and leave cells without a value clear', () => {
+  const px = valuePixels([1, 5, NaN], 3, 1, [5], [[1, 1, 1], [2, 2, 2]]);
+  assert.deepEqual([...px], [1, 1, 1, 200, 2, 2, 2, 200, 0, 0, 0, 0]);
+  assert.throws(() => valuePixels([1], 2, 2, [], [[0, 0, 0]]));
+  assert.throws(() => valuePixels([1], 1, 1, [5], [[0, 0, 0]]));
+});
+
+test('every map layer has a picture and a key', () => {
+  for (const layer of MAP_LAYERS) {
+    const { px, key } = layerPicture(run, layer, tools);
+    assert.equal(px.length, 20, layer);
+    assert.ok(key.length > 0, layer);
+  }
+  assert.throws(() => layerPicture(run, 'smoke', tools));
+});
+
+test('hour contours are as long as the measured edge', () => {
+  const contours = hourContours(run.T, 5, 1, 2);
+  contours.forEach((lines, h) => {
+    const length = lines.reduce((s, [[x0, y0], [x1, y1]]) => s + Math.hypot(x1 - x0, y1 - y0), 0);
+    assert.ok(Math.abs(length * run.cs - perimeterMetres(run.T, 5, 1, run.cs, (h + 1) * 60)) < 1e-9);
+  });
+  // Two cells that touch only at a corner: each gets its own ring.
+  const [diagonal] = hourContours(Float64Array.from([0, 1e9, 1e9, 0]), 2, 2, 1);
+  assert.equal(diagonal.length, 8);
+  assert.throws(() => hourContours(run.T, 5, 1, 0));
+  assert.throws(() => hourContours(run.T, 4, 4, 2));
+});
+
+test('contour labels give the area by hour, or the high value first reached in that hour', () => {
+  const contours = hourContours(run.T, 5, 1, 2);
+  assert.deepEqual(contourLabels(run, 'hour', contours, tools).map((l) => l.text),
+    ['sim.hours_after 1 \u00b7 3 sim.area_unit', 'sim.hours_after 2 \u00b7 5 sim.area_unit']);
+  assert.deepEqual(contourLabels(run, 'rate', contours, tools).map((l) => l.text),
+    ['sim.hours_after 1 \u00b7 2 m/min', 'sim.hours_after 2 \u00b7 4 m/min']);
+});
+
+test('every map goes from green to red, the ground reached first in red', () => {
+  assert.deepEqual(hourColours(5)[0], [153, 0, 0]);
+  assert.deepEqual(hourColours(5)[4], [0, 204, 51]);
+  assert.deepEqual(hourColours(1), [[153, 0, 0]]);
+});
+
+test('major paths keep the steps that lead on to enough of the burnt area', () => {
+  // Started at cell 0; a long route 0-1-2-3 and a single cell 4 to the side.
+  const T = [0, 1, 2, 3, 1];
+  const from = [-1, 0, 1, 2, 0];
+  assert.equal(majorPaths(T, from, 5, 0.1).length, 2); // the two end cells lead nowhere
+  assert.deepEqual(majorPaths(T, from, 5, 0.6), [[[0.5, 0.5], [1.5, 0.5]]]);
+  assert.throws(() => majorPaths(T, [1, 0, 1, 2, 0], 5)); // goes forward in time
+  assert.throws(() => majorPaths(T, from, 3));
+  assert.throws(() => majorPaths(T, from, 5, 0));
+});
+
+test('contour labels sit where the edge is farthest from the start', () => {
+  const east = { ...run, grid: { centreCell: [0, 0] } };
+  assert.deepEqual(contourLabels(east, 'hour', hourContours(run.T, 5, 1, 2), tools)[1].at, [5, 0.5]);
+});

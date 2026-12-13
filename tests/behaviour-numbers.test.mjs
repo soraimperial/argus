@@ -123,3 +123,11 @@ test('perimeter: outer edge of the burnt cells, without the holes', () => {
   assert.throws(() => perimeterMetres(one, 4, 4, 10), RangeError);
   assert.throws(() => perimeterMetres(one, 5, 5, 0), RangeError);
 });
+
+test('from: every reached cell leads back to the start, earlier at each step', () => {
+  const out = run({ details: true });
+  out.T.forEach((t, i) => {
+    if (!(t > 0 && t < 1e8)) return assert.equal(out.from[i], -1);
+    assert.ok(out.T[out.from[i]] < t);
+  });
+});

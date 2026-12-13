@@ -45,8 +45,8 @@
       <h2 data-i18n="sim.title">Simulate</h2>
       <fieldset class="modes">
         <legend data-i18n="sim.mode">Mode</legend>
-        <label><input type="radio" name="mode" value="reference" checked> <span data-i18n="sim.mode_reference">Reference</span></label>
-        <label><input type="radio" name="mode" value="argus"> <span data-i18n="sim.mode_argus">Argus</span></label>
+        <label><input type="radio" name="mode" value="argus" checked> <span data-i18n="sim.mode_argus">Argus</span></label>
+        <label><input type="radio" name="mode" value="reference"> <span data-i18n="sim.mode_reference">Reference</span></label>
       </fieldset>
       <p id="mode-note" class="muted small"></p>
       <div class="row">
@@ -80,6 +80,13 @@
       </div>
       <div id="box-body" class="box-body">
         <p id="box-summary" class="box-summary"></p>
+        <div class="map-pick">
+          <label><strong data-i18n="map.shows">Map shows</strong> <select id="map-layer"></select></label>
+          <label class="check"><input id="map-values" type="checkbox"> <span data-i18n="map.values">Values on contours</span></label>
+          <label class="check"><input id="map-paths" type="checkbox"> <span data-i18n="map.paths">Major travel paths</span></label>
+          <label><span data-i18n="map.opacity">Fire opacity</span> <input id="map-opacity" type="range" min="0" max="100" step="5"></label>
+          <div id="legend" class="legend"></div>
+        </div>
         <table class="compact" data-i18n-title="sim.behaviour_note">
           <thead><tr><th></th><th data-i18n="sim.mean">Average</th><th data-i18n="sim.high">High</th><th data-i18n="sim.max">Maximum</th></tr></thead>
           <tbody id="behaviour-rows"></tbody>
@@ -94,16 +101,13 @@
           <thead><tr><th data-i18n="sim.class"></th><th>kW/m</th><th data-i18n="sim.area_unit">ha</th><th>%</th></tr></thead>
           <tbody id="class-rows"></tbody>
         </table>
-        <h3 data-i18n="sim.view_arrival">Arrival hour</h3>
-        <div id="legend" class="legend"></div>
-        <p class="muted small" data-i18n="sim.start_note">The blue marker is where the fire started.</p>
-        <table class="compact">
-          <thead><tr><th data-i18n="sim.hour">Hour</th><th data-i18n="sim.area_title">Burnt area (ha)</th></tr></thead>
-          <tbody id="result-rows"></tbody>
-        </table>
       </div>
     </section>
     <button id="box-show" class="box-show" type="button" data-i18n="sim.box_show" hidden></button>
+    <div id="map-title" class="map-title" role="status" hidden>
+      <strong id="map-title-text"></strong>
+      <div id="map-title-legend" class="legend"></div>
+    </div>
   </div>
   <div id="results" class="results" hidden></div>
   <p id="map-hint" class="map-hint" role="status" data-i18n="ui.hint_3d" hidden>Ctrl + drag to turn and tilt</p>

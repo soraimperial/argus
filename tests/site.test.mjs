@@ -63,7 +63,7 @@ test('grid: centred, north up, about the right size', () => {
 });
 
 test('colours and pixels', () => {
-  assert.deepEqual(rampColour(0), [255, 237, 160]);
+  assert.deepEqual(rampColour(0), [0, 204, 51]); // green
   assert.deepEqual(rampColour(2), rampColour(1));
   const T = Float64Array.from([0, 30, 90, 1e9]);
   const px = arrivalPixels(T, 2, 2, 2);

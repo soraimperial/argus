@@ -258,6 +258,54 @@ export function perimeterMetres(T, nx, ny, cs, until = FAR) {
   return length * cs;
 }
 
+/**
+ * The outer edge of the burnt area at the end of each hour, as line segments [[x0, y0], [x1, y1]] in cell units from
+ * the north west corner of the grid (cell centres are at .5). The same line that perimeterMetres measures.
+ */
+export function hourContours(T, nx, ny, hours) {
+  if (!Number.isInteger(hours) || hours < 1) invalid('hours must be a whole number of 1 or more');
+  const w = nx + 2;
+  return Array.from({ length: hours }, (_, hour) => {
+    const lines = [];
+    edgePieces(edgeGrid(T, nx, ny, (hour + 1) * 60), (length, x, y, inside) => {
+      const [a, b, c, d] = [y * w + x, y * w + x + 1, (y + 1) * w + x, (y + 1) * w + x + 1].map((i) => inside.includes(i));
+      // Middle of each side of the 2 x 2 block that the edge crosses.
+      const top = a !== b && [x, y - 0.5], bottom = c !== d && [x, y + 0.5];
+      const left = a !== c && [x - 0.5, y], right = b !== d && [x + 0.5, y];
+      const ends = [top, right, bottom, left].filter(Boolean);
+      if (ends.length === 2) lines.push(ends);
+      else if (a) lines.push([top, left], [right, bottom]); // two corners touching only diagonally
+      else lines.push([top, right], [left, bottom]);
+    });
+    return lines;
+  });
+}
+
+/**
+ * The routes the fire went on travelling along. from holds, for each cell, the cell its fire came from (-1 where it
+ * started or never arrived). A step is kept if the cell it ends in leads on to at least `share` of the burnt cells,
+ * itself included. Returns segments [[x0, y0], [x1, y1]] in cell units, cell centres at .5.
+ */
+export function majorPaths(T, from, nx, share = 0.05) {
+  if (!T || !from || T.length !== from.length) invalid('travel paths do not match the arrival times');
+  if (!Number.isInteger(nx) || nx < 1 || T.length % nx) invalid('grid size does not match');
+  if (!(share > 0 && share <= 1)) invalid('share must be more than 0 and at most 1');
+  const reached = [];
+  for (let i = 0; i < T.length; i++) if (T[i] >= 0 && T[i] < FAR) reached.push(i);
+  reached.sort((a, b) => T[b] - T[a]); // latest first, so each cell is complete before it is added to its origin
+  const leads = new Uint32Array(T.length);
+  for (const i of reached) {
+    leads[i] += 1;
+    const p = from[i];
+    if (p === -1) continue;
+    if (!(Number.isInteger(p) && p >= 0 && T[p] < T[i])) invalid('a travel path does not lead back in time');
+    leads[p] += leads[i];
+  }
+  const least = Math.max(2, share * reached.length);
+  const centre = (i) => [(i % nx) + 0.5, Math.floor(i / nx) + 0.5];
+  return reached.filter((i) => from[i] >= 0 && leads[i] >= least).map((i) => [centre(from[i]), centre(i)]);
+}
+
 export const PARTS = Object.freeze(['head', 'flank', 'back']);
 const NORMAL_REACH = 4; // cells looked at on each side to find which way a piece of edge faces
 
@@ -359,7 +407,7 @@ export function highPerHour(T, values, hours) {
  * the browser answers in another shape.
  */
 export function isRunResult(result, cells) {
-  return !!result && ['T', 'rate', 'flame', 'intensity', 'heat', 'heading'].every((k) => ArrayBuffer.isView(result[k]) && result[k].length === cells);
+  return !!result && ['T', 'rate', 'flame', 'intensity', 'heat', 'heading', 'from'].every((k) => ArrayBuffer.isView(result[k]) && result[k].length === cells);
 }
 
 /** True if the fire reached a cell on the border of the grid, so it would have continued outside it. */

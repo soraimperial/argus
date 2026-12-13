@@ -4,9 +4,11 @@ import {
   burntAreaPerHour, perimeterMetres, edgeSummary, fireShape, highPerHour, summarise, classAreas, intensityClass,
   INTENSITY_LIMITS, PARTS,
 } from './simulation.js';
+import { SEMAPHORE } from './render.js';
+import { compass } from './i18n.js';
 
 // Colours of the five intensity classes, low to extreme, as in the Portuguese table.
-export const CLASS_COLOURS = Object.freeze(['#00cc33', '#ffff00', '#ff9900', '#ff0000', '#990000']);
+export const CLASS_COLOURS = SEMAPHORE;
 // The same table: FWI and flame length that go with each class, shown for comparison.
 const FWI_RANGES = [[0, 9.4], [9.5, 18.2], [18.3, 25.2], [25.3, 38.9], [39, null]];
 const FLAME_RANGES = [[0, 1.3], [1.4, 2.5], [2.6, 3.5], [3.6, null], null];
@@ -65,8 +67,18 @@ function figure(label, value) {
   return node;
 }
 
+// The forecast gives where the wind comes from; the arrow points where it blows to, as in the weather table.
+function windCell(fromDeg, points) {
+  const cell = el('td', `${Math.round(fromDeg)}° ${compass(fromDeg, points)}`);
+  const arrow = el('span', '↑', 'wind-arrow');
+  arrow.style.transform = `rotate(${(fromDeg + 180) % 360}deg)`;
+  arrow.setAttribute('aria-hidden', 'true');
+  cell.append(arrow);
+  return cell;
+}
+
 /** Fills `into` with the results of a run. r: the page's result; t and lang: the translator and its language. */
-export function renderResults(into, r, { t, lang }) {
+export function renderResults(into, r, { t, lang, picture }) {
   const number = (digits) => new Intl.NumberFormat(lang, { maximumFractionDigits: digits });
   const whole = number(0), one = number(1);
   const show = (format, v) => (v === null || v === undefined ? '–' : format.format(v));
@@ -90,10 +102,12 @@ export function renderResults(into, r, { t, lang }) {
   // Reference mode holds the first hour's wind for the whole run, so that is what drove every hour.
   const windAt = (list, h) => list[r.mode === 'reference' ? 0 : h];
   const speeds = highPerHour(r.T, r.rate, r.hours);
-  const wind = table([t('sim.hour'), t('results.wind_from'), 'km/h', 'm/min'],
-    hours.map((h) => row([t('sim.hours_after', { n: h + 1 }), `${whole.format(windAt(r.wind.windFromDeg, h))}°`,
-      whole.format(windAt(r.wind.wind10Kmh, h)), show(one, speeds[h])])));
+  const points = t('weather.compass');
+  const wind = table([t('sim.hour'), t('results.wind_from'), 'km/h', t('weather.rh'), t('weather.temp'), 'm/min'],
+    hours.map((h) => row([t('sim.hours_after', { n: h + 1 }), windCell(windAt(r.wind.windFromDeg, h), points),
+      whole.format(windAt(r.wind.wind10Kmh, h)), `${whole.format(r.rh[h])}%`, `${whole.format(r.temp[h])}°`, show(one, speeds[h])])));
   wind.title = t('results.wind_note');
+  const windNote = el('p', t('results.weather_only_wind'), 'muted small');
 
   const behaviour = table(['', t('sim.mean'), t('sim.high'), t('sim.max')],
     [['rate', one], ['flame', one], ['intensity', whole], ['heat', whole]].map(([key, format]) => {
@@ -136,20 +150,23 @@ export function renderResults(into, r, { t, lang }) {
     head.append(el('strong', t('sim.class_' + c)));
     for (const [key, value] of Object.entries(here)) if (value === c) head.append(el('span', t('results.here_' + key), 'tag'));
     const kw = c === INTENSITY_LIMITS.length ? `≥ ${whole.format(from)}` : `${whole.format(from)}–${whole.format(limits[c + 1])}`;
+    const limitsText = [`FWI ${range(FWI_RANGES[c], one)}`, `${t('results.intensity')} ${kw} kW/m`,
+      FLAME_RANGES[c] && `${t('results.flame')} ${range(FLAME_RANGES[c], one)} m`].filter(Boolean).join(' · ');
     item.append(head,
-      el('p', `FWI ${range(FWI_RANGES[c], one)} · ${kw} kW/m · ${t('sim.behaviour_flame')} ${range(FLAME_RANGES[c], one)}`, 'muted'),
+      el('p', limitsText, 'muted'),
       el('p', t('results.difficulty_' + c)),
-      el('p', areas ? `${one.format(areas[c].ha)} ha · ${whole.format(areas[c].percent)} %` : '–', 'muted'));
+      el('p', `${t('results.this_run')}: ${areas ? `${one.format(areas[c].ha)} ha (${whole.format(areas[c].percent)} %)` : '–'}`, 'muted'));
     classes.append(item);
   });
   classes.title = t('sim.classes_note');
 
   const columns = [
-    [card(t('results.size_title'), figures, growth), card(t('results.wind_title'), wind)],
+    [card(t('results.size_title'), figures, growth), card(t('results.wind_title'), wind, windNote)],
     [card(t('sim.behaviour_title', { mode: t('sim.mode_' + r.mode) }), behaviour),
       card(t('results.edge_title', { km: one.format(summary.metres / 1000) }), stack, keys, parts)],
-    [card(t('results.classes_title'), classes)],
+    [card(t('results.classes_title'), el('p', t('results.classes_how'), 'muted small'), classes)],
   ];
+  if (picture) columns[0].unshift(card(t('results.picture_title'), picture));
   into.replaceChildren(...columns.map((cards) => {
     const column = el('div', undefined, 'column');
     column.append(...cards);
