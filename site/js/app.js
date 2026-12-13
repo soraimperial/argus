@@ -1,5 +1,5 @@
 // Argus page: map, layers, point weather and the simulator. All text comes from site/locales.
-import { makeT, applyTranslations, compass, LANGS } from './i18n.js';
+import { makeT, applyTranslations, compass, formatLocale, LANGS } from './i18n.js';
 import { loadRegion, toRasterSource, toReliefSource, toDatedSource, isDated } from './layers.js';
 import { findPictureDay, shiftDate } from './pictures.js';
 import { placeAt } from './countries.js';
@@ -10,8 +10,9 @@ import { gridElevation } from './elevation-load.js';
 import { gridLandcover } from './landcover.js';
 import { withIrrigated } from './irrigation.js';
 import { checkCrosswalk, checkCountries } from './validate.js';
-import { arrivalPixels, hourColours } from './render.js';
-import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds, pointSlope } from './simulation.js';
+import { MAP_LAYERS, layerPicture, fillKey, drawContours, drawPaths, fireThumbnail, PATH_COLOUR } from './mapview.js';
+import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
+import { renderResults, CLASS_COLOURS } from './results.js';
 import { fetchJson } from './net.js';
 import * as store from './storage.js';
 
@@ -28,7 +29,9 @@ const GRIDS = Object.freeze({
 });
 const NEWEST_DAYS_BACK = 2; // the newest satellite pictures are about two days old
 const daysAgo = (n) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+const TERRAIN_3D_ZOOM = 11; // finest height tiles for the 3D shape
 const PITCH_3D = 60; // tilt of the map when the 3D view is switched on, degrees
+const CREDITS_MS = 5000; // the map credits fold away after this, as the OpenStreetMap attribution guidelines allow
 const HINT_MS = 5000; // how long the note on turning the 3D view stays
 const AROUND = 5; // cells a side read around a clicked point, enough to fill holes as a run does
 const BUDGET_MS = 30_000;
@@ -36,6 +39,9 @@ const $ = (id) => document.getElementById(id);
 const ml = globalThis.maplibregl;
 
 const state = {
+  view: 'map',
+  box: { open: true, minimised: false, docked: true }, // the box of fire numbers over the map
+  mapLayer: 'hour', mapValues: false, mapPaths: false, fireOpacity: 0.85, contourMarkers: [], thumbnail: null, // what the map shows of a run
   dicts: {}, lang: 'en', t: (k) => k, theme: 'dark',
   region: null, layers: [], map: null, marker: null,
   point: null, weather: null, weatherCtrl: null,
@@ -119,7 +125,8 @@ function buildStyle(layers) {
   }
   // The 3D view has its own copy of the height tiles, apart from the shading. Nothing is fetched until it is on.
   const relief = state.terrain && toReliefSource(state.terrain);
-  if (relief) style.sources['terrain-3d'] = relief;
+  // Coarser than the run's own heights: less to draw while turning, and nothing in the results depends on it.
+  if (relief) style.sources['terrain-3d'] = { ...relief, maxzoom: TERRAIN_3D_ZOOM };
   return style;
 }
 
@@ -129,11 +136,15 @@ function toggle3d() {
   state.map.setTerrain(on ? { source: 'terrain-3d' } : null);
   state.map.easeTo(on ? { pitch: PITCH_3D } : { pitch: 0, bearing: 0 });
   $('view3d').setAttribute('aria-pressed', String(on));
-  // Pictures carry no shadows of their own, so the relief shading goes on with 3D and back to the chosen state after.
-  const shade = state.terrain.id;
-  state.map.setLayoutProperty(shade, 'visibility', on || store.load('layer.' + shade, false) ? 'visible' : 'none');
-  renderLayerList();
+  // Fewer pixels to draw while turning; the screen's own sharpness comes back with the flat map.
+  state.map.setPixelRatio(on ? Math.min(1, window.devicePixelRatio) : window.devicePixelRatio);
   flashHint(on);
+}
+
+/** Closes the map credits, which stay one click away on their "i" button. Moving the map closes them too. */
+function foldCredits(map = $('map')) {
+  const open = map.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button');
+  if (open) open.click();
 }
 
 let hintTimer;
@@ -342,7 +353,7 @@ function renderWeather() {
   // Before a run, the next six hours; after it, every hour the run used.
   const i0 = state.run ? state.run.start : Math.max(0, currentHourIndex(w.time));
   const shown = state.run ? state.run.hours : 6;
-  const fmt = new Intl.DateTimeFormat(state.lang, { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const fmt = new Intl.DateTimeFormat(formatLocale(state.lang), { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   for (let i = i0; i < Math.min(w.time.length, i0 + shown); i++) {
     const tr = el('tr');
     const wind = el('td', `${Math.round(w.speed[i])} ${compass(w.wdir[i], state.t('weather.compass'))}`);
@@ -404,9 +415,6 @@ function fillChoices() {
   const pick = (sel, saved) => { if ([...sel.options].some((o) => o.value === saved)) sel.value = saved; };
   pick($('sim-dead'), store.load('sim.dead', 'D2'));
   pick($('sim-live'), store.load('sim.live', 'L2'));
-  const mode = store.load('sim.mode', 'reference');
-  for (const r of document.querySelectorAll('input[name="mode"]')) r.checked = r.value === mode;
-  if (!document.querySelector('input[name="mode"]:checked')) document.querySelector('input[name="mode"]').checked = true;
 }
 
 async function runSimulation() {
@@ -480,9 +488,10 @@ async function runSimulation() {
     return;
   }
   args.budgetMs = BUDGET_MS;
-  for (const [k, v] of [['mode', choice.mode], ['dead', choice.dead], ['live', choice.live]]) store.save('sim.' + k, v);
+  args.details = true;
+  for (const [k, v] of [['dead', choice.dead], ['live', choice.live]]) store.save('sim.' + k, v);
   if (!state.worker) state.worker = newWorker();
-  state.pending = { grid, hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing, noIrrigation: land.noIrrigation };
+  state.pending = { grid, mode: choice.mode, wind: args.weather, rh: w.rh.slice(i0, i0 + hours), temp: w.temp.slice(i0, i0 + hours), hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing, noIrrigation: land.noIrrigation };
   setStatus(state.t('sim.running'));
   state.worker.postMessage({ id: state.jobId, kind: 'rothermel', args });
 }
@@ -525,13 +534,16 @@ function onWorkerMessage(e) {
     setStatus(state.t('engine.error.' + msg.code, { detail: msg.detail }), true);
     return;
   }
-  state.result = { ...state.pending, T: msg.result };
-  const notes = [];
-  if (reachedEdge(state.result.T, state.result.nx, state.result.ny)) notes.push(state.t('sim.edge'));
-  if (state.result.noHeight) notes.push(state.t('sim.no_height_cells', { n: state.result.noHeight }));
-  if (state.result.noIrrigation) notes.push(state.t('sim.no_irrigation'));
-  setStatus(notes.join(' '));
+  if (!isRunResult(msg.result, state.pending.nx * state.pending.ny)) {
+    state.worker.terminate();
+    state.worker = null;
+    setStatus(state.t('sim.old_files'), true);
+    return;
+  }
+  state.result = { ...state.pending, ...msg.result };
+  setStatus(runNotes(state.result, state.t).join(' '));
   markStart();
+  Object.assign(state.box, { open: true, minimised: false });
   renderResult();
   zoomToFire();
 }
@@ -539,19 +551,32 @@ function onWorkerMessage(e) {
 /** A blue marker where the shown fire started; it stays while other points are clicked. */
 function markStart() {
   const { lon, lat } = state.result.origin;
-  if (!state.startMarker) state.startMarker = new ml.Marker({ color: '#2563eb' });
+  if (!state.startMarker) state.startMarker = new ml.Marker({ color: '#2563eb', opacityWhenCovered: '1' });
   state.startMarker.setLngLat([lon, lat]).addTo(state.map);
+}
+
+/** South west and north east corners of the burnt area, or null. */
+function fireBounds(r) {
+  const box = burntBounds(r.T, r.nx, r.ny);
+  if (!box) return null;
+  const [[west, north], [east], [, south]] = r.grid.corners;
+  const lon = (x) => west + (x / r.nx) * (east - west);
+  const lat = (y) => north - (y / r.ny) * (north - south);
+  return [[lon(box.x0), lat(box.y1 + 1)], [lon(box.x1 + 1), lat(box.y0)]];
 }
 
 /** Zooms the map to the burnt area, with some room around it. */
 function zoomToFire() {
-  const r = state.result;
-  const box = burntBounds(r.T, r.nx, r.ny);
-  if (!box) return;
-  const [[west, north], [east], [, south]] = r.grid.corners;
-  const lon = (x) => west + (x / r.nx) * (east - west);
-  const lat = (y) => north - (y / r.ny) * (north - south);
-  state.map.fitBounds([[lon(box.x0), lat(box.y1 + 1)], [lon(box.x1 + 1), lat(box.y0)]], { padding: 60, maxZoom: 15, duration: 600, bearing: state.map.getBearing() });
+  const bounds = fireBounds(state.result);
+  if (!bounds) return;
+  state.map.fitBounds(bounds, { padding: { top: 60, right: 60, bottom: 60, left: 60 + boxCover() }, maxZoom: 15, duration: 600, bearing: state.map.getBearing() });
+}
+
+/** Width of the map hidden behind the docked box, so the fire is not framed under it; 0 on a narrow map. */
+function boxCover() {
+  const box = $('fire-box');
+  if (box.hidden || !state.box.docked || box.parentElement.clientWidth < 2 * box.offsetWidth) return 0;
+  return box.offsetWidth;
 }
 
 function cancelSimulation() {
@@ -566,29 +591,178 @@ function cancelSimulation() {
 
 function renderResult() {
   const r = state.result;
-  const { nx, ny } = r;
-  drawOverlay(arrivalPixels(r.T, nx, ny, r.hours), nx, ny, r.grid.corners);
-  const legend = $('legend');
-  legend.replaceChildren();
-  // Long runs: show five steps instead of one swatch per hour.
-  const cols = hourColours(r.hours);
-  const steps = r.hours <= 6 ? cols.map((_, h) => h)
-    : [...new Set([0, r.hours / 4, r.hours / 2, (3 * r.hours) / 4, r.hours - 1].map((h) => Math.round(h)))];
-  for (const h of steps) {
-    const sw = el('span', undefined, 'sw');
-    sw.style.background = `rgb(${cols[h].join(',')})`;
-    legend.append(sw, el('span', state.t('sim.hours_mark', { n: h + 1 }), 'lab'));
-  }
-  const rows = $('result-rows');
-  rows.replaceChildren();
-  const nf = new Intl.NumberFormat(state.lang, { maximumFractionDigits: 1 });
+  renderMap();
+  const nf = new Intl.NumberFormat(formatLocale(state.lang), { maximumFractionDigits: 1 });
   const area = burntAreaPerHour(r.T, r.hours, r.cs);
-  for (let h = 0; h < r.hours; h++) {
+  renderBehaviour(r);
+  renderSectors(r);
+  $('box-summary').textContent = state.t('sim.summary', {
+    ha: nf.format(area[r.hours - 1]), km: nf.format(perimeterMetres(r.T, r.nx, r.ny, r.cs) / 1000), h: r.hours,
+  });
+  const notes = runNotes(r, state.t);
+  $('box-notes').textContent = notes.join(' ');
+  $('box-notes').hidden = !notes.length;
+  renderBox();
+  $('view-results').disabled = false;
+}
+
+/** Draws the chosen layer of the run on the map, with its title, key and contour values. */
+function renderMap() {
+  const r = state.result;
+  const tools = { t: state.t, lang: state.lang };
+  $('map-layer').replaceChildren(...MAP_LAYERS.map((id) => new Option(state.t('map.layer_' + id), id, false, id === state.mapLayer)));
+  $('map-values').checked = state.mapValues;
+  $('map-paths').checked = state.mapPaths;
+  const { px, key } = layerPicture(r, state.mapLayer, tools);
+  drawOverlay(px, r.nx, r.ny, r.grid.corners);
+  fillKey($('legend'), mapKey(key));
+  fillKey($('map-title-legend'), mapKey(key));
+  $('map-title-text').textContent = `${state.t('map.shows')}: ${state.t('map.layer_' + state.mapLayer)}`;
+  drawMapValues();
+}
+
+/** Contour lines and values. They need the fire picture's layer to exist, so that they are drawn over it. */
+function drawMapValues() {
+  if (!state.map.getLayer('sim')) return; // drawOverlay calls again once it has added the layer
+  drawPaths(state.map, state.result, state.mapPaths);
+  drawContours({ map: state.map, ml, markers: state.contourMarkers }, state.result, state.mapLayer, state.mapValues,
+    { t: state.t, lang: state.lang });
+}
+
+/** Switches between the map and the results of the last run. */
+function setView(view) {
+  state.view = view;
+  $('view-map').setAttribute('aria-pressed', String(view === 'map'));
+  $('view-results').setAttribute('aria-pressed', String(view === 'results'));
+  $('results').hidden = view !== 'results';
+  if (view === 'results') showResults();
+  else removeThumbnail();
+}
+
+function removeThumbnail() {
+  if (state.thumbnail) state.thumbnail.remove();
+  state.thumbnail = null;
+}
+
+/** The results view, with a small map of the fire so that it is clear which run the numbers belong to. */
+function showResults() {
+  const r = state.result;
+  removeThumbnail();
+  const picture = el('div'), where = el('div', undefined, 'fire-crop'), key = el('div', undefined, 'legend');
+  picture.append(where, el('p', `${state.t('map.shows')}: ${state.t('map.layer_' + state.mapLayer)}. ${state.t('results.north_up')}`, 'muted small'), key);
+  fillKey(key, mapKey(layerPicture(r, state.mapLayer, { t: state.t, lang: state.lang }).key));
+  renderResults($('results'), r, { t: state.t, lang: state.lang, picture, notes: runNotes(r, state.t) });
+  const bounds = fireBounds(r);
+  if (!bounds) return;
+  state.thumbnail = fireThumbnail({ map: state.map, ml, into: where, bounds, start: [r.origin.lon, r.origin.lat], url: state.imageUrl, corners: r.grid.corners });
+  // Closed from the start on this small picture: the main map has already shown the same credits.
+  state.thumbnail.once('load', () => {
+    foldCredits(where);
+    where.classList.add('folded');
+  });
+}
+
+/** The key of the map layer, with the travel paths when they are drawn. */
+function mapKey(key) {
+  return state.mapPaths ? [...key, [PATH_COLOUR, state.t('map.paths'), true]] : key;
+}
+
+/** The head, flanks and back of the edge at the end of the run. */
+function renderSectors(r) {
+  const rows = $('sector-rows');
+  rows.replaceChildren();
+  const { parts } = edgeSummary(r, r.nx, r.ny, r.cs);
+  const fmt = (v, digits) => new Intl.NumberFormat(formatLocale(state.lang), { maximumFractionDigits: digits }).format(v);
+  for (const key of PARTS) {
+    const p = parts[key];
     const tr = el('tr');
-    tr.append(el('td', state.t('sim.hours_after', { n: h + 1 })), el('td', nf.format(area[h])));
+    tr.append(el('td', state.t('sim.sector_' + key)),
+      ...[['metres', 1, 1000], ['rate', 1, 1], ['flame', 1, 1], ['intensity', 0, 1]].map(([k, digits, per]) => el('td', p ? fmt(p[k] / per, digits) : '–')));
     rows.append(tr);
   }
-  $('result').hidden = false;
+}
+
+/** Shows the box of fire numbers as the person left it: open, minimised, docked in the corner or moved. */
+function renderBox() {
+  const { open, minimised, docked } = state.box;
+  const box = $('fire-box');
+  box.hidden = !open || !state.result;
+  $('box-show').hidden = open || !state.result;
+  // The map always says what it shows; it carries the key too when the box, which has one, is not showing it.
+  $('map-title').hidden = !state.result;
+  $('map-title-legend').hidden = open && !minimised;
+  box.classList.toggle('docked', docked);
+  if (docked) { box.style.left = ''; box.style.top = ''; }
+  $('box-body').hidden = minimised;
+  $('box-min').textContent = minimised ? '+' : '–';
+  $('box-min').title = state.t(minimised ? 'sim.box_expand' : 'sim.box_minimise');
+  $('box-dock').textContent = state.t(docked ? 'sim.box_undock' : 'sim.box_dock');
+}
+
+/** Puts an undocked box at x, y, kept inside the map. */
+function moveBox(x, y) {
+  const box = $('fire-box'), area = box.parentElement;
+  const keep = (v, max) => Math.max(0, Math.min(v, max));
+  box.style.left = `${keep(x, area.clientWidth - box.offsetWidth)}px`;
+  box.style.top = `${keep(y, area.clientHeight - box.offsetHeight)}px`;
+}
+
+function setUpBox() {
+  const box = $('fire-box'), head = $('box-head');
+  const change = (patch) => () => {
+    const { offsetLeft, offsetTop } = box;
+    Object.assign(state.box, patch());
+    renderBox();
+    if (!state.box.docked && !box.hidden) moveBox(offsetLeft, offsetTop);
+  };
+  $('box-dock').addEventListener('click', change(() => ({ docked: !state.box.docked })));
+  $('box-min').addEventListener('click', change(() => ({ minimised: !state.box.minimised })));
+  $('box-close').addEventListener('click', change(() => ({ open: false })));
+  $('box-show').addEventListener('click', () => { state.box.open = true; renderBox(); });
+  let grab = null;
+  head.addEventListener('pointerdown', (e) => {
+    if (state.box.docked || e.button !== 0 || e.target.closest('button')) return;
+    grab = { x: e.clientX - box.offsetLeft, y: e.clientY - box.offsetTop };
+    head.setPointerCapture(e.pointerId);
+  });
+  head.addEventListener('pointermove', (e) => { if (grab) moveBox(e.clientX - grab.x, e.clientY - grab.y); });
+  for (const type of ['pointerup', 'pointercancel']) head.addEventListener(type, () => { grab = null; });
+  window.addEventListener('resize', () => { if (!state.box.docked && !box.hidden) moveBox(box.offsetLeft, box.offsetTop); });
+}
+
+/** Average, high and maximum of the fire behaviour over the burnt cells. */
+function renderBehaviour(r) {
+  $('behaviour-title').textContent = state.t('sim.behaviour_title', { mode: state.t('sim.mode_' + r.mode) });
+  const rows = $('behaviour-rows');
+  rows.replaceChildren();
+  for (const [key, digits] of [['rate', 1], ['flame', 1], ['intensity', 0], ['heat', 0]]) {
+    const s = summarise(r[key]);
+    const nf = new Intl.NumberFormat(formatLocale(state.lang), { maximumFractionDigits: digits });
+    const tr = el('tr');
+    tr.append(el('td', state.t('sim.behaviour_' + key)), ...['mean', 'high', 'max'].map((k) => el('td', s ? nf.format(s[k]) : '–')));
+    rows.append(tr);
+  }
+  renderClasses(r);
+}
+
+/** Burnt area in each intensity class. */
+function renderClasses(r) {
+  const rows = $('class-rows');
+  rows.replaceChildren();
+  const areas = classAreas(r.intensity, r.cs);
+  const nf = new Intl.NumberFormat(formatLocale(state.lang), { maximumFractionDigits: 1 });
+  const whole = new Intl.NumberFormat(formatLocale(state.lang), { maximumFractionDigits: 0 });
+  const limits = [0, ...INTENSITY_LIMITS];
+  for (let c = 0; c < limits.length; c++) {
+    const name = el('td');
+    const sw = el('span', undefined, 'sw');
+    sw.style.background = CLASS_COLOURS[c];
+    name.append(sw, state.t('sim.class_' + c));
+    const range = c === INTENSITY_LIMITS.length ? `≥ ${whole.format(limits[c])}` : `${whole.format(limits[c])}–${whole.format(limits[c + 1])}`;
+    const tr = el('tr');
+    tr.append(name, el('td', range), el('td', areas ? nf.format(areas[c].ha) : '–'), el('td', areas ? whole.format(areas[c].percent) : '–'));
+    rows.append(tr);
+  }
 }
 
 function drawOverlay(px, nx, ny, corners) {
@@ -604,9 +778,11 @@ function drawOverlay(px, nx, ny, corners) {
     if (src) src.updateImage({ url, coordinates: corners });
     else {
       state.map.addSource('sim', { type: 'image', url, coordinates: corners });
-      state.map.addLayer({ id: 'sim', type: 'raster', source: 'sim', paint: { 'raster-resampling': 'nearest', 'raster-opacity': 0.85 } });
+      state.map.addLayer({ id: 'sim', type: 'raster', source: 'sim', paint: { 'raster-resampling': 'nearest', 'raster-opacity': state.fireOpacity } });
+      drawMapValues();
     }
     if (old) setTimeout(() => URL.revokeObjectURL(old), 2000);
+    if (state.view === 'results') showResults(); // only now is this run's picture there to copy
   });
 }
 
@@ -652,7 +828,7 @@ async function init() {
   const [w, s, e, n] = state.region.bbox;
   state.map = new ml.Map({
     container: 'map', style: buildStyle(state.layers), bounds: [[w, s], [e, n]],
-    attributionControl: { compact: true }, maxZoom: 17, maxPitch: 75,
+    attributionControl: { compact: true }, maxZoom: 17, maxPitch: 65,
   });
   state.map.addControl(new ml.NavigationControl({ visualizePitch: true }), 'top-right');
   state.map.addControl(new ml.ScaleControl({ unit: 'metric' }), 'bottom-left');
@@ -660,6 +836,7 @@ async function init() {
   state.map.on('error', (ev) => console.warn('Map:', ev && ev.error && ev.error.message));
   state.map.once('load', () => {
     $('view3d').disabled = !state.terrain;
+    setTimeout(() => foldCredits(), CREDITS_MS);
     renderLayerList();
     // A dated layer left switched on opens on its newest picture.
     for (const l of mapLayers()) {
@@ -673,6 +850,24 @@ async function init() {
   $('view3d').addEventListener('click', toggle3d);
   $('sim-run').addEventListener('click', runSimulation);
   $('sim-cancel').addEventListener('click', cancelSimulation);
+  setUpBox();
+  $('map-layer').addEventListener('change', (e) => {
+    state.mapLayer = e.target.value;
+    state.mapValues = state.mapLayer !== 'hour'; // a behaviour map opens with its values written on it
+    renderMap();
+  });
+  const opacity = store.load('sim.opacity', state.fireOpacity);
+  if (typeof opacity === 'number' && opacity >= 0 && opacity <= 1) state.fireOpacity = opacity;
+  $('map-opacity').value = String(Math.round(100 * state.fireOpacity));
+  $('map-opacity').addEventListener('input', (e) => {
+    state.fireOpacity = Number(e.target.value) / 100;
+    if (state.map.getLayer('sim')) state.map.setPaintProperty('sim', 'raster-opacity', state.fireOpacity);
+    store.save('sim.opacity', state.fireOpacity);
+  });
+  $('map-paths').addEventListener('change', (e) => { state.mapPaths = e.target.checked; renderMap(); });
+  $('map-values').addEventListener('change', (e) => { state.mapValues = e.target.checked; renderMap(); });
+  $('view-map').addEventListener('click', () => setView('map'));
+  $('view-results').addEventListener('click', () => setView('results'));
   $('sim-hours').addEventListener('change', () => {
     if (!state.point || !state.weatherCtrl) return;
     state.slope = null;

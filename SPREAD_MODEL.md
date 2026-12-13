@@ -17,7 +17,10 @@ published improvements).**
 > | Fuel models, Rothermel spread, wind, vectoring, shape, outputs (2, 3, 5–8) | Built; checked against published values and 13 BehavePlus runs (12.1) |
 > | Dead fine fuel moisture: tables, scenarios, hourly series (4) | Built; weather-driven moisture models and live moisture estimates are not (14) |
 > | Terrain: slope and aspect from an elevation grid (6.2) | Built; checked against `gdaldem` |
-> | Grid growth with Rothermel behaviour in every cell, both modes (9, 11) | Built as an engine; not yet connected to the web page |
+> | Grid growth with Rothermel behaviour in every cell, both modes (9, 11) | Built and used by the web page |
+> | Behaviour, intensity classes, head, flanks and back, size and shape of a simulated fire (8) | Built and used by the web page |
+> | Moisture in grid runs (4, 11) | The web page offers the standard scenarios only, constant in time; the hourly table estimate is not yet connected |
+> | Model details listed with each result (11) | Planned; results are labelled with the mode |
 > | Stencil error against the analytic ellipse (C1, 12.2) | Measured for 16 and 32 steps |
 > | Forecast ensembles (11.1) | Planned |
 > | Comparison with FlamMap on real landscapes (12.3) | Planned |
@@ -1092,8 +1095,34 @@ $$
 r = \frac{a\,(c\cos\theta + b)}{\sqrt{a^2\cos^2\theta + b^2\sin^2\theta}},
 $$
 
-and the fireline intensity there is $I_B = H_A\,r/60$. Argus reports intensity and flame length at
-the head, flanks and back.
+and the fireline intensity there is $I_B = H_A\,r/60$.
+
+**Over a simulated area.** Each burnt cell is given the rate $R_\gamma$ with which the fire entered it, along the last
+segment of its fastest path (section 9.1), its fireline intensity $I_B = H_A R_\gamma / 60$, the flame length from
+that intensity, and its heat per unit area. For each quantity Argus reports the mean over burnt cells, the 95th
+percentile and the maximum; the ignition cell has no value. $R_\gamma$ is the rate along the path, not the rate normal
+to the front given above: the two are equal at the head and back, and on the flanks $R_\gamma$ is the higher one. Paths
+follow a limited set of directions (section 9.3), so where the direction of maximum spread falls between two of them,
+values near the head of a long, narrow fire are too low.
+
+**Intensity classes.** Fireline intensity is sorted into five classes, as in the fire danger interpretation used in
+Portugal alongside the FWI classes: low (below 500 kW/m), moderate (500 to 2 000), high (2 000 to 4 000), very high
+(4 000 to 10 000) and extreme (10 000 and above). A value on a limit belongs to the higher class. Burnt area and edge
+length are reported for each class. Only surface fire is modelled, so where the canopy would also burn the real class
+can be higher.
+
+**Head, flanks and back of a simulated fire.** These are defined on the outer edge at the end of the run. Each piece of
+edge faces the side on which the surrounding unburnt cells lie (searched up to four cells away). It belongs to the head
+where it faces within 45° of the direction of fastest spread of its cells, to the back where it faces more than 135°
+away, and to the flanks otherwise. Each part is described by its length and by the length-weighted mean of the rate,
+flame length and intensity of its cells. The parts cross different fuel and slope, so on a real landscape the head is
+not necessarily the most intense.
+
+**Edge, size and shape.** The outer edge runs half way between burnt and unburnt cell centres (marching squares);
+unburnt patches inside the fire are excluded. On a square grid it is a few percent longer than a smooth line. The
+distance run is measured from the ignition cell to the farthest burnt cell. The length is the largest extent of the
+burnt area over all directions (tried every 2°) and the width is the extent perpendicular to it. The rate quoted for
+each hour is the 95th percentile over the cells first reached in that hour.
 
 ---
 
@@ -1315,6 +1344,8 @@ The inputs of every test are in the `tests/` folder of the repository.
 | Test | Published or expected value | Agreement | Source |
 |---|---|---|---|
 | Uniform flat grid: arrival time along and against the wind | Distance over the head rate and over the back rate of the point calculation | To 10⁻⁹ | Section 9.1 |
+| Behaviour values of burnt cells straight ahead of and behind the ignition; Byram's relation on the back cell | Rate, intensity, flame length and heat per unit area of the point calculation | To 10⁻⁶ (values are stored in 32 bits) | Section 8 |
+| Uniform wind-driven fire: head, flanks and back of the edge | Intensity highest at the head and lowest at the back; class lengths add up to the parts | Matches | Section 8 |
 | Step across the boundary of two fuels; diagonal and one-by-two steps; a one-by-two step blocked by a cell that cannot burn | Half-and-half sum of the two head rates; √2 and √5 cell lengths over the rate; the blocked step is not used | Matches | Sections 9.1, 9.2 |
 | Slope up to a rise of 1000 over 1 (cliffs); hourly weather in Argus mode; moisture series in Reference mode | Finite arrival times; Argus faster than Reference after the wind rises; Reference refuses the series | Matches | Sections 9.4, 11 |
 | Uniform flat grid at $L/B$ about 1, 2, 4 and 8: arrival time along each of the 16 step directions, against distance over the rate of the polar ellipse (7.2) | The exact ellipse | To 10⁻⁹; no cell is reached faster than the ellipse allows | Section 7.2; Finney (2002) |

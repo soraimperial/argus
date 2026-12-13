@@ -202,6 +202,10 @@ function runRothermel(g, c, tmax, deadline) {
   // Behaviour of a cell for the current hour, calculated when first needed. Arrival times never go back, so only one hour is kept.
   const bHead = new Float64Array(cells), bTow = new Float64Array(cells), bEcc = new Float64Array(cells);
   const bHour = new Int32Array(cells); // hour + 1; 0 = not calculated
+  // Fire behaviour where the front arrived, kept only when asked for. NaN: not reached, or where the fire started.
+  const out = c.details ? Object.fromEntries(['rate', 'flame', 'intensity', 'heat', 'heading'].map((k) => [k, new Float32Array(cells).fill(NaN)])) : null;
+  if (out) out.from = new Int32Array(cells).fill(-1); // the cell each cell's fire came from
+  const bInt = out && new Float64Array(cells), bFlame = out && new Float64Array(cells), bHeat = out && new Float64Array(cells);
   const behaviour = (i, hour) => {
     if (bHour[i] === hour + 1) return;
     const b = cellBehaviour({
@@ -217,6 +221,7 @@ function runRothermel(g, c, tmax, deadline) {
       noTrees: c.noTrees === null ? undefined : c.noTrees[i] > 0,
     });
     bHead[i] = b.rateHead; bTow[i] = b.bearing; bEcc[i] = b.eccentricity; bHour[i] = hour + 1;
+    if (out) { bInt[i] = b.firelineIntensity; bFlame[i] = b.flameLength; bHeat[i] = b.heatPerArea; }
   };
 
   let pops = 0;
@@ -238,7 +243,7 @@ function runRothermel(g, c, tmax, deadline) {
       if (side !== null && fuel[(y + side[0][1]) * nx + x + side[0][0]] <= 0 && fuel[(y + side[1][1]) * nx + x + side[1][0]] <= 0) continue;
       // Travel time: the sum over the cells crossed of length / (rate in the direction of the step x cos of the slope angle there).
       const beta = st.bear[k], len = cs * Math.hypot(st.offX[k], st.offY[k]);
-      let dt = 0;
+      let dt = 0, last = 0; // last: rate in the final cell crossed, which is the one the step ends in
       for (const [ox, oy, share] of st.cross[k]) {
         const xc = x + ox, yc = y + oy;
         if (xc < 0 || yc < 0 || xc >= nx || yc >= ny) continue steps;
@@ -251,16 +256,31 @@ function runRothermel(g, c, tmax, deadline) {
         if (!(rate > 0)) continue steps;
         const tanPhi = c.slope[ic] * Math.cos((beta - (c.aspect[ic] + 180)) * Math.PI / 180); // slope along the step
         dt += share * len * Math.sqrt(1 + tanPhi * tanPhi) / rate;
+        last = rate;
       }
       const tt = t + dt;
-      if (tt < T[i2] && tt <= tmax) { T[i2] = tt; heap.push(tt, i2); }
+      if (tt < T[i2] && tt <= tmax) {
+        T[i2] = tt; heap.push(tt, i2);
+        if (out) {
+          // Byram: intensity goes with the rate, flame length with intensity^0.46; heat per area does not change.
+          const part = last / bHead[i2];
+          out.rate[i2] = last;
+          out.intensity[i2] = bInt[i2] * part;
+          out.flame[i2] = bFlame[i2] * part ** 0.46;
+          out.heat[i2] = bHeat[i2];
+          out.heading[i2] = bTow[i2];
+          out.from[i2] = idx;
+        }
+      }
     }
   }
-  return T;
+  return out ? { T, ...out } : T;
 }
 
 /**
  * One run with Rothermel fire behaviour in every cell. Returns minutes until each cell burns (1e9 = never).
+ *   details: true returns { T, rate (m/min), flame (m), intensity (kW/m), heat (kJ/m2), heading (degrees) }: each cell's
+ *   values in the direction the fire arrived from; from is the index of the cell it came from, -1 if none; heading is the compass bearing of fastest spread there; NaN where it did not arrive or where it started.
  *   mode: 'reference' (first hour of weather, one moisture set) or 'argus' (hourly weather; moisture one set or one per hour).
  *   Z (m, row 0 at the top), nx, ny, cs (m); fuel: nx*ny whole numbers, 0 = cannot burn, k = models[k - 1];
  *   models: fuel models from fuels.js; src: [[x, y], ...].
@@ -271,9 +291,10 @@ function runRothermel(g, c, tmax, deadline) {
  *   canopy: optional { coverPercent: nx*ny values 0-100, heightM: nx*ny values }; noTrees: optional nx*ny of 0 / 1.
  * Slope and aspect are computed from Z (terrain.js); there is no upper limit on slope.
  */
-export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weather, moisture, month, canopy, noTrees, minutes = 360, neighbours = 32, limits, budgetMs }) {
+export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weather, moisture, month, canopy, noTrees, minutes = 360, neighbours = 32, details = false, limits, budgetMs }) {
   if (mode !== 'reference' && mode !== 'argus') invalid('mode must be "reference" or "argus"');
   if (neighbours !== 16 && neighbours !== 32) invalid('neighbours must be 16 or 32');
+  if (typeof details !== 'boolean') invalid('details must be true or false');
   const lim = limitsFrom(limits);
   if (!Array.isArray(models) || models.length < 1) invalid('models must be a list of fuel models');
   models.forEach((m, i) => { const p = checkLoadedModel(m); if (p.length) invalid(`fuel model ${i + 1}${m && m.code ? ` (${m.code})` : ''}: ${p.join('; ')}`); });
@@ -315,7 +336,7 @@ export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weat
   const nt = perCell(noTrees, 'noTrees', cells, { min: 0, max: 1 });
 
   const { slope, aspect } = slopeAspect({ Z: g.Z, nx, ny, csx: cs, csy: cs });
-  const ctx = { mode, neighbours, argus: mode === 'argus', models, hours, speed, wdir, moisture: moistureAt, month, slope, aspect, cover, height, noTrees: nt };
+  const ctx = { mode, neighbours, details, argus: mode === 'argus', models, hours, speed, wdir, moisture: moistureAt, month, slope, aspect, cover, height, noTrees: nt };
   try {
     const deadline = deadlineFrom(budgetMs);
     return runRothermel(g, ctx, checkMinutes(minutes, lim), deadline);

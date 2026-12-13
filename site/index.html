@@ -14,6 +14,9 @@
   <strong class="brand" data-i18n="app.name">Argus</strong>
   <span id="region-name" class="muted"></span>
   <span class="grow"></span>
+  <span class="views">
+    <button id="view-map" type="button" aria-pressed="true" data-i18n="results.map">Map</button><button id="view-results" type="button" aria-pressed="false" data-i18n="results.results" disabled>Results</button>
+  </span>
   <button id="view3d" type="button" aria-pressed="false" data-i18n-title="ui.view_3d" disabled>3D</button>
   <button id="lang" type="button" data-i18n-title="ui.switch_language">PT</button>
   <button id="theme" type="button" data-i18n="ui.theme_light">Blinding mode</button>
@@ -31,11 +34,10 @@
       <div id="weather-box" hidden>
         <div class="weather-scroll">
         <table class="compact">
-          <thead><tr><th data-i18n="weather.hour">Hour</th><th data-i18n="weather.wind">Wind</th><th data-i18n="weather.rh">RH</th><th data-i18n="weather.temp">Temp</th></tr></thead>
+          <thead><tr><th data-i18n="weather.hour">Hour</th><th data-i18n="weather.wind" data-i18n-title="weather.arrow_note">Wind</th><th data-i18n="weather.rh">RH</th><th data-i18n="weather.temp">Temp</th></tr></thead>
           <tbody id="weather-rows"></tbody>
         </table>
         </div>
-        <p class="muted small" data-i18n="weather.arrow_note">Letters: where the wind comes from. Arrow: where it blows to.</p>
         <p class="muted small" data-i18n="weather.credit">Weather data by Open-Meteo.com</p>
       </div>
     </section>
@@ -43,8 +45,8 @@
       <h2 data-i18n="sim.title">Simulate</h2>
       <fieldset class="modes">
         <legend data-i18n="sim.mode">Mode</legend>
-        <label><input type="radio" name="mode" value="reference" checked> <span data-i18n="sim.mode_reference">Reference</span></label>
-        <label><input type="radio" name="mode" value="argus"> <span data-i18n="sim.mode_argus">Argus</span></label>
+        <label><input type="radio" name="mode" value="argus" checked> <span data-i18n="sim.mode_argus">Argus</span></label>
+        <label><input type="radio" name="mode" value="reference"> <span data-i18n="sim.mode_reference">Reference</span></label>
       </fieldset>
       <p id="mode-note" class="muted small"></p>
       <div class="row">
@@ -63,22 +65,52 @@
         <button id="sim-cancel" type="button" hidden data-i18n="sim.cancel">Cancel</button>
       </div>
       <p id="status" class="status" role="status" aria-live="polite"></p>
-      <div id="result" hidden>
-        <h3 data-i18n="sim.map_title">Map</h3>
-        <p class="muted small" data-i18n="sim.view_arrival">Arrival hour</p>
-        <div id="legend" class="legend"></div>
-        <p class="muted small" data-i18n="sim.start_note">The blue marker is where the fire started.</p>
-        <h3 data-i18n="sim.area_title">Burnt area (ha)</h3>
-        <table class="compact">
-          <thead><tr><th data-i18n="sim.hour">Hour</th><th data-i18n="sim.area_unit">ha</th></tr></thead>
-          <tbody id="result-rows"></tbody>
-        </table>
-      </div>
       <p class="note small" data-i18n="sim.sample_note">Real ground heights and land cover; summer fuel.</p>
       <p id="terrain-credit" class="muted small"></p>
     </section>
   </aside>
-  <div id="map" class="map" aria-label="Map"></div>
+  <div class="map-area">
+    <div id="map" class="map" aria-label="Map"></div>
+    <section id="fire-box" class="fire-box docked" aria-labelledby="behaviour-title" hidden>
+      <div id="box-head" class="box-head">
+        <strong id="behaviour-title"></strong>
+        <button id="box-dock" type="button"></button>
+        <button id="box-min" type="button" data-i18n-title="sim.box_minimise">–</button>
+        <button id="box-close" type="button" data-i18n-title="sim.box_close">×</button>
+      </div>
+      <div id="box-body" class="box-body">
+        <p id="box-summary" class="box-summary"></p>
+        <p id="box-notes" class="note small" hidden></p>
+        <div class="map-pick">
+          <label><strong data-i18n="map.shows">Map shows</strong> <select id="map-layer"></select></label>
+          <label class="check"><input id="map-values" type="checkbox"> <span data-i18n="map.values">Values on contours</span></label>
+          <label class="check"><input id="map-paths" type="checkbox"> <span data-i18n="map.paths">Major travel paths</span></label>
+          <label><span data-i18n="map.opacity">Fire opacity</span> <input id="map-opacity" type="range" min="0" max="100" step="5"></label>
+          <div id="legend" class="legend"></div>
+        </div>
+        <table class="compact" data-i18n-title="sim.behaviour_note">
+          <thead><tr><th></th><th data-i18n="sim.mean">Average</th><th data-i18n="sim.high">High</th><th data-i18n="sim.max">Maximum</th></tr></thead>
+          <tbody id="behaviour-rows"></tbody>
+        </table>
+        <h3 data-i18n="sim.sectors_title" data-i18n-title="sim.sectors_note"></h3>
+        <table class="compact">
+          <thead><tr><th></th><th>km</th><th>m/min</th><th data-i18n="sim.behaviour_flame"></th><th>kW/m</th></tr></thead>
+          <tbody id="sector-rows"></tbody>
+        </table>
+        <h3 data-i18n="sim.classes_title" data-i18n-title="sim.classes_note"></h3>
+        <table class="compact">
+          <thead><tr><th data-i18n="sim.class"></th><th>kW/m</th><th data-i18n="sim.area_unit">ha</th><th>%</th></tr></thead>
+          <tbody id="class-rows"></tbody>
+        </table>
+      </div>
+    </section>
+    <button id="box-show" class="box-show" type="button" data-i18n="sim.box_show" hidden></button>
+    <div id="map-title" class="map-title" role="status" hidden>
+      <strong id="map-title-text"></strong>
+      <div id="map-title-legend" class="legend"></div>
+    </div>
+  </div>
+  <div id="results" class="results" hidden></div>
   <p id="map-hint" class="map-hint" role="status" data-i18n="ui.hint_3d" hidden>Ctrl + drag to turn and tilt</p>
 </main>
 <script src="vendor/maplibre/maplibre-gl-csp.js"></script>
