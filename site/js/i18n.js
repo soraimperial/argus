@@ -20,6 +20,9 @@ export function applyTranslations(root, t) {
   }
 }
 
+/** The locale for numbers and dates: plain "pt" would give the Brazilian forms. */
+export const formatLocale = (lang) => (lang === 'pt' ? 'pt-PT' : lang);
+
 /** 16-point compass name for a direction in degrees. names = 16 space-separated labels. */
 export function compass(deg, names) {
   const list = names.split(' ');

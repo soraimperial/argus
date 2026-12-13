@@ -1,5 +1,6 @@
 // What the map shows of a run (arrival hour or a behaviour), its colour key, and the values written on the hour
 // contours. Text goes in through textContent, colours through the style object.
+import { formatLocale } from './i18n.js';
 import { arrivalPixels, hourColours, valuePixels, quarterSteps, semaphoreColours } from './render.js';
 import { burntAreaPerHour, hourContours, highPerHour, majorPaths, INTENSITY_LIMITS } from './simulation.js';
 
@@ -12,7 +13,7 @@ export const MAP_LAYERS = Object.freeze(['hour', 'class', 'rate', 'flame', 'heat
 const DIGITS = { rate: 1, flame: 1, heat: 0, class: 0 };
 const UNITS = { rate: 'm/min', flame: 'm', heat: 'kJ/m\u00b2', class: 'kW/m' };
 
-const format = (lang, digits) => new Intl.NumberFormat(lang, { maximumFractionDigits: digits });
+const format = (lang, digits) => new Intl.NumberFormat(formatLocale(lang), { maximumFractionDigits: digits });
 
 /** The picture of a layer and its key: { px, key: [[rgb, label]] }. */
 export function layerPicture(r, layer, { t, lang }) {

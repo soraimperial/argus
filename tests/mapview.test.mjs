@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { quarterSteps, valuePixels, hourColours } from '../site/js/render.js';
-import { hourContours, perimeterMetres, majorPaths } from '../site/js/simulation.js';
+import { hourContours, perimeterMetres, majorPaths, runNotes } from '../site/js/simulation.js';
+import { formatLocale } from '../site/js/i18n.js';
 import { layerPicture, contourLabels, MAP_LAYERS } from '../site/js/mapview.js';
 
 const tools = { t: (key, v) => (v ? `${key} ${v.n}` : key), lang: 'en' };
@@ -86,4 +87,15 @@ test('major paths keep the steps that lead on to enough of the burnt area', () =
 test('contour labels sit where the edge is farthest from the start', () => {
   const east = { ...run, grid: { centreCell: [0, 0] } };
   assert.deepEqual(contourLabels(east, 'hour', hourContours(run.T, 5, 1, 2), tools)[1].at, [5, 0.5]);
+});
+
+test('run notes: a fire cut off at the edge and missing data are said, a clean run says nothing', () => {
+  const t = (key) => key;
+  assert.deepEqual(runNotes({ T: [1e9, 1e9, 1e9, 1e9, 0, 1e9, 1e9, 1e9, 1e9], nx: 3, ny: 3 }, t), []);
+  assert.deepEqual(runNotes({ ...run, noHeight: 2, noIrrigation: true }, t), ['sim.edge', 'sim.no_height_cells', 'sim.no_irrigation']);
+});
+
+test('Portuguese numbers are written the European way', () => {
+  assert.equal(new Intl.NumberFormat(formatLocale('pt')).format(2000), '2000');
+  assert.equal(formatLocale('en'), 'en');
 });

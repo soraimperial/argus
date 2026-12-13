@@ -410,6 +410,15 @@ export function isRunResult(result, cells) {
   return !!result && ['T', 'rate', 'flame', 'intensity', 'heat', 'heading', 'from'].every((k) => ArrayBuffer.isView(result[k]) && result[k].length === cells);
 }
 
+/** What a person must know about a run before reading its numbers, as translated lines. */
+export function runNotes(r, t) {
+  const notes = [];
+  if (reachedEdge(r.T, r.nx, r.ny)) notes.push(t('sim.edge'));
+  if (r.noHeight) notes.push(t('sim.no_height_cells', { n: r.noHeight }));
+  if (r.noIrrigation) notes.push(t('sim.no_irrigation'));
+  return notes;
+}
+
 /** True if the fire reached a cell on the border of the grid, so it would have continued outside it. */
 export function reachedEdge(T, nx, ny) {
   if (!T || T.length !== nx * ny) invalid('arrival times do not match the grid');

@@ -1,5 +1,5 @@
 // Argus page: map, layers, point weather and the simulator. All text comes from site/locales.
-import { makeT, applyTranslations, compass, LANGS } from './i18n.js';
+import { makeT, applyTranslations, compass, formatLocale, LANGS } from './i18n.js';
 import { loadRegion, toRasterSource, toReliefSource, toDatedSource, isDated } from './layers.js';
 import { findPictureDay, shiftDate } from './pictures.js';
 import { placeAt } from './countries.js';
@@ -11,7 +11,7 @@ import { gridLandcover } from './landcover.js';
 import { withIrrigated } from './irrigation.js';
 import { checkCrosswalk, checkCountries } from './validate.js';
 import { MAP_LAYERS, layerPicture, fillKey, drawContours, drawPaths, fireThumbnail, PATH_COLOUR } from './mapview.js';
-import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, reachedEdge, burntBounds, pointSlope } from './simulation.js';
+import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
 import { renderResults, CLASS_COLOURS } from './results.js';
 import { fetchJson } from './net.js';
 import * as store from './storage.js';
@@ -353,7 +353,7 @@ function renderWeather() {
   // Before a run, the next six hours; after it, every hour the run used.
   const i0 = state.run ? state.run.start : Math.max(0, currentHourIndex(w.time));
   const shown = state.run ? state.run.hours : 6;
-  const fmt = new Intl.DateTimeFormat(state.lang, { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const fmt = new Intl.DateTimeFormat(formatLocale(state.lang), { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   for (let i = i0; i < Math.min(w.time.length, i0 + shown); i++) {
     const tr = el('tr');
     const wind = el('td', `${Math.round(w.speed[i])} ${compass(w.wdir[i], state.t('weather.compass'))}`);
@@ -541,11 +541,7 @@ function onWorkerMessage(e) {
     return;
   }
   state.result = { ...state.pending, ...msg.result };
-  const notes = [];
-  if (reachedEdge(state.result.T, state.result.nx, state.result.ny)) notes.push(state.t('sim.edge'));
-  if (state.result.noHeight) notes.push(state.t('sim.no_height_cells', { n: state.result.noHeight }));
-  if (state.result.noIrrigation) notes.push(state.t('sim.no_irrigation'));
-  setStatus(notes.join(' '));
+  setStatus(runNotes(state.result, state.t).join(' '));
   markStart();
   Object.assign(state.box, { open: true, minimised: false });
   renderResult();
@@ -596,16 +592,18 @@ function cancelSimulation() {
 function renderResult() {
   const r = state.result;
   renderMap();
-  const nf = new Intl.NumberFormat(state.lang, { maximumFractionDigits: 1 });
+  const nf = new Intl.NumberFormat(formatLocale(state.lang), { maximumFractionDigits: 1 });
   const area = burntAreaPerHour(r.T, r.hours, r.cs);
   renderBehaviour(r);
   renderSectors(r);
   $('box-summary').textContent = state.t('sim.summary', {
     ha: nf.format(area[r.hours - 1]), km: nf.format(perimeterMetres(r.T, r.nx, r.ny, r.cs) / 1000), h: r.hours,
   });
+  const notes = runNotes(r, state.t);
+  $('box-notes').textContent = notes.join(' ');
+  $('box-notes').hidden = !notes.length;
   renderBox();
   $('view-results').disabled = false;
-  if (state.view === 'results') showResults();
 }
 
 /** Draws the chosen layer of the run on the map, with its title, key and contour values. */
@@ -653,7 +651,7 @@ function showResults() {
   const picture = el('div'), where = el('div', undefined, 'fire-crop'), key = el('div', undefined, 'legend');
   picture.append(where, el('p', `${state.t('map.shows')}: ${state.t('map.layer_' + state.mapLayer)}. ${state.t('results.north_up')}`, 'muted small'), key);
   fillKey(key, mapKey(layerPicture(r, state.mapLayer, { t: state.t, lang: state.lang }).key));
-  renderResults($('results'), r, { t: state.t, lang: state.lang, picture });
+  renderResults($('results'), r, { t: state.t, lang: state.lang, picture, notes: runNotes(r, state.t) });
   const bounds = fireBounds(r);
   if (!bounds) return;
   state.thumbnail = fireThumbnail({ map: state.map, ml, into: where, bounds, start: [r.origin.lon, r.origin.lat], url: state.imageUrl, corners: r.grid.corners });
@@ -674,7 +672,7 @@ function renderSectors(r) {
   const rows = $('sector-rows');
   rows.replaceChildren();
   const { parts } = edgeSummary(r, r.nx, r.ny, r.cs);
-  const fmt = (v, digits) => new Intl.NumberFormat(state.lang, { maximumFractionDigits: digits }).format(v);
+  const fmt = (v, digits) => new Intl.NumberFormat(formatLocale(state.lang), { maximumFractionDigits: digits }).format(v);
   for (const key of PARTS) {
     const p = parts[key];
     const tr = el('tr');
@@ -739,7 +737,7 @@ function renderBehaviour(r) {
   rows.replaceChildren();
   for (const [key, digits] of [['rate', 1], ['flame', 1], ['intensity', 0], ['heat', 0]]) {
     const s = summarise(r[key]);
-    const nf = new Intl.NumberFormat(state.lang, { maximumFractionDigits: digits });
+    const nf = new Intl.NumberFormat(formatLocale(state.lang), { maximumFractionDigits: digits });
     const tr = el('tr');
     tr.append(el('td', state.t('sim.behaviour_' + key)), ...['mean', 'high', 'max'].map((k) => el('td', s ? nf.format(s[k]) : '–')));
     rows.append(tr);
@@ -752,8 +750,8 @@ function renderClasses(r) {
   const rows = $('class-rows');
   rows.replaceChildren();
   const areas = classAreas(r.intensity, r.cs);
-  const nf = new Intl.NumberFormat(state.lang, { maximumFractionDigits: 1 });
-  const whole = new Intl.NumberFormat(state.lang, { maximumFractionDigits: 0 });
+  const nf = new Intl.NumberFormat(formatLocale(state.lang), { maximumFractionDigits: 1 });
+  const whole = new Intl.NumberFormat(formatLocale(state.lang), { maximumFractionDigits: 0 });
   const limits = [0, ...INTENSITY_LIMITS];
   for (let c = 0; c < limits.length; c++) {
     const name = el('td');
@@ -784,6 +782,7 @@ function drawOverlay(px, nx, ny, corners) {
       drawMapValues();
     }
     if (old) setTimeout(() => URL.revokeObjectURL(old), 2000);
+    if (state.view === 'results') showResults(); // only now is this run's picture there to copy
   });
 }
 

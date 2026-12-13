@@ -5,7 +5,7 @@ import {
   INTENSITY_LIMITS, PARTS,
 } from './simulation.js';
 import { SEMAPHORE } from './render.js';
-import { compass } from './i18n.js';
+import { compass, formatLocale } from './i18n.js';
 
 // Colours of the five intensity classes, low to extreme, as in the Portuguese table.
 export const CLASS_COLOURS = SEMAPHORE;
@@ -78,8 +78,8 @@ function windCell(fromDeg, points) {
 }
 
 /** Fills `into` with the results of a run. r: the page's result; t and lang: the translator and its language. */
-export function renderResults(into, r, { t, lang, picture }) {
-  const number = (digits) => new Intl.NumberFormat(lang, { maximumFractionDigits: digits });
+export function renderResults(into, r, { t, lang, picture, notes = [] }) {
+  const number = (digits) => new Intl.NumberFormat(formatLocale(lang), { maximumFractionDigits: digits });
   const whole = number(0), one = number(1);
   const show = (format, v) => (v === null || v === undefined ? '–' : format.format(v));
   const hours = Array.from({ length: r.hours }, (_, h) => h);
@@ -172,4 +172,5 @@ export function renderResults(into, r, { t, lang, picture }) {
     column.append(...cards);
     return column;
   }));
+  into.prepend(...notes.map((text) => el('p', text, 'note run-note')));
 }

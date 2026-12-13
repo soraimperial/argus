@@ -45,6 +45,8 @@ body { display: flex; flex-direction: column; }
 .results[hidden] { display: none; }
 .fire-crop { height: 260px; border: 1px solid var(--line); border-radius: 4px; }
 .fire-crop:not(.folded) .maplibregl-ctrl-attrib { visibility: hidden; }
+.results .run-note { grid-column: 1 / -1; margin: 0; }
+#box-notes[hidden] { display: none; }
 .column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px 12px 12px; overflow-x: auto; }
 .figures { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
