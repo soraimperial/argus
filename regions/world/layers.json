@@ -92,6 +92,29 @@
     }
   },
   {
+    "id": "open-meteo-history",
+    "title": {
+      "en": "Weather since the season start (Open-Meteo)",
+      "pt": "Meteorologia desde o início da época (Open-Meteo)"
+    },
+    "kind": "api",
+    "url": "https://historical-forecast-api.open-meteo.com/v1/forecast",
+    "probe": "https://historical-forecast-api.open-meteo.com/v1/forecast?latitude=38.7&longitude=-9.1&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation&start_date=2025-07-01&end_date=2025-07-02",
+    "role": "simulator",
+    "variable": "weather",
+    "refresh": "hourly",
+    "status": "checked",
+    "licence": {
+      "name": "CC BY 4.0, non-commercial free API",
+      "url": "https://open-meteo.com/en/terms",
+      "attribution": "Weather data by Open-Meteo.com"
+    },
+    "access": {
+      "key": "none",
+      "via": "direct"
+    }
+  },
+  {
     "id": "firms-viirs-noaa20",
     "title": {
       "en": "Satellite fire detections (VIIRS NOAA-20)",

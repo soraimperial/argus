@@ -22,6 +22,8 @@ published improvements).**
 > | Moisture in grid runs (4, 11) | The web page offers the standard scenarios only, constant in time; the hourly table estimate is not yet connected |
 > | Model details listed with each result (11) | Planned; results are labelled with the mode |
 > | Stencil error against the analytic ellipse (C1, 12.2) | Measured for 16 and 32 steps |
+> | Fire Weather Index, FWI2025 (4.6): calculation and browser-saved weather history | Built; checked against the official sample season. Not yet shown on the web page |
+> | FWI classes and suppression difficulty from the FWI (4.6) | Planned |
 > | Forecast ensembles (11.1) | Planned |
 > | Comparison with FlamMap on real landscapes (12.3) | Planned |
 
@@ -67,6 +69,7 @@ published improvements).**
   - [4.3 Estimated 10-h and 100-h moisture](#43-estimated-10-h-and-100-h-moisture)
   - [4.4 Live fuel moisture](#44-live-fuel-moisture)
   - [4.5 Moisture over time](#45-moisture-over-time)
+  - [4.6 Fire Weather Index (FWI2025)](#46-fire-weather-index-fwi2025)
 - [5. Wind](#5-wind)
   - [5.1 From the forecast height to the reference height](#51-from-the-forecast-height-to-the-reference-height)
   - [5.2 Wind adjustment factor](#52-wind-adjustment-factor)
@@ -126,7 +129,9 @@ reduced from the 10 m forecast height to the 20 ft reference height and then to 
 following Andrews (2012). Wind and slope effects are combined as vectors. Fire shape is elliptical
 (Anderson 1983, as modified by Finney 1998), and growth over the landscape is computed as a minimum
 travel time problem (Finney 2002). Dead fine fuel moisture can be entered or estimated from
-temperature, relative humidity, date, time and site with the tables of Rothermel (1983).
+temperature, relative humidity, date, time and site with the tables of Rothermel (1983). The Canadian
+Fire Weather Index is computed hourly (FWI2025) as a separate measure of fire weather; it does not
+enter the spread calculation.
 
 Two modes are provided. **Reference mode** reproduces the equations and options of BehavePlus 7 so
 that every result can be checked against it; it follows FlamMap where BehavePlus has no equivalent.
@@ -782,6 +787,152 @@ for 10-h fuel sticks. He states that applying the 10-h formulation to 1-h, 100-h
 "undoubtedly would be faulty" (p. 1082). Finney (2006) does not describe how FlamMap sets the model up
 for 1-h fuel, so Argus will not use it for 1-h fuel until that is documented.
 
+### 4.6 Fire Weather Index (FWI2025)
+
+> **In plain words.** The Fire Weather Index is a score for how dangerous the weather is, not a
+> prediction for one place. It keeps a running account of how dry three layers of the forest floor
+> are: the loose litter, which changes within hours, the upper organic layer, which takes days, and
+> the deep layer, which takes weeks to months. Those are combined with the wind. Argus uses the 2025
+> version of the Canadian system, which works hour by hour. **It does not change the simulated fire:**
+> spread comes from the Rothermel model and the fuel moisture of sections 4.1 to 4.5.
+
+**Source and code.** Canadian Forest Service Fire Danger Group (2025) describes FWI2025. The
+equations below are those of its official open-source code, `cffdrs-ng` (Natural Resources Canada,
+Mozilla Public License 2.0), files `FWI/Python/NG_FWI.py` and `util.py`, translated to JavaScript in
+`site/js/fwi.js`, which carries the same licence.
+
+**Why FWI2025 and not the daily system of 1985.** Van Wagner and Pickett (1985) give the daily
+system still used by many services: one set of codes a day, from weather observed near noon and the
+rain of the previous 24 hours.
+
+| Aspect | Daily system (Van Wagner and Pickett 1985) | FWI2025 |
+|---|---|---|
+| Time step | One value a day, from a noon observation that anticipates the afternoon | Every code and index every hour, so the daily peak and the night are seen |
+| Fine fuel moisture code | Daily equations for an assumed daily weather cycle | Hourly, with the drying time function halved against the earlier hourly version, to follow field observations of litter moisture (report, section 4.1) |
+| Day length | Fixed monthly factors | Drying of the two deeper codes runs between sunrise and sunset, computed from latitude, longitude and date |
+| Rain | A 24 h total against a threshold | Accumulated hour by hour, with the canopy's share taken once per rain event |
+| Very strong wind | Wind function grows without limit | From 40 km/h the wind function of the Canadian fire behaviour system is used, which levels off |
+| Unchanged | | Meaning of the codes, and the equations of the buildup index, the FWI and the daily severity rating |
+
+The report also adds optional grassland indices, which need the degree of curing. Argus does not
+compute them yet (section 14). Argus has not compared the two versions on Portuguese data.
+
+**Moisture content and codes.** Each code is a transformation of a moisture content $m$ (percent),
+with $F$, $P$ and $D$ the fine fuel moisture code (FFMC), duff moisture code (DMC) and drought code
+(DC):
+
+$$
+m_F = \frac{14875}{101}\,\frac{101 - F}{59.5 + F}, \qquad
+m_P = \frac{280}{e^{P/43.43}} + 20, \qquad
+m_D = 400\,e^{-D/400}.
+$$
+
+**Rain.** $r$ is the rain of the hour (mm) and $\Sigma$ the rain already accumulated in the event.
+Each layer has a threshold $\tau$ that the canopy holds back. The rain that reaches it is zero while
+$\Sigma + r \le \tau$, $k\,r$ once $\Sigma > \tau$, and $k(\Sigma + r) - c$ in the hour the threshold is
+passed, with $(\tau, c, k) = (0.5, 0.5, 1)$ for FFMC, $(1.5, 1.27, 0.92)$ for DMC and
+$(2.8, 1.27, 0.83)$ for DC. The accumulated rain returns to zero after five dry hours. The report
+describes this reset as six hours; Argus follows the published code, with which it is verified.
+
+**Fine fuel moisture.** With effective rain $r_F > 0$ (and $m_0$ the previous moisture):
+
+$$
+m_r = m_0 + 42.5\,r_F\,e^{-100/(251 - m_0)}\left(1 - e^{-6.93/r_F}\right)
+\;+\; \left[0.0015\,(m_0 - 150)^2 \sqrt{r_F}\right]_{m_0 > 150}, \qquad m_r \le 250 .
+$$
+
+The equilibrium moistures for wetting and drying, with temperature $T$ (°C) and relative humidity $H$
+(%), are
+
+$$
+E_w = 0.618\,H^{0.753} + 10\,e^{(H-100)/10} + e_1, \qquad
+E_d = 0.942\,H^{0.679} + 11\,e^{(H-100)/10} + e_1,
+$$
+
+$$
+e_1 = 0.18\,(21.1 - T)\left(1 - e^{-0.115 H}\right).
+$$
+
+Between $E_w$ and $E_d$ the moisture does not change. Outside that range it approaches the nearer one,
+$E$, over one hour:
+
+$$
+m = E + (m_r - E)\,10^{-k}, \qquad
+k = 0.1158\,e^{0.0365 T}\left[0.424\,(1 - \eta^{1.7}) + 0.0694\sqrt{W}\,(1 - \eta^{8})\right],
+$$
+
+with $W$ the 10 m wind (km/h), $\eta = H/100$ when drying and $(100 - H)/100$ when wetting.
+
+**Duff moisture.** With effective rain $r_P$ and the previous code $P_0$:
+
+$$
+m_r = m_0 + \frac{1000\,r_P}{b\,r_P + 48.77}, \qquad
+b = \begin{cases} 100/(0.3 P_0 + 0.5) & P_0 \le 33 \\ 14 - 1.3\ln P_0 & 33 < P_0 \le 65 \\ 6.2\ln P_0 - 17.2 & P_0 > 65 \end{cases}
+$$
+
+Between sunrise and sunset the layer then dries towards 20 %:
+
+$$
+m = 20 + (m_r - 20)\,\exp\!\left[-\,\frac{2.22\times10^{-4}\,\max(T,0)\,(100 - H)}{43.43}\right], \qquad m \le 300 .
+$$
+
+**Drought moisture.** $m_r = \min(m_0 + 3.937\,r_D/2,\ 400)$; between sunrise and sunset, when
+$T > 0$,
+
+$$
+m = m_r \exp\!\left[-\,\frac{0.015\,T + 3/16}{400}\right].
+$$
+
+At night both layers keep $m_r$.
+
+**Indices.** Initial spread index $S$, buildup index $U$ and FWI:
+
+$$
+S = 0.208\,f_W\,91.9\,e^{-0.1386\,m_F}\left(1 + \frac{m_F^{5.31}}{4.93\times10^{7}}\right), \qquad
+f_W = \begin{cases} e^{0.05039 W} & W < 40 \\ 12\left(1 - e^{-0.0818\,(W - 28)}\right) & W \ge 40 \end{cases}
+$$
+
+($W$ is rounded to a whole number for the choice of branch),
+
+$$
+U = \frac{0.8\,D P}{P + 0.4 D}, \quad\text{and if } U < P:\quad
+U = P - \left[0.92 + (0.0114 P)^{1.7}\right]\frac{P - U}{P}, \quad U \ge 0,
+$$
+
+$$
+B = \begin{cases} 0.1\,S\,(0.626\,U^{0.809} + 2) & U \le 80 \\[2pt] \dfrac{100\,S}{25 + 108.64\,e^{-0.023 U}} & U > 80 \end{cases}
+\qquad
+\text{FWI} = \begin{cases} B & B \le 1 \\ \exp\!\left[2.72\,(0.434\ln B)^{0.647}\right] & B > 1 \end{cases}
+$$
+
+Sunrise and sunset follow the solar equations of `util.py` (zenith angle 90.833°).
+
+**Weather and season start.** The moisture codes are a running account, so they need the weather
+since a date when the ground was wet. Argus starts on the most recent 1 January (1 July south of the
+equator) with the start-up values of the official code, FFMC 85, DMC 6 and DC 15. The date is a choice
+of Argus for temperate climates, not a published rule; the report asks only that the deeper codes
+start once the ground is no longer frozen (Appendix C). Hourly temperature, humidity, 10 m wind and
+rain come from the Open-Meteo Historical Forecast API, which is model output, not station
+observations. All points within a square of about 0.1° share one series. The browser saves the state
+of the moisture codes at the end of the last finished days and downloads only later days; a
+continued calculation gives the same values as one run from the start.
+
+**Classes (planned).** IPMA, the Portuguese weather service, classes the daily FWI as follows:
+
+| FWI | Class |
+|---|---|
+| below 8.2 | Low (Baixo ou Reduzido) |
+| 8.2 to 17.2 | Moderate (Moderado) |
+| 17.2 to 24.6 | High (Elevado) |
+| 24.6 to 38.3 | Very high (Muito Elevado) |
+| 38.3 to 50.1 | Maximum (Máximo) |
+| 50.1 to 64 | Extreme (Extremo) |
+| 64 and above | Exceptional (Excecional) |
+
+These limits belong to IPMA's daily values, computed from observations at midday and from forecasts
+adjusted to stations. Applying them to hourly FWI2025 from model weather is an approximation, and the
+two can differ for the same place and day.
+
 ---
 
 ## 5. Wind
@@ -1105,6 +1256,13 @@ to the front given above: the two are equal at the head and back, and on the fla
 follow a limited set of directions (section 9.3), so where the direction of maximum spread falls between two of them,
 values near the head of a long, narrow fire are too low.
 
+**Map layers.** A run can be drawn by hour of arrival, intensity class, rate of spread, flame length or
+heat per unit area. Speed is drawn in the classes 5, 15, 20, 50 and 100 m/min, flame length at 1.4,
+2.6 and 3.6 m, and heat per unit area in quarters of the values of that run. These classes serve the
+display; they are not thresholds of the spread model. **Major travel paths** follow each cell back
+along its fastest path (section 9.1) and draw the steps that lead on to at least 5 % of the burnt
+cells; this is a display rule of Argus.
+
 **Intensity classes.** Fireline intensity is sorted into five classes, as in the fire danger interpretation used in
 Portugal alongside the FWI classes: low (below 500 kW/m), moderate (500 to 2 000), high (2 000 to 4 000), very high
 (4 000 to 10 000) and extreme (10 000 and above). A value on a limit belongs to the higher class. Burnt area and edge
@@ -1339,6 +1497,14 @@ The inputs of every test are in the `tests/` folder of the repository.
 | Hand-worked 3×3 window; tilted planes facing the four directions and both diagonals; unequal cell width and height | Hand-computed values; the same slope and aspect in every cell of a plane, edges included | Exact to rounding | Horn (1981); Esri (How Slope works, How Aspect works) |
 | Real 30 m elevation tile (19 × 20 cells), interior cells, against `gdaldem` (Horn algorithm) | `gdaldem` slope and aspect | Slope within 2×10⁻⁶ degrees; aspect within 4×10⁻⁵ degrees (float rounding). Border cells differ from `gdaldem -compute_edges` by design (C6) | `gdaldem` (GDAL); elevation: ASTER GDEM Version 3 (see References) |
 
+**Fire Weather Index**
+
+| Test | Published or expected value | Agreement | Source |
+|---|---|---|---|
+| Every hour of the official sample season (2007, 2 623 hours): FFMC, DMC, DC, ISI, BUI and FWI | `PRF2007_standard_hourly_FWI.csv` | Within 0.001 | `cffdrs-ng` |
+| Sunrise and sunset at the sample site | Same file | Within 0.001 h | `cffdrs-ng` |
+| A calculation stopped and continued from its saved state, with rain | One continuous run | Identical | Section 4.6 |
+
 **Grid growth engine**
 
 | Test | Published or expected value | Agreement | Source |
@@ -1423,6 +1589,8 @@ those are the values BehavePlus and FlamMap load.
 - **Fire shape** comes from experimental fires in pine needle beds with steady wind direction
   (Anderson 1983).
 - **Fuel models** describe typical fuel beds; real fuel varies within any mapped class.
+- **Fire Weather Index** values come from model weather for a square of about 10 km and from a fixed
+  season start, and were developed for a Canadian pine stand. They are not IPMA's official values.
 
 ---
 
@@ -1433,6 +1601,9 @@ switchable and listed in the results when used.
 
 - **Continuous dead fuel moisture** from the hourly weather history, with the models FARSITE uses
   (Rothermel et al. 1986; Bradshaw et al. 1984).
+- **Grass curing and the FWI2025 grassland indices**, once a source for the degree of curing in
+  Portugal has been read. The default curing calendar of the official code describes Canadian plains
+  and is not used.
 - **Crown fire:** initiation and type of crown fire (Van Wagner 1977), crown fire spread rate
   (Rothermel 1991), and the linking of surface and crown fire models of Scott and Reinhardt (2001).
   This needs canopy layers: canopy base height, canopy bulk density, cover and height, and foliar
@@ -1572,6 +1743,13 @@ original reports (section 1.4).
   https://doi.org/10.1139/cjfr-2016-0354
 - Nelson, R.M., Jr. 2000. Prediction of diurnal change in 10-h fuel stick moisture content. *Canadian
   Journal of Forest Research* 30: 1071–1087.
+- IPMA (Instituto Português do Mar e da Atmosfera). *Perigosidade meteorológica de fogos rurais: sobre
+  o projeto e os dados.* https://mf2.ipma.pt/about (consulted 13 December 2026).
+- Natural Resources Canada, Canadian Forest Service. *cffdrs-ng: Canadian Forest Fire Danger Rating
+  System, next generation* (source code, Mozilla Public License 2.0).
+  https://github.com/nrcan-cfs-fire/cffdrs-ng (consulted 13 December 2026).
+- Open-Meteo. *Historical Forecast API documentation.* https://open-meteo.com/en/docs/historical-forecast-api
+  (consulted 13 December 2026).
 - Open-Meteo. *Weather Forecast API documentation.* https://open-meteo.com/en/docs (consulted
   11 December 2026).
 - Rothermel, R.C. 1972. *A mathematical model for predicting fire spread in wildland fuels.* Res. Pap.
@@ -1590,6 +1768,8 @@ original reports (section 1.4).
 - Scott, J.H.; Reinhardt, E.D. 2001. *Assessing crown fire potential by linking models of surface and
   crown fire behavior.* Res. Pap. RMRS-RP-29. Fort Collins, CO: USDA Forest Service, Rocky Mountain
   Research Station. 59 p.
+- Van Wagner, C.E.; Pickett, T.L. 1985. *Equations and FORTRAN program for the Canadian Forest Fire
+  Weather Index System.* Forestry Technical Report 33. Canadian Forestry Service.
 - Van Wagner, C.E. 1977. Conditions for the start and spread of crown fire. *Canadian Journal of
   Forest Research* 7: 23–34.
 
@@ -1612,6 +1792,9 @@ full citation is as printed in the source named in brackets.
   credits; not resolved.
 - Byram, G.M. 1959. Combustion of forest fuels. In: Davis, K.P., ed. *Forest fire: control and use*,
   chapter 3. New York: McGraw-Hill. [Finney 1998]
+- Canadian Forest Service Fire Danger Group 2025. *The 2025 update to the FWI System: structure,
+  changes and interpretation.* Information Report GLC-X-42. Natural Resources Canada, Canadian Forest
+  Service, Great Lakes Forestry Centre.
 - Catchpole, E.A.; deMestre, N.J.; Gill, A.M. 1982. Intensity of fire at its perimeter. *Australian
   Forest Research* 12: 47–54. [Andrews 2018]
 - Gould, J.S.; McCaw, W.L.; Cheney, N.P.; Ellis, P.F.; Knight, I.K.; Sullivan, A.L. 2007. *Project

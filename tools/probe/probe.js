@@ -1,9 +1,9 @@
 // Data access check for Argus layers. Writes results with textContent only.
 import { checkLayer } from '../../site/js/validate.js';
+import { wmsGetMap } from './wms.js';
 
 const TIMEOUT_MS = 15000;
 const LISBON = { lon: -9.14, lat: 38.72 };
-const PT_BBOX = [-9.6, 36.9, -6.1, 42.2];
 const REGIONS = ['world', 'portugal'];
 const results = [];
 
@@ -14,21 +14,9 @@ function tileXY(lon, lat, z) {
   const n = 2 ** z, r = lat * Math.PI / 180;
   return { x: Math.floor((lon + 180) / 360 * n), y: Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n), z };
 }
-function to3857(lon, lat) {
-  const R = 6378137;
-  return [R * lon * Math.PI / 180, R * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))];
-}
 function xyzUrl(template) {
   const t = tileXY(LISBON.lon, LISBON.lat, 8);
   return template.replace('{z}', t.z).replace('{x}', t.x).replace('{y}', t.y).replace('{s}', 'a');
-}
-function wmsGetMap(layer) {
-  const [w, s] = to3857(PT_BBOX[0], PT_BBOX[1]), [e, n] = to3857(PT_BBOX[2], PT_BBOX[3]);
-  const u = new URL(layer.url);
-  Object.entries({ SERVICE: 'WMS', VERSION: '1.3.0', REQUEST: 'GetMap', LAYERS: layer.params.layers, STYLES: '',
-    CRS: 'EPSG:3857', BBOX: [w, s, e, n].join(','), WIDTH: '256', HEIGHT: '256', FORMAT: 'image/png', TRANSPARENT: 'true' })
-    .forEach(([k, v]) => u.searchParams.set(k, v));
-  return u.href;
 }
 function capabilitiesUrl(layer, service) {
   const u = new URL(layer.url);

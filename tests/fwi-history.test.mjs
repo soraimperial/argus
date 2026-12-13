@@ -1,0 +1,87 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { runFwi } from '../site/js/fwi.js';
+import { getFireWeather, historyUrl, parseHistory, seasonStart, squareOf } from '../site/js/fwi-history.js';
+
+const HOUR = 3600000;
+const DAY = 24 * HOUR;
+
+// Made-up weather that depends only on the time, with some rain, answered like Open-Meteo.
+function answer(url) {
+  const q = new URL(url).searchParams;
+  const from = Date.parse(q.get('start_date')), to = Date.parse(q.get('end_date')) + DAY;
+  const time = [];
+  for (let t = from; t < to; t += HOUR) time.push(t / 1000);
+  const clock = (t) => (t / 3600) % 24;
+  return { hourly: {
+    time,
+    temperature_2m: time.map((t) => 15 + 8 * Math.sin((clock(t) - 9) / 24 * 2 * Math.PI)),
+    relative_humidity_2m: time.map((t) => 60 - 25 * Math.sin((clock(t) - 9) / 24 * 2 * Math.PI)),
+    wind_speed_10m: time.map((t) => 5 + clock(t) % 7),
+    precipitation: time.map((t) => (t % (11 * 86400) < 4 * 3600 ? 1.3 : 0)),
+  } };
+}
+const server = (asked) => async (url) => { asked.push(url); return new Response(JSON.stringify(answer(url))); };
+function memory() {
+  const map = new Map();
+  return { map, load: (k, fallback) => (map.has(k) ? JSON.parse(map.get(k)) : fallback), save: (k, v) => map.set(k, JSON.stringify(v)) };
+}
+
+test('nearby points share one square, the season starts in winter', () => {
+  assert.deepEqual(squareOf(39.804, -8.104), { lat: 39.8, lon: -8.1 });
+  assert.deepEqual(squareOf(39.8, -8.09), squareOf(39.83, -8.13));
+  assert.ok(Object.is(squareOf(0, -0.04).lon, 0));
+  assert.equal(seasonStart(39.8, Date.UTC(2026, 11, 13)), Date.UTC(2026, 0, 1));
+  assert.equal(seasonStart(-33, Date.UTC(2026, 11, 13)), Date.UTC(2026, 6, 1));
+  assert.equal(seasonStart(-33, Date.UTC(2026, 2, 1)), Date.UTC(2025, 6, 1));
+  assert.throws(() => squareOf(99, 0));
+});
+
+test('a later visit downloads only the new days and gives the same values', async () => {
+  const asked = [], store = memory();
+  const first = await getFireWeather(39.8, -8.1, { now: Date.UTC(2026, 6, 1, 15), fetchImpl: server(asked), store });
+  assert.equal(first.from, Date.UTC(2026, 0, 1));
+  const later = await getFireWeather(39.81, -8.08, { now: Date.UTC(2026, 6, 9, 15), fetchImpl: server(asked), store });
+  assert.equal(later.from, Date.UTC(2026, 5, 30));
+  assert.match(asked[1], /start_date=2026-06-30&end_date=2026-07-11/);
+
+  const fresh = await getFireWeather(39.8, -8.1, { now: Date.UTC(2026, 6, 9, 15), fetchImpl: server([]), store: memory() });
+  assert.deepEqual(later.rows, fresh.rows);
+  assert.equal(later.rows[0].time, Date.UTC(2026, 6, 8));
+});
+
+test('saved values that do not fit are ignored', async () => {
+  const store = memory(), options = { now: Date.UTC(2026, 6, 1, 15), fetchImpl: server([]), store };
+  await getFireWeather(39.8, -8.1, options);
+  const [key] = store.map.keys();
+  const good = JSON.parse(store.map.get(key));
+  for (const bad of [null, 'x', { ...good, version: 0 }, { ...good, season: 0 }, { ...good, until: good.until + 1 },
+    { ...good, until: Date.UTC(2027, 0, 1) }, { ...good, state: { ...good.state, deep: -1 } }]) {
+    store.map.set(key, JSON.stringify(bad));
+    assert.equal((await getFireWeather(39.8, -8.1, options)).from, Date.UTC(2026, 0, 1));
+  }
+});
+
+test('a run split in two equals one run, rain included', () => {
+  const hours = parseHistory(answer(historyUrl({ lat: 39.8, lon: -8.1 }, Date.UTC(2026, 0, 1), Date.UTC(2026, 1, 1))));
+  const place = { lat: 39.8, lon: -8.1 };
+  const whole = runFwi(hours, place).rows;
+  for (const cut of [1, 26, 265, 500]) {
+    const second = runFwi(hours.slice(cut), place, runFwi(hours.slice(0, cut), place).state).rows;
+    assert.deepEqual(second, whole.slice(cut), `cut at ${cut}`);
+  }
+});
+
+test('bad weather answers', async () => {
+  const good = answer(historyUrl({ lat: 39.8, lon: -8.1 }, Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 10)));
+  const change = (fn) => { const j = structuredClone(good); fn(j.hourly); return j; };
+  assert.throws(() => parseHistory({}));
+  assert.throws(() => parseHistory(change((h) => { delete h.precipitation; })));
+  assert.throws(() => parseHistory(change((h) => { h.time.splice(5, 1); h.temperature_2m.pop(); h.relative_humidity_2m.pop(); h.wind_speed_10m.pop(); h.precipitation.pop(); })), /skips/);
+  assert.throws(() => parseHistory(change((h) => { h.precipitation.fill(null, 10, 40); })), /missing hours/);
+  const oneGap = parseHistory(change((h) => { h.precipitation[0] = 0; h.temperature_2m[7] = 999; }));
+  assert.equal(oneGap[7].temp, oneGap[6].temp);
+  const cut = parseHistory(change((h) => { h.wind_speed_10m.fill(null, h.time.length - 30); }));
+  assert.equal(cut.length, good.hourly.time.length - 30);
+  await assert.rejects(getFireWeather(39.8, -8.1, { now: Date.UTC(2026, 6, 1), fetchImpl: async () => new Response(JSON.stringify(good)), store: memory() }), /cover/);
+});

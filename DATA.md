@@ -6,6 +6,7 @@ Each source keeps its own licence. Nothing goes into Argus before it has a row h
 | Data | Source | Terms (as understood) | Checked |
 | --- | --- | --- | --- |
 | Weather (live and history) | Open-Meteo | Free API for non-commercial use (no ads, subscriptions or paid products), under 10,000 calls a day, CC BY 4.0 attribution | Yes, terms page read 2026-12-10 |
+| Weather since the season start, for the fire weather index | Open-Meteo Historical Forecast API: hourly temperature, humidity, wind and rain, in squares of about 10 km | As above. A long request counts as several calls (a year as about 10), so the browser keeps the fuel moisture and only downloads new days | Terms as above; access check passed 2026-12-13 |
 | Fire detections, polar orbit | NASA FIRMS (VIIRS 375 m) | Open data, free map key needed, credit NASA | To check |
 | Fire detections, geostationary | GOES, Meteosat (EUMETSAT), Himawari | Varies by agency | To check |
 | Reanalysis weather for calibration | ERA5 (Copernicus), via Open-Meteo | Copernicus licence, credit required | To check |
