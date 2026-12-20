@@ -14,7 +14,7 @@ Each source keeps its own licence. Nothing goes into Argus before it has a row h
 | Irrigated land, Portugal | CORINE Land Cover 2012, class 212, DGT WMS; read by the simulator | Service states no fees or access conditions | Yes, service description read 2026-12-12 |
 | Land cover, global | ESA WorldCover or CORINE | Open, credit required | To check |
 | Land cover, Portugal | COS2025 (DGT), map pictures from its WMS; read by the simulator | Open data on dados.gov.pt | To check licence text |
-| Burnt-area perimeters, Portugal | ICNF | Not confirmed as open. Keep in your own browser, never in this repository | To check |
+| Burnt-area perimeters, Portugal | ICNF | Open data, free to use (the ICNF's own terms, not a Creative Commons licence); downloadable or through WMS/WFS. Credit required in the form "ICNF, layer name, URL used, download date". Data are indicative only and may be withdrawn or restricted without notice. A layer may carry its own terms. The terms say nothing on shipping copies: read it live or in the user's own browser, never in this repository, until that is settled | Yes, terms text read 2026-12-20; each layer's own metadata still to check |
 | Fire danger (FWI), Portugal | IPMA | Not confirmed as open | To check |
 | Aerial photos, Portugal | DGT Ortofotos 25 cm 2025, WMS (shown, not read) | CC BY 4.0, credit DGT | Yes: dados.gov.pt record read 2026-12-12 |
 | Recent satellite pictures, world | NASA GIBS, Harmonized Landsat Sentinel-2 (shown, not read) | NASA open data; acknowledgment requested | Partly: the GIBS page itself not read yet |
