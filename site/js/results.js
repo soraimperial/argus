@@ -9,8 +9,7 @@ import { compass, formatLocale } from './i18n.js';
 
 // Colours of the five intensity classes, low to extreme, as in the Portuguese table.
 export const CLASS_COLOURS = SEMAPHORE;
-// The same table: FWI and flame length that go with each class, shown for comparison.
-const FWI_RANGES = [[0, 9.4], [9.5, 18.2], [18.3, 25.2], [25.3, 38.9], [39, null]];
+// The same table: the flame length that goes with each class, shown for comparison.
 const FLAME_RANGES = [[0, 1.3], [1.4, 2.5], [2.6, 3.5], [3.6, null], null];
 
 function el(tag, text, cls) {
@@ -150,7 +149,7 @@ export function renderResults(into, r, { t, lang, picture, notes = [] }) {
     head.append(el('strong', t('sim.class_' + c)));
     for (const [key, value] of Object.entries(here)) if (value === c) head.append(el('span', t('results.here_' + key), 'tag'));
     const kw = c === INTENSITY_LIMITS.length ? `≥ ${whole.format(from)}` : `${whole.format(from)}–${whole.format(limits[c + 1])}`;
-    const limitsText = [`FWI ${range(FWI_RANGES[c], one)}`, `${t('results.intensity')} ${kw} kW/m`,
+    const limitsText = [`${t('results.intensity')} ${kw} kW/m`,
       FLAME_RANGES[c] && `${t('results.flame')} ${range(FLAME_RANGES[c], one)} m`].filter(Boolean).join(' · ');
     item.append(head,
       el('p', limitsText, 'muted'),
@@ -164,7 +163,7 @@ export function renderResults(into, r, { t, lang, picture, notes = [] }) {
     [card(t('results.size_title'), figures, growth), card(t('results.wind_title'), wind, windNote)],
     [card(t('sim.behaviour_title', { mode: t('sim.mode_' + r.mode) }), behaviour),
       card(t('results.edge_title', { km: one.format(summary.metres / 1000) }), stack, keys, parts)],
-    [card(t('results.classes_title'), el('p', t('results.classes_how'), 'muted small'), classes)],
+    [card(t('results.classes_title'), el('h4', t('results.table_behaviour')), el('p', t('results.classes_how'), 'muted small'), classes)],
   ];
   if (picture) columns[0].unshift(card(t('results.picture_title'), picture));
   into.replaceChildren(...columns.map((cards) => {
