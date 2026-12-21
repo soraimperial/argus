@@ -17,6 +17,7 @@ Where a pack applies and what it switches on. Portugal is a pack under `world`; 
 | `features` | On/off switches: layers, simulator, inspector, risk, statistics, early_warning, news, cameras, radio |
 | `layers` | Ids from any `layers.json` |
 | `fuel` | `null` or `{ "crosswalk": "file.json" }`, a land cover crosswalk in the same folder |
+| `fwiClasses` | Optional file name in the same folder: fire danger classes by FWI (see below). Without it the page shows no FWI table |
 | `calibration` | `null` or a calibration file in the same folder |
 
 Features not listed are off. This is how Argus starts as "layers + simulator" and grows without rewrites.

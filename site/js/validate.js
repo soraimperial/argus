@@ -98,6 +98,8 @@ export function checkRegion(r, knownLayerIds = null) {
   }
   need(r.fuel === null || (isObj(r.fuel) && isStr(r.fuel.crosswalk)), `${name}: fuel must be null or { crosswalk: "file.json" }`);
   need(r.fuel?.irrigated === undefined || ID_RE.test(r.fuel.irrigated), `${name}: fuel.irrigated must be a layer id`);
+  need(r.fwiClasses === undefined || (isStr(r.fwiClasses) && /^[\w.-]+\.json$/.test(r.fwiClasses)),
+    `${name}: fwiClasses must be a file name ending in .json`);
   need(r.calibration === null || isStr(r.calibration), `${name}: calibration must be null or a file name`);
   return problems;
 }

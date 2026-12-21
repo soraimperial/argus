@@ -22,8 +22,8 @@ published improvements).**
 > | Moisture in grid runs (4, 11) | The web page offers the standard scenarios only, constant in time; the hourly table estimate is not yet connected |
 > | Model details listed with each result (11) | Planned; results are labelled with the mode |
 > | Stencil error against the analytic ellipse (C1, 12.2) | Measured for 16 and 32 steps |
-> | Fire Weather Index, FWI2025 (4.6): calculation and browser-saved weather history | Built; checked against the official sample season. Not yet shown on the web page |
-> | FWI classes and suppression difficulty from the FWI (4.6) | Planned |
+> | Fire Weather Index, FWI2025 (4.6): calculation and browser-saved weather history | Built; checked against the official sample season. Shown on the results page as the run's class |
+> | FWI classes by IPMA's limits on the results page (4.6) | Built; limits applied to hourly values is an approximation |
 > | Forecast ensembles (11.1) | Planned |
 > | Comparison with FlamMap on real landscapes (12.3) | Planned |
 
@@ -917,7 +917,8 @@ observations. All points within a square of about 0.1° share one series. The br
 of the moisture codes at the end of the last finished days and downloads only later days; a
 continued calculation gives the same values as one run from the start.
 
-**Classes (planned).** IPMA, the Portuguese weather service, classes the daily FWI as follows:
+**Classes.** IPMA, the Portuguese weather service, classes the daily FWI as follows (kept in
+`regions/portugal/fwi-classes.json`, with IPMA's description of each class):
 
 | FWI | Class |
 |---|---|
@@ -932,6 +933,11 @@ continued calculation gives the same values as one run from the start.
 These limits belong to IPMA's daily values, computed from observations at midday and from forecasts
 adjusted to stations. Applying them to hourly FWI2025 from model weather is an approximation, and the
 two can differ for the same place and day.
+
+The results page gives a run the class of its **highest hourly FWI** inside the run (the worst case),
+and shows the 12:00 UTC value of that day beside it, since 12:00 UTC is the value IPMA classes. IPMA's own
+FWI uses station observations and forecast models; Argus uses Open-Meteo model weather and does not use
+IPMA's values. The English class names and descriptions are Argus's own translation of IPMA's Portuguese text.
 
 ---
 

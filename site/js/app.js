@@ -9,7 +9,9 @@ import { zoomFor, MAX_ZOOM } from './elevation.js';
 import { gridElevation } from './elevation-load.js';
 import { gridLandcover } from './landcover.js';
 import { withIrrigated } from './irrigation.js';
-import { checkCrosswalk, checkCountries } from './validate.js';
+import { checkCrosswalk, checkCountries, checkFwiClasses } from './validate.js';
+import { getFireWeather } from './fwi-history.js';
+import { fwiOfRun } from './fwi-class.js';
 import { MAP_LAYERS, layerPicture, fillKey, drawContours, drawPaths, fireThumbnail, PATH_COLOUR } from './mapview.js';
 import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
 import { renderResults, CLASS_COLOURS } from './results.js';
@@ -49,6 +51,7 @@ const state = {
   countries: null, terrain: null, tiles: new Map(), terrainCtrl: null, height: null, slope: null, startMarker: null,
   pictureDate: daysAgo(NEWEST_DAYS_BACK), pictureNote: '', pictureCtrl: null, mapIds: new Map(), // mapIds: layer id -> ids of its layers on the map
   run: null, // { start, hours } of the last run at this point: the weather table then shows those hours
+  fwiClasses: null, fwi: null, // fwiClasses: the region's checked class file; fwi: { result, status, run } of the shown run
   land: null, cover: null, // land: { url, crosswalk, classes, irrigated }; cover: what is at the clicked point
 };
 
@@ -541,11 +544,31 @@ function onWorkerMessage(e) {
     return;
   }
   state.result = { ...state.pending, ...msg.result };
+  startFwi(state.result);
   setStatus(runNotes(state.result, state.t).join(' '));
   markStart();
   Object.assign(state.box, { open: true, minimised: false });
   renderResult();
   zoomToFire();
+}
+
+/**
+ * Asks for the weather since the season start at the run's place (saved in the browser, so later runs are quick) and
+ * works out the run's Fire Weather Index. A newer run makes an older answer useless, so it is dropped.
+ */
+async function startFwi(r) {
+  if (!state.fwiClasses) { state.fwi = null; return; }
+  const mine = { result: r, status: 'loading', run: null };
+  state.fwi = mine;
+  try {
+    const { rows } = await getFireWeather(r.origin.lat, r.origin.lon);
+    mine.run = fwiOfRun(state.fwiClasses.classes, rows, r.start, r.hours);
+    mine.status = 'ok';
+  } catch (err) {
+    console.warn('Fire Weather Index not available:', err);
+    mine.status = 'failed';
+  }
+  if (state.fwi === mine && state.view === 'results') showResults();
 }
 
 /** A blue marker where the shown fire started; it stays while other points are clicked. */
@@ -651,7 +674,8 @@ function showResults() {
   const picture = el('div'), where = el('div', undefined, 'fire-crop'), key = el('div', undefined, 'legend');
   picture.append(where, el('p', `${state.t('map.shows')}: ${state.t('map.layer_' + state.mapLayer)}. ${state.t('results.north_up')}`, 'muted small'), key);
   fillKey(key, mapKey(layerPicture(r, state.mapLayer, { t: state.t, lang: state.lang }).key));
-  renderResults($('results'), r, { t: state.t, lang: state.lang, picture, notes: runNotes(r, state.t) });
+  const fwi = state.fwi && state.fwi.result === r && state.fwiClasses ? { classes: state.fwiClasses.classes, status: state.fwi.status, run: state.fwi.run } : null;
+  renderResults($('results'), r, { t: state.t, lang: state.lang, picture, notes: runNotes(r, state.t), fwi });
   const bounds = fireBounds(r);
   if (!bounds) return;
   state.thumbnail = fireThumbnail({ map: state.map, ml, into: where, bounds, start: [r.origin.lon, r.origin.lat], url: state.imageUrl, corners: r.grid.corners });
@@ -820,6 +844,16 @@ async function init() {
   } catch (err) {
     console.error(err);
     state.dataError = String((err && err.message) || err);
+  }
+  if (state.region.fwiClasses) {
+    try { // without the class file the page simply shows no Fire Weather Index table
+      const file = await fetchJson(new URL(`../../regions/${REGION}/${state.region.fwiClasses}`, import.meta.url).href, { timeoutMs: 10000 });
+      const problems = checkFwiClasses(file);
+      if (problems.length) throw new Error(`fire danger classes refused: ${problems.slice(0, 3).join('; ')}`);
+      state.fwiClasses = file;
+    } catch (err) {
+      console.error(err);
+    }
   }
   setTheme(store.load('theme', 'dark'));
 

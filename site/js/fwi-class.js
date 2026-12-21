@@ -11,7 +11,13 @@ export function fwiClassIndex(classes, value) {
   return found;
 }
 
-const isRow = (r) => r && Number.isFinite(r.time) && Number.isFinite(r.fwi);
+/** The FWI range of class `i`: [from, to], with to = null for the last class (no upper limit). */
+export function fwiClassRange(classes, i) {
+  if (!Array.isArray(classes) || !Number.isInteger(i) || i < 0 || i >= classes.length) throw new RangeError('no such class');
+  return [classes[i].min, i + 1 < classes.length ? classes[i + 1].min : null];
+}
+
+const isRow =(r) => r && Number.isFinite(r.time) && Number.isFinite(r.fwi);
 
 /**
  * The highest hourly FWI among the hours a run covers, from `start` (ms) for `hours` hours, and the 12 UTC value of
@@ -34,4 +40,15 @@ export function peakFwi(rows, start, hours) {
   const day = Math.floor(peak.time / (24 * HOUR_MS)) * 24 * HOUR_MS;
   const noon = rows.find((r) => r.time === day + 12 * HOUR_MS) || null;
   return { peak: { time: peak.time, fwi: peak.fwi }, noon: noon && { time: noon.time, fwi: noon.fwi } };
+}
+
+/**
+ * What table B shows for a run: the peak hour with its class, and the 12 UTC value of that day with its class.
+ * Returns null when the rows hold no hour of the run.
+ */
+export function fwiOfRun(classes, rows, start, hours) {
+  const found = peakFwi(rows, start, hours);
+  if (!found) return null;
+  const withClass = (p) => p && { ...p, cls: fwiClassIndex(classes, p.fwi) };
+  return { peak: withClass(found.peak), noon: withClass(found.noon) };
 }

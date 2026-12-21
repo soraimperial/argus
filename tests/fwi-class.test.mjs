@@ -81,3 +81,33 @@ test('peak: no hour of the run in the rows gives null, bad input is refused', ()
   assert.throws(() => peakFwi(rows, NaN, 3), RangeError);
   for (const h of [0, -1, 1.5, '3', undefined]) assert.throws(() => peakFwi(rows, t0, h), RangeError, String(h));
 });
+
+test('the range of a class runs to the next limit; the last has no upper limit', async () => {
+  const { fwiClassRange } = await import('../site/js/fwi-class.js');
+  assert.deepEqual(fwiClassRange(file.classes, 0), [0, 8.2]);
+  assert.deepEqual(fwiClassRange(file.classes, 6), [64, null]);
+  for (const i of [-1, 7, 1.5, '1', undefined]) assert.throws(() => fwiClassRange(file.classes, i), RangeError, String(i));
+  assert.throws(() => fwiClassRange(null, 0), RangeError);
+});
+
+test('the FWI of a run: peak and noon each with their class; nothing when the weather misses the run', async () => {
+  const { fwiOfRun } = await import('../site/js/fwi-class.js');
+  const day = Date.UTC(2025, 7, 10);
+  const rows = [{ time: day + 11 * H, fwi: 20 }, { time: day + 12 * H, fwi: 17.2 }, { time: day + 15 * H, fwi: 40 }];
+  const r = fwiOfRun(file.classes, rows, day + 11 * H, 6);
+  assert.deepEqual([r.peak.fwi, r.peak.cls, r.noon.fwi, r.noon.cls], [40, 4, 17.2, 2]);
+  assert.equal(fwiOfRun(file.classes, rows, day + 20 * H, 3), null);
+  assert.equal(fwiOfRun(file.classes, [], day, 3), null);
+  assert.equal(fwiOfRun(file.classes, [{ time: day + 15 * H, fwi: 40 }], day + 14 * H, 3).noon, null);
+  assert.throws(() => fwiOfRun([], rows, day + 11 * H, 6), RangeError);
+});
+
+test('a region may name its FWI class file; a bad name is refused and the Portuguese file exists', async () => {
+  const { checkRegion } = await import('../site/js/validate.js');
+  const reg = JSON.parse(readFileSync(new URL('../regions/portugal/region.json', import.meta.url), 'utf8'));
+  assert.deepEqual(checkRegion(reg), []);
+  assert.equal(reg.fwiClasses, 'fwi-classes.json');
+  for (const bad of ['', '../x.json', 'a/b.json', 'x.txt', 5, null]) {
+    assert.ok(checkRegion({ ...reg, fwiClasses: bad }).some((p) => /fwiClasses/.test(p)), String(bad));
+  }
+});
