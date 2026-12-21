@@ -72,6 +72,14 @@ refused as a whole. Fields:
 - `trees`, only where `fuel` is not `null`: `forest`, `sparse` (scattered or orchard trees) or `none`, from the
   class definition. `sparse` and `none` take the second wind factor of models that have one (`noTrees`).
 
+## Fire danger classes by FWI: `regions/<id>/fwi-classes.json`
+Turns a Fire Weather Index value into the danger class of an agency. Checked by `checkFwiClasses`; a file with any
+problem is refused as a whole. Fields:
+- `format` `"argus-fwi-classes"`, `version` 1, `name`, `source`, `basis` (what the limits were made for, and what Argus
+  does with them).
+- `classes`: 2 to 20 classes in rising order, each `{min, name, behaviour}`. `min` is the lowest FWI of the class; the
+  first is 0, and a value on a limit belongs to the higher class. `name` and `behaviour` are text in every language.
+
 ## Moisture tables: `tables/rothermel-1983-fine-dead-moisture.json`
 Read by `site/js/moisture.js`; a file with any problem is refused as a whole. Fields:
 - `format` `"argus-moisture-tables"`, `version` 1, `name`, `source`, `licence`, `units` (temperature in °F, elevation in ft, moisture in percent).

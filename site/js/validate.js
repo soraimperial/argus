@@ -146,6 +146,35 @@ export function checkCrosswalk(x, fuelCodes) {
   return problems;
 }
 
+const FWI_CLASSES_KEYS = ['format', 'version', 'name', 'source', 'basis', 'classes'];
+const FWI_CLASS_KEYS = ['min', 'name', 'behaviour'];
+
+/** Fire danger classes by Fire Weather Index: the lowest value of each class, in rising order, starting at 0. */
+export function checkFwiClasses(x) {
+  if (!isObj(x)) return ['FWI classes file is not an object'];
+  const { problems, need } = collector();
+  for (const k of Object.keys(x)) need(FWI_CLASSES_KEYS.includes(k), `unknown field "${k}"`);
+  need(x.format === 'argus-fwi-classes' && x.version === 1, 'format must be argus-fwi-classes, version 1');
+  for (const k of ['name', 'source', 'basis']) need(isStr(x[k]), `${k} must be text`);
+  if (!Array.isArray(x.classes) || x.classes.length < 2 || x.classes.length > 20) {
+    problems.push('classes must be a list of 2 to 20 classes');
+    return problems;
+  }
+  let before = -Infinity;
+  x.classes.forEach((c, i) => {
+    if (!isObj(c)) { problems.push(`class ${i + 1} is not an object`); return; }
+    const at = `class ${i + 1}`;
+    for (const k of Object.keys(c)) need(FWI_CLASS_KEYS.includes(k), `${at}: unknown field "${k}"`);
+    need(isNum(c.min) && c.min >= 0 && c.min <= 1000, `${at}: min must be a number from 0 to 1000`);
+    if (i === 0) need(c.min === 0, `${at}: the first class must start at 0`);
+    else need(isNum(c.min) && c.min > before, `${at}: min must be higher than the class before`);
+    if (isNum(c.min)) before = c.min;
+    need(isText(c.name), `${at}: name must be text in every language`);
+    need(isText(c.behaviour), `${at}: behaviour must be text in every language`);
+  });
+  return problems;
+}
+
 /** One fire detection or report, after conversion from any source. */
 export function checkFire(f) {
   if (!isObj(f)) return ['fire is not an object'];
