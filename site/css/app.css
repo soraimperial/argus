@@ -117,6 +117,8 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 #map[data-tool="ignition"] .maplibregl-canvas, #map[data-tool="weather"] .maplibregl-canvas { cursor: crosshair !important; }
 .wx-dock { width: 400px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 8px 12px 16px; z-index: 3; }
 .wx-dock[hidden] { display: none; }
+.wx-dock.wide { width: min(800px, 70vw); }
+.wx-btns { display: flex; gap: 6px; }
 .wx-head { display: flex; align-items: center; justify-content: space-between; }
 .wx-close { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: var(--input); color: var(--text); font-size: 18px; line-height: 1; padding: 0; cursor: pointer; }
 .wx-tabs, .wx-models { display: flex; gap: 6px; margin: 6px 0; }
@@ -139,6 +141,8 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .meteogram .cursor { stroke: var(--text); stroke-width: 1; pointer-events: none; }
 .chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
 .chart-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.chart-legend-item.toggle { cursor: pointer; user-select: none; }
+.chart-legend-item.off { opacity: 0.4; text-decoration: line-through; }
 .swatch { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
 .swatch.g0 { background: var(--accent); } .swatch.g1 { background: var(--cyan); } .swatch.g2 { background: #6cc04a; }
 .meteogram .grid { stroke: var(--line); stroke-width: 1; }

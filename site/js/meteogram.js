@@ -176,6 +176,14 @@ export function drawLegend(doc, items) {
     const item = doc.createElement('span'); item.className = 'chart-legend-item';
     const text = doc.createElement('span'); text.textContent = it.label;
     item.append(sw, text);
+    if (typeof it.onToggle === 'function') { // a click or Enter/Space switches the line on or off
+      item.className += it.off ? ' toggle off' : ' toggle';
+      item.setAttribute('role', 'button');
+      item.setAttribute('tabindex', '0');
+      item.setAttribute('aria-pressed', String(!it.off));
+      item.addEventListener('click', it.onToggle);
+      item.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); it.onToggle(); } });
+    }
     row.append(item);
   }
   return row;

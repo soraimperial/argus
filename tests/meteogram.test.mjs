@@ -188,4 +188,23 @@ test('legend is made of text nodes with a colour class per group', () => {
   assert.equal(row.kids.length, 2);
   assert.equal(row.kids[0].kids[0].className, 'swatch g0');
   assert.equal(row.kids[0].kids[1].textContent, 'Temp <i>');
+  assert.equal(row.kids[0].attrs.role, undefined);
+});
+
+test('a legend item with onToggle is a button that shows if it is off and calls back on click and Enter', () => {
+  const doc = fakeDoc();
+  const base = doc.createElement;
+  doc.createElement = (n) => { const e = base(n); e.on = {}; e.addEventListener = (t, f) => { e.on[t] = f; }; return e; };
+  let n = 0;
+  const row = drawLegend(doc, [{ group: 0, label: 'A', onToggle: () => n++ }, { group: 1, label: 'B', off: true, onToggle: () => n++ }, { group: 2, label: 'C' }]);
+  const [a, b, c] = row.kids;
+  assert.equal(a.attrs.role, 'button');
+  assert.equal(a.attrs['aria-pressed'], 'true');
+  assert.equal(b.attrs['aria-pressed'], 'false');
+  assert.match(b.className, /\boff\b/);
+  assert.equal(c.attrs.role, undefined);
+  a.on.click();
+  a.on.keydown({ key: 'Enter', preventDefault() {} });
+  a.on.keydown({ key: 'x', preventDefault() { throw new Error('other keys do nothing'); } });
+  assert.equal(n, 2);
 });

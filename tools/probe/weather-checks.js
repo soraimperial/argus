@@ -3,6 +3,8 @@
 const LISBON = 'latitude=38.72&longitude=-9.14';
 const PRESSURE_VARS = ['temperature_850hPa', 'dew_point_850hPa', 'geopotential_height_500hPa', 'wind_speed_500hPa'];
 const AIR_VARS = ['pm10', 'pm2_5', 'carbon_monoxide'];
+const CONV_VARS = ['cape', 'convective_inhibition', 'cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high', 'lifted_index', 'boundary_layer_height'];
+const CONV_MODELS = ['ecmwf_ifs025', 'ncep_gfs_seamless', 'dwd_icon_seamless'];
 const MODELS = ['ecmwf_ifs', 'ecmwf_ifs025', 'ncep_gfs_seamless', 'dwd_icon_seamless'];
 const ECMWF_ROOT = 'https://data.ecmwf.int/forecasts';
 
@@ -43,6 +45,7 @@ export function weatherChecks(now = Date.now()) {
     ensemble: `https://ensemble-api.open-meteo.com/v1/ensemble?${LISBON}&hourly=temperature_2m&models=ecmwf_ifs025&forecast_days=1`,
     ensemblePressure: `https://ensemble-api.open-meteo.com/v1/ensemble?${LISBON}&hourly=temperature_850hPa&models=ecmwf_ifs025&forecast_days=1`,
     air: `https://air-quality-api.open-meteo.com/v1/air-quality?${LISBON}&hourly=${AIR_VARS.join(',')}&forecast_days=2`,
+    convection: `https://api.open-meteo.com/v1/forecast?${LISBON}&hourly=${CONV_VARS.join(',')}&models=${CONV_MODELS.join(',')}&forecast_days=1`,
     indexUrl: `${base}/oper/${d}000000-24h-oper-fc.index`,
     gribUrl: `${base}/oper/${d}000000-24h-oper-fc.grib2`,
     ensembleIndexUrl: `${base}/enfo/${d}000000-24h-enfo-ef.index`,
@@ -84,6 +87,19 @@ export async function runWeatherChecks(check, now = Date.now()) {
   else {
     const empty = AIR_VARS.filter((v) => !as.filled[v]);
     add('open-meteo air quality', empty.length === 0, air.ms, empty.length ? `no values for: ${empty.join(', ')}` : `all ${AIR_VARS.length} variables have values`);
+  }
+
+  // Not every model gives every variable (lifted index and boundary-layer height are GFS only): the check needs CAPE from every
+  // model and lists the series that stay empty as a note.
+  const cv = await check(c.convection);
+  const cs = cv.ok || cv.text ? hourlySummary(parse(cv)) : null;
+  if (!cs) add('open-meteo convection and clouds', false, cv.ms, cv.why || `HTTP ${cv.status}`);
+  else if (cs.reason) add('open-meteo convection and clouds', false, cv.ms, `HTTP ${cv.status}: ${cs.reason}`);
+  else {
+    const noCape = CONV_MODELS.filter((m) => !cs.filled[`cape_${m}`]);
+    const empty = CONV_VARS.flatMap((v) => CONV_MODELS.map((m) => `${v}_${m}`)).filter((k) => !cs.filled[k]);
+    add('open-meteo convection and clouds', noCape.length === 0, cv.ms,
+      noCape.length ? `no CAPE for: ${noCape.join(', ')}` : `CAPE for all ${CONV_MODELS.length} models; ${empty.length ? `empty series: ${empty.join(', ')}` : 'no empty series'}`);
   }
 
   const idx = await check(c.indexUrl);

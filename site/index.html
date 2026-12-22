@@ -6,6 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Argus</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="css/app.css">
 </head>
@@ -79,13 +80,17 @@
     <aside id="wx-dock" class="wx-dock" hidden aria-labelledby="wx-title">
       <div class="wx-head">
         <strong id="wx-title">Ensemble forecast</strong>
-        <button id="wx-close" type="button" class="wx-close" data-i18n-title="ens.close" data-i18n-aria-label="ens.close">&times;</button>
+        <span class="wx-btns">
+          <button id="wx-wide" type="button" class="wx-close" aria-pressed="false">&harr;</button>
+          <button id="wx-close" type="button" class="wx-close" data-i18n-title="ens.close" data-i18n-aria-label="ens.close">&times;</button>
+        </span>
       </div>
       <p id="wx-where" class="muted small"></p>
       <div class="wx-tabs">
         <button type="button" aria-pressed="false" data-wx-tab="meteograms" data-i18n="ens.tab_meteograms">Meteograms</button>
         <button type="button" aria-pressed="true" data-wx-tab="ensembles" data-i18n="ens.tab_ensembles">Ensembles</button>
         <button type="button" aria-pressed="false" data-wx-tab="fire" data-i18n="ens.tab_fire">Fire</button>
+        <button type="button" aria-pressed="false" data-wx-tab="convection" data-i18n="ens.tab_convection">Convection</button>
       </div>
       <div id="wx-models" class="wx-models">
         <button type="button" data-model="ecmwf_ifs025" aria-pressed="true">ECMWF</button>

@@ -70,3 +70,20 @@ test('the air quality check passes when all three variables have values', async 
   assert.equal(row.ok, true);
   assert.match(row.notes[0], /all 3 variables/);
 });
+
+test('the convection check needs CAPE from every model and names the empty series', async () => {
+  const hourly = (filled) => JSON.stringify({ hourly: { time: [1, 2], ...Object.fromEntries(Object.entries(filled).map(([k, v]) => [k, v ? [1, 2] : [null, null]])) } });
+  const asked = (filled) => async (url) => (url.includes('cloud_cover_low')
+    ? { ok: true, status: 200, ms: 3, text: hourly(filled) }
+    : { ok: false, ms: 1, why: 'skipped' });
+  const row = async (filled) => (await runWeatherChecks(asked(filled), Date.UTC(2026, 11, 22))).find((r) => r.id.includes('convection'));
+  const good = await row({ cape_ecmwf_ifs025: 1, cape_ncep_gfs_seamless: 1, cape_dwd_icon_seamless: 1, lifted_index_ecmwf_ifs025: 0 });
+  assert.equal(good.ok, true);
+  assert.match(good.notes[0], /lifted_index_ecmwf_ifs025/);
+  const bad = await row({ cape_ecmwf_ifs025: 1, cape_ncep_gfs_seamless: 1, cape_dwd_icon_seamless: 0 });
+  assert.equal(bad.ok, false);
+  assert.match(bad.notes[0], /dwd_icon_seamless/);
+  const err = (await runWeatherChecks(async (url) => (url.includes('cloud_cover_low') ? { ok: false, status: 400, ms: 2, text: JSON.stringify({ error: true, reason: 'bad variable' }) } : { ok: false, ms: 1, why: 'skipped' }), Date.UTC(2026, 11, 22))).find((r) => r.id.includes('convection'));
+  assert.equal(err.ok, false);
+  assert.match(err.notes[0], /bad variable/);
+});

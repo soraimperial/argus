@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+<title>Argus</title>
+<defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B3121C"/><stop offset="0.55" stop-color="#FF4A1C"/><stop offset="1" stop-color="#FFB020"/></linearGradient></defs>
+<rect width="64" height="64" fill="#07090C"/>
+<path d="M4 18V4h14M46 4h14v14M60 46v14H46M18 60H4V46" fill="none" stroke="#E8EEF2" stroke-width="3" stroke-linecap="square"/>
+<path d="M33 6C36 16 44 20 41 31C44 30 48 27 51 22C53 31 54 38 52 45C50 53 42 58 32 58C22 58 14 53 12 45C11 38 12 32 14 26C16 31 19 34 23 35C20 25 28 19 33 6Z" fill="url(#f)"/>
+<path d="M33 24C37 30 38 35 36 40C32 35 32 29 33 24Z" fill="#07090C"/>
+<path d="M21 47Q32 37 43 47Q32 57 21 47Z" fill="#07090C"/>
+<circle cx="32" cy="47" r="4.6" fill="#FFB020"/>
+<circle cx="32" cy="47" r="2" fill="#07090C"/>
+</svg>

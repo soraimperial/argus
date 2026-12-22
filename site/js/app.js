@@ -8,6 +8,7 @@ import { getEnsemble } from './ensemble.js';
 import { fwiWindow } from './fwi-series.js';
 import { getAir, alignAir } from './air.js';
 import { getModels, COMPARE_MODELS, cleanSelection, toggleModel } from './models.js';
+import { getConvection, convClass } from './convection.js';
 import { chartShape, drawChart, drawLegend, hourAt, readAt, setCursor } from './meteogram.js';
 import { gridAround } from './geo.js';
 import { zoomFor, MAX_ZOOM } from './elevation.js';
@@ -45,10 +46,17 @@ const BUDGET_MS = 30_000;
 const $ = (id) => document.getElementById(id);
 const ml = globalThis.maplibregl;
 
+// A saved list of switched-off series: only strings, at most 40.
+function cleanOff(raw) {
+  return Array.isArray(raw) ? raw.filter((k) => typeof k === 'string').slice(0, 40) : [];
+}
+
 const state = {
   view: 'map',
   tool: 'weather', // what a click on the map does
   cmpOn: cleanSelection(store.load('cmpModels', null)), // models shown in the Meteograms tab
+  cnvOff: cleanOff(store.load('cnvOff', [])), // Convection lines switched off by a click on the legend
+  wxWide: store.load('wxWide', false) === true, // the weather dock is widened
   wxTab: 'ensembles', wxPoint: null, // the weather dock: open tab ('ensembles' or 'fire') and the clicked point
   box: { open: true, minimised: false, docked: true }, // the box of fire numbers over the map
   mapLayer: 'hour', mapValues: false, mapPaths: false, fireOpacity: 0.85, contourMarkers: [], thumbnail: null, // what the map shows of a run
@@ -303,7 +311,7 @@ function pickWeather(lngLat) {
   if (state.ensCtrl) state.ensCtrl.abort();
   const ctrl = new AbortController();
   state.ensCtrl = ctrl;
-  state.ens = null; state.fire = null; state.cmp = null; state.wxBusy = {};
+  state.ens = null; state.fire = null; state.cmp = null; state.cnv = null; state.wxBusy = {};
   state.wxPoint = { lat, lon };
   if (!state.wxMarker) state.wxMarker = new ml.Marker({ color: '#2bd4e0' });
   state.wxMarker.setLngLat([lon, lat]).addTo(state.map);
@@ -315,7 +323,7 @@ function pickWeather(lngLat) {
 function setWxTab(tab) {
   state.wxTab = tab;
   for (const b of document.querySelectorAll('[data-wx-tab]')) b.setAttribute('aria-pressed', String(b.dataset.wxTab === tab));
-  $('wx-models').hidden = tab === 'fire';
+  $('wx-models').hidden = tab === 'fire' || tab === 'convection';
   if (state.wxPoint) loadTab();
 }
 
@@ -339,15 +347,15 @@ function clickModel(m) {
 }
 
 // Locale group of each tab.
-const WX_NS = { ensembles: 'ens', fire: 'fire', meteograms: 'cmp' };
+const WX_NS = { ensembles: 'ens', fire: 'fire', meteograms: 'cmp', convection: 'cnv' };
 
 // Shows the open tab: at once if its data is already here, else after loading it (a tab loads only when opened).
 function loadTab() {
   const tab = state.wxTab, ns = WX_NS[tab];
   $('wx-title').textContent = state.t(`${ns}.title`);
   renderModelButtons();
-  const have = { ensembles: state.ens, fire: state.fire, meteograms: state.cmp }[tab];
-  if (have) { ({ ensembles: renderEnsemble, fire: renderFire, meteograms: renderCompare })[tab](); return; }
+  const have = { ensembles: state.ens, fire: state.fire, meteograms: state.cmp, convection: state.cnv }[tab];
+  if (have) { ({ ensembles: renderEnsemble, fire: renderFire, meteograms: renderCompare, convection: renderConvection })[tab](); return; }
   $('wx-charts').replaceChildren();
   $('wx-readout').replaceChildren();
   state.wxCharts = null;
@@ -355,7 +363,7 @@ function loadTab() {
   $('wx-caption').textContent = state.t(`${ns}.loading`);
   if (state.wxBusy[tab]) return;
   state.wxBusy[tab] = true;
-  ({ ensembles: loadEnsemble, fire: loadFire, meteograms: loadCompare })[tab](state.wxPoint, state.ensCtrl.signal, state.wxBusy);
+  ({ ensembles: loadEnsemble, fire: loadFire, meteograms: loadCompare, convection: loadConvection })[tab](state.wxPoint, state.ensCtrl.signal, state.wxBusy);
 }
 
 // A failure in a tab never stops the point weather or the simulation.
@@ -379,6 +387,17 @@ async function loadCompare(p, signal, busy) {
     console.warn(err);
     if (state.wxTab === 'meteograms') $('wx-caption').textContent = state.t('cmp.error');
   } finally { busy.meteograms = false; }
+}
+
+async function loadConvection(p, signal, busy) {
+  try {
+    state.cnv = { data: await getConvection(p.lat, p.lon, { signal }) };
+    if (!signal.aborted && state.wxTab === 'convection') renderConvection();
+  } catch (err) {
+    if (signal.aborted) return;
+    console.warn(err);
+    if (state.wxTab === 'convection') $('wx-caption').textContent = state.t('cnv.error');
+  } finally { busy.convection = false; }
 }
 
 async function loadFire(p, signal, busy) {
@@ -432,6 +451,41 @@ function renderCompare() {
   renderCharts(specs, 'cmp', d.time, (g) => ({ values: d.values[g.v][g.model], colour: g.colour }), state.t('cmp.caption', { models: names }));
 }
 
+// Convection and clouds. Each key is "<variable>_<model>"; a series the model does not give is left out, and a chart
+// with no series at all is not drawn. Colour 0 orange, 1 cyan, 2 green: the model's colour in the CAPE and CIN charts.
+const CNV_CHARTS = [
+  { title: 'chart_cape', zero: true, keys: [['cape_ecmwf_ifs025', 0, 0], ['cape_ncep_gfs_seamless', 1, 0], ['cape_dwd_icon_seamless', 2, 0]] },
+  { title: 'chart_cin', zero: true, keys: [['convective_inhibition_ncep_gfs_seamless', 1, 0], ['convective_inhibition_dwd_icon_seamless', 2, 0]] },
+  { title: 'chart_cloud', zero: true, keys: [['cloud_cover_low_ecmwf_ifs025', 0, 0], ['cloud_cover_mid_ecmwf_ifs025', 1, 0], ['cloud_cover_high_ecmwf_ifs025', 2, 0]] },
+  { title: 'chart_gfs', keys: [['boundary_layer_height_ncep_gfs_seamless', 0, 0], ['lifted_index_ncep_gfs_seamless', 1, 1, 'right']] },
+];
+
+// A click on a legend name switches that line off or on; the last line of a chart stays.
+function toggleSeries(avail, key) {
+  const off = state.cnvOff.includes(key);
+  if (!off && avail.filter((k) => !state.cnvOff.includes(k)).length < 2) return;
+  state.cnvOff = off ? state.cnvOff.filter((k) => k !== key) : [...state.cnvOff, key];
+  store.save('cnvOff', state.cnvOff);
+  renderConvection();
+}
+
+function renderConvection() {
+  const d = state.cnv.data;
+  const specs = [];
+  for (const c of CNV_CHARTS) {
+    const all = c.keys.filter(([k]) => d.series[k]);
+    if (!all.length) continue;
+    const on = all.filter(([k]) => !state.cnvOff.includes(k));
+    const keys = on.length ? on : all;
+    const avail = all.map(([k]) => k);
+    specs.push({ title: c.title, zero: c.zero, legend: keys.map(([k]) => `leg_${k}`),
+      groups: keys.map(([k, colour, dp, axis]) => ({ v: k, colour, dp, axis, read: axis === 'right' ? `read_${k}` : undefined })),
+      legendAll: all.map(([k, colour]) => ({ key: k, colour, label: `leg_${k}`, off: !keys.some(([x]) => x === k), toggle: () => toggleSeries(avail, k) })) });
+  }
+  const names = COMPARE_MODELS.filter((m) => Object.keys(d.series).some((k) => k.endsWith(`_${m}`))).map((m) => state.t(`cmp.model_${m}`)).join(' · ');
+  renderCharts(specs, 'cnv', d.time, (g) => ({ values: d.series[g.v], colour: g.colour, axis: g.axis }), state.t('cnv.caption', { models: names }));
+}
+
 function renderEnsemble() {
   const { data } = state.ens;
   renderCharts(WX_CHARTS, 'ens', data.time, (g) => ({ members: data.members[g.v], bars: g.bars, colour: g.colour }), state.t('ens.caption', { n: data.count }));
@@ -456,7 +510,9 @@ function renderCharts(specs, ns, time, groupOf, caption) {
     const svg = drawChart(document, shape, title);
     const sec = el('section', undefined, 'wx-chart');
     sec.append(el('h3', title), svg,
-      drawLegend(document, c.legend.map((k, i) => ({ group: c.groups[i].colour ?? i, label: state.t(`${ns}.${k}`) }))));
+      drawLegend(document, c.legendAll
+        ? c.legendAll.map((l) => ({ group: l.colour, label: state.t(`${ns}.${l.label}`), off: l.off, onToggle: l.toggle }))
+        : c.legend.map((k, i) => ({ group: c.groups[i].colour ?? i, label: state.t(`${ns}.${k}`) }))));
     box.append(sec);
     state.wxCharts.push({ c, shape, svg });
     const move = (ev) => {
@@ -504,17 +560,40 @@ function showHour(i) {
     readAt(shape, i).forEach((r, k) => {
       const f = nf(c.groups[k].dp);
       const item = el('div', undefined, 'item');
-      item.append(el('span', state.t(`${state.wxNs}.${c.legend[k]}`), 'muted'), el('strong', f.format(r.p50)));
+      item.append(el('span', state.t(`${state.wxNs}.${c.groups[k].read || c.legend[k]}`), 'muted'), el('strong', f.format(r.p50)));
       if (state.wxNs === 'ens') item.append(el('span', `(${f.format(r.p10)}–${f.format(r.p90)})`, 'muted'));
+      if (state.wxNs === 'cnv') { const w = wordFor(c.groups[k].v, r.p50); if (w) item.append(el('span', `(${w})`, 'muted')); }
       grid.append(item);
     });
   }
   $('wx-readout').replaceChildren(el('div', when1, 'when'), grid);
 }
 
+// Convection tab: the word after a number, e.g. "(Stable)". key = "<variable>_<model>".
+function wordFor(key, value) {
+  const v = ['cape', 'convective_inhibition', 'lifted_index'].find((x) => key.startsWith(`${x}_`));
+  const cls = v && convClass(v, value);
+  return cls ? state.t(`cnv.cls_${cls}`) : null;
+}
+
+function applyWide() {
+  $('wx-dock').classList.toggle('wide', state.wxWide);
+  const b = $('wx-wide');
+  b.setAttribute('aria-pressed', String(state.wxWide));
+  b.title = state.t(state.wxWide ? 'ens.narrow' : 'ens.widen');
+  b.setAttribute('aria-label', b.title);
+  if (state.map) state.map.resize();
+}
+
+function toggleWide() {
+  state.wxWide = !state.wxWide;
+  store.save('wxWide', state.wxWide);
+  applyWide();
+}
+
 function closeWeather() {
   if (state.ensCtrl) state.ensCtrl.abort();
-  state.ens = null; state.fire = null; state.cmp = null; state.wxCharts = null; state.wxPoint = null;
+  state.ens = null; state.fire = null; state.cmp = null; state.cnv = null; state.wxCharts = null; state.wxPoint = null;
   $('wx-dock').hidden = true;
   if (state.wxMarker) state.wxMarker.remove();
 }
@@ -1117,6 +1196,8 @@ async function init() {
   for (const b of document.querySelectorAll('#map-tools .tool')) b.addEventListener('click', () => setTool(b.dataset.tool));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.tool !== DEFAULT_TOOL) setTool(DEFAULT_TOOL); });
   $('wx-close').addEventListener('click', closeWeather);
+  $('wx-wide').addEventListener('click', toggleWide);
+  applyWide();
   for (const b of document.querySelectorAll('[data-wx-tab]')) b.addEventListener('click', () => setWxTab(b.dataset.wxTab));
   for (const b of $('wx-models').querySelectorAll('[data-model]')) b.addEventListener('click', () => clickModel(b.dataset.model));
   state.map.on('error', (ev) => console.warn('Map:', ev && ev.error && ev.error.message));
