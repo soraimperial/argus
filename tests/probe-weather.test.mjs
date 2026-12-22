@@ -104,6 +104,9 @@ test('the convection check needs CAPE from every model and names the empty serie
   const good = await row({ cape_ecmwf_ifs025: 1, cape_ncep_gfs_seamless: 1, cape_dwd_icon_seamless: 1, lifted_index_ecmwf_ifs025: 0 });
   assert.equal(good.ok, true);
   assert.match(good.notes[0], /lifted_index_ecmwf_ifs025/);
+  assert.match(good.notes[0], /C-Haines inputs missing for: ecmwf_ifs025, ncep_gfs_seamless, dwd_icon_seamless/);
+  const full = await row({ cape_ecmwf_ifs025: 1, cape_ncep_gfs_seamless: 1, cape_dwd_icon_seamless: 1, ...Object.fromEntries(['ecmwf_ifs025', 'ncep_gfs_seamless', 'dwd_icon_seamless'].flatMap((m) => ['temperature_850hPa', 'temperature_700hPa', 'dew_point_850hPa'].map((v) => [`${v}_${m}`, 1]))) });
+  assert.match(full.notes[0], /C-Haines inputs for all 3 models/);
   const bad = await row({ cape_ecmwf_ifs025: 1, cape_ncep_gfs_seamless: 1, cape_dwd_icon_seamless: 0 });
   assert.equal(bad.ok, false);
   assert.match(bad.notes[0], /dwd_icon_seamless/);

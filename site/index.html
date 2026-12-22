@@ -33,6 +33,7 @@
       <h2 data-i18n="point.title">Point</h2>
       <p id="point-info" class="muted" data-i18n="point.hint">Click the map to choose a point.</p>
       <div id="weather-box" hidden>
+        <p id="weather-model" class="muted small"></p>
         <div class="weather-scroll">
         <table class="compact">
           <thead><tr><th data-i18n="weather.hour">Hour</th><th data-i18n="weather.wind" data-i18n-title="weather.arrow_note">Wind</th><th data-i18n="weather.rh">RH</th><th data-i18n="weather.temp">Temp</th></tr></thead>
@@ -60,6 +61,8 @@
       <div class="row">
         <label><span data-i18n="sim.hours">Hours</span>
           <select id="sim-hours"><option>3</option><option selected>6</option><option>12</option><option>24</option></select></label>
+        <label><span data-i18n="sim.weather_model">Weather</span>
+          <select id="sim-wmodel"><option value="dwd_icon_seamless" selected>ICON</option><option value="ecmwf_ifs025">ECMWF</option><option value="ncep_gfs_seamless">GFS</option></select></label>
       </div>
       <div class="row">
         <button id="sim-run" type="button" class="primary" disabled data-i18n="sim.run">Run</button>

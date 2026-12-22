@@ -2,6 +2,7 @@
 // Not every model gives every variable (e.g. lifted index and boundary-layer height come from GFS only),
 // so each series is kept or dropped on its own.
 import { fetchJson } from './net.js';
+import { cHaines } from './chaines.js';
 
 const BASE = 'https://api.open-meteo.com/v1/forecast';
 
@@ -16,6 +17,13 @@ export const CONV_VARS = {
   cloud_cover_high: [0, 100],
   lifted_index: [-20, 40],
   boundary_layer_height: [0, 10000], // m
+};
+// Upper-air inputs of the C-Haines index (chaines.js). They are asked for, checked, turned into the series
+// "chaines_<model>" and not kept: a model needs all three, complete and in range, or it has no C-Haines.
+export const CHAINES_INPUTS = {
+  temperature_850hPa: [-60, 45], // °C
+  temperature_700hPa: [-70, 35],
+  dew_point_850hPa: [-90, 40],
 };
 const CLAMP_AT_ZERO = new Set(['cape', 'convective_inhibition']);
 
@@ -47,7 +55,7 @@ export function convectionUrl(lat, lon, days = 7) {
   const u = new URL(BASE);
   u.searchParams.set('latitude', lat.toFixed(4));
   u.searchParams.set('longitude', lon.toFixed(4));
-  u.searchParams.set('hourly', Object.keys(CONV_VARS).join(','));
+  u.searchParams.set('hourly', [...Object.keys(CONV_VARS), ...Object.keys(CHAINES_INPUTS)].join(','));
   u.searchParams.set('models', CONV_MODELS.join(','));
   u.searchParams.set('timeformat', 'unixtime');
   u.searchParams.set('timezone', 'GMT');
@@ -58,6 +66,7 @@ export function convectionUrl(lat, lon, days = 7) {
 /**
  * Checks an answer. A series is named "<variable>_<model>"; it is kept only when it is complete and in range.
  * At least one CAPE series must be left, else the answer is refused.
+ * Also "chaines_<model>" (C-Haines index) for each model that has all three upper-air inputs.
  * Returns { time (ms), series: { "<variable>_<model>": [hourly numbers] } }.
  */
 export function parseConvection(json) {
@@ -75,6 +84,13 @@ export function parseConvection(json) {
       if (!Array.isArray(s) || s.length !== n || !s.every((x) => typeof x === 'number' && x >= lo && x <= hi)) continue;
       series[`${v}_${m}`] = CLAMP_AT_ZERO.has(v) ? s.map((x) => Math.max(0, x)) : s;
     }
+  }
+  for (const m of CONV_MODELS) {
+    const inputs = Object.entries(CHAINES_INPUTS).map(([v, [lo, hi]]) => {
+      const s = h[`${v}_${m}`];
+      return Array.isArray(s) && s.length === n && s.every((x) => typeof x === 'number' && x >= lo && x <= hi) ? s : null;
+    });
+    if (inputs.every(Boolean)) series[`chaines_${m}`] = time.map((_, i) => cHaines(inputs[0][i], inputs[1][i], inputs[2][i]));
   }
   if (!Object.keys(series).some((k) => k.startsWith('cape_'))) throw new Error('convection answer has no complete CAPE series');
   return { time, series };

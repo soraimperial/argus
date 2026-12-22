@@ -131,12 +131,13 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .muted a { color: inherit; text-decoration: underline; }
 .wx-readout { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line); padding: 6px 0; margin-top: 4px; font-size: 12px; }
 .wx-readout .when { font-weight: 700; margin-bottom: 4px; }
-.wx-readout .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; font-variant-numeric: tabular-nums; }
+.wx-readout .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 12px; font-variant-numeric: tabular-nums; }
 .wx-readout .grid.cmp.cols2 { grid-template-columns: auto 1fr 1fr; }
 .wx-readout .grid.cmp.cols3 { grid-template-columns: auto 1fr 1fr 1fr; }
 .wx-readout .grid.cmp.cols4 { grid-template-columns: auto 1fr 1fr 1fr 1fr; }
 .wx-readout .c0 { color: var(--accent); } .wx-readout .c1 { color: var(--cyan); } .wx-readout .c2 { color: #6cc04a; } .wx-readout .c3 { color: var(--magenta); }
-.wx-readout .item { display: flex; gap: 5px; align-items: baseline; white-space: nowrap; }
+.wx-readout .item { display: flex; flex-wrap: wrap; gap: 0 5px; align-items: baseline; min-width: 0; } /* a long word in brackets moves to the next line instead of being cut */
+.wx-readout .item span, .wx-readout .item strong { white-space: nowrap; }
 .wx-readout .item strong { color: var(--text); }
 .wx-chart { margin-top: 12px; }
 .wx-chart h3 { font-size: 13px; margin: 0 0 2px; }

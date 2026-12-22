@@ -3,13 +3,14 @@ import { makeT, applyTranslations, compass, formatLocale, LANGS } from './i18n.j
 import { loadRegion, toRasterSource, toReliefSource, toDatedSource, isDated } from './layers.js';
 import { findPictureDay, shiftDate } from './pictures.js';
 import { placeAt } from './countries.js';
-import { getForecast, currentHourIndex } from './weather.js';
+import { getForecast, currentHourIndex, cleanWeatherModel } from './weather.js';
 import { getEnsemble } from './ensemble.js';
 import { fwiWindow } from './fwi-series.js';
 import { getAir, alignAir } from './air.js';
 import { getModels, COMPARE_MODELS, ALL_MODELS, AROME_ID, cleanSelection, toggleModel } from './models.js';
 import { getArome, addArome } from './mf2.js';
 import { getConvection, convClass } from './convection.js';
+import { cHainesClass } from './chaines.js';
 import { chartShape, drawChart, drawLegend, hourAt, readAt, setCursor } from './meteogram.js';
 import { gridAround } from './geo.js';
 import { zoomFor, MAX_ZOOM } from './elevation.js';
@@ -58,6 +59,7 @@ const state = {
   cmpOn: cleanSelection(store.load('cmpModels', null)), // models shown in the Meteograms tab
   cnvOff: cleanOff(store.load('cnvOff', [])), // Convection lines switched off by a click on the legend
   wxWide: store.load('wxWide', false) === true, // the weather dock is widened
+  weatherModel: cleanWeatherModel(store.load('sim.wmodel', null)), // the model whose weather drives a run
   wxTab: 'ensembles', wxPoint: null, // the weather dock: open tab ('ensembles' or 'fire') and the clicked point
   box: { open: true, minimised: false, docked: true }, // the box of fire numbers over the map
   mapLayer: 'hour', mapValues: false, mapPaths: false, fireOpacity: 0.85, contourMarkers: [], thumbnail: null, // what the map shows of a run
@@ -278,7 +280,7 @@ async function pickPoint(lngLat) {
   showCover(lon, lat, ctrl.signal);
   setStatus(state.t('weather.loading'));
   try {
-    const w = await getForecast(lat, lon, { signal: ctrl.signal });
+    const w = await getForecast(lat, lon, { signal: ctrl.signal, model: state.weatherModel });
     if (ctrl.signal.aborted) return;
     state.weather = w;
     renderWeather();
@@ -464,6 +466,7 @@ const CNV_CHARTS = [
   { title: 'chart_cin', zero: true, keys: [['convective_inhibition_ncep_gfs_seamless', 1, 0], ['convective_inhibition_dwd_icon_seamless', 2, 0]] },
   { title: 'chart_cloud', zero: true, keys: [['cloud_cover_low_ecmwf_ifs025', 0, 0], ['cloud_cover_mid_ecmwf_ifs025', 1, 0], ['cloud_cover_high_ecmwf_ifs025', 2, 0]] },
   { title: 'chart_gfs', keys: [['boundary_layer_height_ncep_gfs_seamless', 0, 0], ['lifted_index_ncep_gfs_seamless', 1, 1, 'right']] },
+  { title: 'chart_chaines', zero: true, keys: [['chaines_ecmwf_ifs025', 0, 1], ['chaines_ncep_gfs_seamless', 1, 1], ['chaines_dwd_icon_seamless', 2, 1]] },
 ];
 
 // A click on a legend name switches that line off or on; the last line of a chart stays.
@@ -544,6 +547,7 @@ function idleHour() {
 // Cursor line on every chart and the values of that hour in the readout above them.
 function showHour(i) {
   if (!state.wxCharts || !state.wxTime) return;
+  state.wxHour = i;
   const nf = (dp) => new Intl.NumberFormat(formatLocale(state.lang), { minimumFractionDigits: dp, maximumFractionDigits: dp });
   const when = new Intl.DateTimeFormat(formatLocale(state.lang), { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' });
   const when1 = `${when.format(new Date(state.wxTime[i]))} UTC`;
@@ -566,7 +570,7 @@ function showHour(i) {
     readAt(shape, i).forEach((r, k) => {
       const f = nf(c.groups[k].dp);
       const item = el('div', undefined, 'item');
-      item.append(el('span', state.t(`${state.wxNs}.${c.groups[k].read || c.legend[k]}`), 'muted'), el('strong', Number.isFinite(r.p50) ? f.format(r.p50) : '–'));
+      item.append(el('span', readName(c, k), 'muted'), el('strong', Number.isFinite(r.p50) ? f.format(r.p50) : '–'));
       if (state.wxNs === 'ens') item.append(el('span', `(${f.format(r.p10)}–${f.format(r.p90)})`, 'muted'));
       if (state.wxNs === 'cnv') { const w = wordFor(c.groups[k].v, r.p50); if (w) item.append(el('span', `(${w})`, 'muted')); }
       grid.append(item);
@@ -575,11 +579,21 @@ function showHour(i) {
   $('wx-readout').replaceChildren(el('div', when1, 'when'), grid);
 }
 
+// The narrow dock gets short names and words so that no readout line wraps (a wrapping line makes the charts jump when the hour changes);
+// the wide dock gets the long ones.
+function readName(c, k) {
+  const g = c.groups[k];
+  if (state.wxNs === 'cnv' && !state.wxWide && g.v.startsWith('chaines_')) return `${state.t('cnv.haines')} ${state.t(`cmp.model_${g.v.slice('chaines_'.length)}`)}`;
+  return state.t(`${state.wxNs}.${g.read || c.legend[k]}`);
+}
+
 // Convection tab: the word after a number, e.g. "(Stable)". key = "<variable>_<model>".
 function wordFor(key, value) {
+  const s = state.wxWide ? '' : 'short_';
+  if (key.startsWith('chaines_')) { const c = cHainesClass(value); return c ? state.t(`cnv.ch_${s}${c}`) : null; }
   const v = ['cape', 'convective_inhibition', 'lifted_index'].find((x) => key.startsWith(`${x}_`));
   const cls = v && convClass(v, value);
-  return cls ? state.t(`cnv.cls_${cls}`) : null;
+  return cls ? state.t(`cnv.cls_${s}${cls}`) : null;
 }
 
 function applyWide() {
@@ -595,6 +609,7 @@ function toggleWide() {
   state.wxWide = !state.wxWide;
   store.save('wxWide', state.wxWide);
   applyWide();
+  if (state.wxNs === 'cnv' && Number.isInteger(state.wxHour)) showHour(state.wxHour); // names and words change with the width
 }
 
 function closeWeather() {
@@ -688,6 +703,7 @@ function renderWeather() {
   // Before a run, the next six hours; after it, every hour the run used.
   const i0 = state.run ? state.run.start : Math.max(0, currentHourIndex(w.time));
   const shown = state.run ? state.run.hours : 6;
+  $('weather-model').textContent = state.t('weather.model', { name: state.t(`cmp.model_${state.weatherModel}`) });
   const fmt = new Intl.DateTimeFormat(formatLocale(state.lang), { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   for (let i = i0; i < Math.min(w.time.length, i0 + shown); i++) {
     const tr = el('tr');
@@ -1241,6 +1257,14 @@ async function init() {
   $('map-values').addEventListener('change', (e) => { state.mapValues = e.target.checked; renderMap(); });
   $('view-map').addEventListener('click', () => setView('map'));
   $('view-results').addEventListener('click', () => setView('results'));
+  // The model that drives a run: a new choice gets the weather of the same point again (not while a run is going).
+  $('sim-wmodel').value = state.weatherModel;
+  $('sim-wmodel').addEventListener('change', (e) => {
+    if (state.running) { e.target.value = state.weatherModel; return; }
+    state.weatherModel = cleanWeatherModel(e.target.value);
+    store.save('sim.wmodel', state.weatherModel);
+    if (state.point) pickPoint({ lng: state.point.lon, lat: state.point.lat });
+  });
   $('sim-hours').addEventListener('change', () => {
     if (!state.point || !state.weatherCtrl) return;
     state.slope = null;

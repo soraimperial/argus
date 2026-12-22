@@ -7,6 +7,7 @@ const PRESSURE_VARS = ['temperature_850hPa', 'dew_point_850hPa', 'geopotential_h
 const AIR_VARS = ['pm10', 'pm2_5', 'carbon_monoxide'];
 const CONV_VARS = ['cape', 'convective_inhibition', 'cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high', 'lifted_index', 'boundary_layer_height'];
 const CONV_MODELS = ['ecmwf_ifs025', 'ncep_gfs_seamless', 'dwd_icon_seamless'];
+const CHAINES_VARS = ['temperature_850hPa', 'temperature_700hPa', 'dew_point_850hPa']; // inputs of the C-Haines index
 const MODELS = ['ecmwf_ifs', 'ecmwf_ifs025', 'ncep_gfs_seamless', 'dwd_icon_seamless'];
 const ECMWF_ROOT = 'https://data.ecmwf.int/forecasts';
 
@@ -47,7 +48,7 @@ export function weatherChecks(now = Date.now()) {
     ensemble: `https://ensemble-api.open-meteo.com/v1/ensemble?${LISBON}&hourly=temperature_2m&models=ecmwf_ifs025&forecast_days=1`,
     ensemblePressure: `https://ensemble-api.open-meteo.com/v1/ensemble?${LISBON}&hourly=temperature_850hPa&models=ecmwf_ifs025&forecast_days=1`,
     air: `https://air-quality-api.open-meteo.com/v1/air-quality?${LISBON}&hourly=${AIR_VARS.join(',')}&forecast_days=2`,
-    convection: `https://api.open-meteo.com/v1/forecast?${LISBON}&hourly=${CONV_VARS.join(',')}&models=${CONV_MODELS.join(',')}&forecast_days=1`,
+    convection: `https://api.open-meteo.com/v1/forecast?${LISBON}&hourly=${[...CONV_VARS, ...CHAINES_VARS].join(',')}&models=${CONV_MODELS.join(',')}&forecast_days=1`,
     indexUrl: `${base}/oper/${d}000000-24h-oper-fc.index`,
     gribUrl: `${base}/oper/${d}000000-24h-oper-fc.grib2`,
     ensembleIndexUrl: `${base}/enfo/${d}000000-24h-enfo-ef.index`,
@@ -100,8 +101,10 @@ export async function runWeatherChecks(check, now = Date.now()) {
   else {
     const noCape = CONV_MODELS.filter((m) => !cs.filled[`cape_${m}`]);
     const empty = CONV_VARS.flatMap((v) => CONV_MODELS.map((m) => `${v}_${m}`)).filter((k) => !cs.filled[k]);
+    const noHaines = CONV_MODELS.filter((m) => CHAINES_VARS.some((v) => !cs.filled[`${v}_${m}`]));
+    const haines = noHaines.length ? `C-Haines inputs missing for: ${noHaines.join(', ')}` : `C-Haines inputs for all ${CONV_MODELS.length} models`;
     add('open-meteo convection and clouds', noCape.length === 0, cv.ms,
-      noCape.length ? `no CAPE for: ${noCape.join(', ')}` : `CAPE for all ${CONV_MODELS.length} models; ${empty.length ? `empty series: ${empty.join(', ')}` : 'no empty series'}`);
+      noCape.length ? `no CAPE for: ${noCape.join(', ')}` : `CAPE for all ${CONV_MODELS.length} models; ${empty.length ? `empty series: ${empty.join(', ')}` : 'no empty series'}; ${haines}`);
   }
 
   // IPMA's AROME-PT through the MF2 map service, asked as the page asks it (newest run, then the one before).

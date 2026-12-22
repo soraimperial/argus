@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { parseForecast, forecastUrl, currentHourIndex } from '../site/js/weather.js';
+import { parseForecast, forecastUrl, currentHourIndex, cleanWeatherModel, WEATHER_MODELS, DEFAULT_WEATHER_MODEL } from '../site/js/weather.js';
 import { makeT, compass } from '../site/js/i18n.js';
 import { gridAround } from '../site/js/geo.js';
 import { arrivalPixels, probabilityPixels, rampColour } from '../site/js/render.js';
@@ -16,6 +16,19 @@ const hourly = (n, f = {}) => ({ hourly: {
   time: Array.from({ length: n }, (_, i) => 1_800_000_000 + i * 3600),
   wind_speed_10m: Array(n).fill(20), wind_direction_10m: Array(n).fill(270),
   relative_humidity_2m: Array(n).fill(40), temperature_2m: Array(n).fill(25), ...f } });
+
+test('weather model: the run asks for one named model, ICON by default; unknown names are refused or fall back', () => {
+  assert.equal(DEFAULT_WEATHER_MODEL, 'dwd_icon_seamless');
+  assert.deepEqual([...WEATHER_MODELS].sort(), ['dwd_icon_seamless', 'ecmwf_ifs025', 'ncep_gfs_seamless']);
+  assert.equal(new URL(forecastUrl(38.7, -9.1)).searchParams.get('models'), 'dwd_icon_seamless');
+  for (const m of WEATHER_MODELS) assert.equal(new URL(forecastUrl(38.7, -9.1, 3, m)).searchParams.get('models'), m);
+  for (const bad of ['best_match', 'icon_eu', '', null, 5, 'ecmwf_ifs025,ncep_gfs_seamless']) {
+    assert.throws(() => forecastUrl(38.7, -9.1, 3, bad), RangeError, String(bad));
+    assert.equal(cleanWeatherModel(bad), DEFAULT_WEATHER_MODEL, String(bad));
+  }
+  assert.equal(cleanWeatherModel('ecmwf_ifs025'), 'ecmwf_ifs025');
+  assert.equal(cleanWeatherModel(undefined), DEFAULT_WEATHER_MODEL);
+});
 
 test('weather: good answer, gaps filled, bad answers refused', () => {
   const w = parseForecast(hourly(10, { wind_speed_10m: [20, null, 20, 20, 20, 20, 20, 20, 20, 20] }));
