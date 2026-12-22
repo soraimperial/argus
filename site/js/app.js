@@ -7,6 +7,7 @@ import { getForecast, currentHourIndex } from './weather.js';
 import { getEnsemble } from './ensemble.js';
 import { fwiWindow } from './fwi-series.js';
 import { getAir, alignAir } from './air.js';
+import { getModels, COMPARE_MODELS, cleanSelection, toggleModel } from './models.js';
 import { chartShape, drawChart, drawLegend, hourAt, readAt, setCursor } from './meteogram.js';
 import { gridAround } from './geo.js';
 import { zoomFor, MAX_ZOOM } from './elevation.js';
@@ -47,6 +48,7 @@ const ml = globalThis.maplibregl;
 const state = {
   view: 'map',
   tool: 'weather', // what a click on the map does
+  cmpOn: cleanSelection(store.load('cmpModels', null)), // models shown in the Meteograms tab
   wxTab: 'ensembles', wxPoint: null, // the weather dock: open tab ('ensembles' or 'fire') and the clicked point
   box: { open: true, minimised: false, docked: true }, // the box of fire numbers over the map
   mapLayer: 'hour', mapValues: false, mapPaths: false, fireOpacity: 0.85, contourMarkers: [], thumbnail: null, // what the map shows of a run
@@ -301,7 +303,7 @@ function pickWeather(lngLat) {
   if (state.ensCtrl) state.ensCtrl.abort();
   const ctrl = new AbortController();
   state.ensCtrl = ctrl;
-  state.ens = null; state.fire = null; state.wxBusy = {};
+  state.ens = null; state.fire = null; state.cmp = null; state.wxBusy = {};
   state.wxPoint = { lat, lon };
   if (!state.wxMarker) state.wxMarker = new ml.Marker({ color: '#2bd4e0' });
   state.wxMarker.setLngLat([lon, lat]).addTo(state.map);
@@ -313,23 +315,47 @@ function pickWeather(lngLat) {
 function setWxTab(tab) {
   state.wxTab = tab;
   for (const b of document.querySelectorAll('[data-wx-tab]')) b.setAttribute('aria-pressed', String(b.dataset.wxTab === tab));
-  $('wx-models').hidden = tab !== 'ensembles';
+  $('wx-models').hidden = tab === 'fire';
   if (state.wxPoint) loadTab();
 }
 
+// The model buttons: in Ensembles the model of the charts (only ECMWF has an ensemble here so far), in Meteograms
+// on/off switches for the lines.
+function renderModelButtons() {
+  const compare = state.wxTab === 'meteograms';
+  const have = compare && state.cmp ? state.cmp.data.models : COMPARE_MODELS;
+  for (const b of $('wx-models').querySelectorAll('[data-model]')) {
+    const m = b.dataset.model;
+    b.disabled = compare ? !have.includes(m) : m !== 'ecmwf_ifs025';
+    b.setAttribute('aria-pressed', String(compare ? state.cmpOn.includes(m) && !b.disabled : m === 'ecmwf_ifs025'));
+  }
+}
+
+function clickModel(m) {
+  if (state.wxTab !== 'meteograms' || !state.cmp) return;
+  state.cmpOn = toggleModel(state.cmpOn, m, state.cmp.data.models);
+  store.save('cmpModels', state.cmpOn);
+  renderCompare();
+}
+
+// Locale group of each tab.
+const WX_NS = { ensembles: 'ens', fire: 'fire', meteograms: 'cmp' };
+
 // Shows the open tab: at once if its data is already here, else after loading it (a tab loads only when opened).
 function loadTab() {
-  const tab = state.wxTab;
-  const have = tab === 'fire' ? state.fire : state.ens;
-  if (have) { if (tab === 'fire') renderFire(); else renderEnsemble(); return; }
+  const tab = state.wxTab, ns = WX_NS[tab];
+  $('wx-title').textContent = state.t(`${ns}.title`);
+  renderModelButtons();
+  const have = { ensembles: state.ens, fire: state.fire, meteograms: state.cmp }[tab];
+  if (have) { ({ ensembles: renderEnsemble, fire: renderFire, meteograms: renderCompare })[tab](); return; }
   $('wx-charts').replaceChildren();
   $('wx-readout').replaceChildren();
   state.wxCharts = null;
   $('wx-air-credit').hidden = true;
-  $('wx-caption').textContent = state.t((tab === 'fire' ? 'fire' : 'ens') + '.loading');
+  $('wx-caption').textContent = state.t(`${ns}.loading`);
   if (state.wxBusy[tab]) return;
   state.wxBusy[tab] = true;
-  (tab === 'fire' ? loadFire : loadEnsemble)(state.wxPoint, state.ensCtrl.signal, state.wxBusy);
+  ({ ensembles: loadEnsemble, fire: loadFire, meteograms: loadCompare })[tab](state.wxPoint, state.ensCtrl.signal, state.wxBusy);
 }
 
 // A failure in a tab never stops the point weather or the simulation.
@@ -342,6 +368,17 @@ async function loadEnsemble(p, signal, busy) {
     console.warn(err);
     if (state.wxTab === 'ensembles') $('wx-caption').textContent = state.t('ens.error');
   } finally { busy.ensembles = false; }
+}
+
+async function loadCompare(p, signal, busy) {
+  try {
+    state.cmp = { data: await getModels(p.lat, p.lon, { signal }) };
+    if (!signal.aborted && state.wxTab === 'meteograms') renderCompare();
+  } catch (err) {
+    if (signal.aborted) return;
+    console.warn(err);
+    if (state.wxTab === 'meteograms') $('wx-caption').textContent = state.t('cmp.error');
+  } finally { busy.meteograms = false; }
 }
 
 async function loadFire(p, signal, busy) {
@@ -373,6 +410,27 @@ const FIRE_CHARTS = [
 ];
 // Only when the air quality came with the fire weather. Carbon monoxide has its own scale at the right edge.
 const AIR_CHART = { title: 'chart_air', zero: true, legend: ['leg_pm10', 'leg_pm25', 'leg_co'], groups: [{ v: 'pm10', dp: 0 }, { v: 'pm2_5', dp: 0, colour: 1 }, { v: 'carbon_monoxide', dp: 0, colour: 2, axis: 'right' }] };
+
+// The model comparison: one chart per variable, one line per model; the colour tells the model, not the variable.
+const CMP_VARS = [
+  { v: 'temperature_2m', title: 'chart_temp', short: 'short_temp', dp: 1 },
+  { v: 'dew_point_2m', title: 'chart_dew', short: 'short_dew', dp: 1 },
+  { v: 'wind_speed_10m', title: 'chart_wind', short: 'short_wind', dp: 0, zero: true },
+  { v: 'wind_gusts_10m', title: 'chart_gust', short: 'short_gust', dp: 0, zero: true },
+  { v: 'pressure_msl', title: 'chart_pressure', short: 'short_pressure', dp: 0 },
+  { v: 'precipitation', title: 'chart_rain', short: 'short_rain', dp: 1, zero: true },
+];
+
+function renderCompare() {
+  const d = state.cmp.data;
+  const chosen = d.models.filter((m) => state.cmpOn.includes(m));
+  const shown = chosen.length ? chosen : d.models;
+  const specs = CMP_VARS.map((c) => ({ title: c.title, short: c.short, zero: c.zero, legend: shown.map((m) => `model_${m}`),
+    groups: shown.map((m) => ({ v: c.v, model: m, dp: c.dp, colour: COMPARE_MODELS.indexOf(m) })) }));
+  renderModelButtons();
+  const names = shown.map((m) => state.t(`cmp.model_${m}`)).join(' · ');
+  renderCharts(specs, 'cmp', d.time, (g) => ({ values: d.values[g.v][g.model], colour: g.colour }), state.t('cmp.caption', { models: names }));
+}
 
 function renderEnsemble() {
   const { data } = state.ens;
@@ -426,6 +484,20 @@ function showHour(i) {
   if (!state.wxCharts || !state.wxTime) return;
   const nf = (dp) => new Intl.NumberFormat(formatLocale(state.lang), { minimumFractionDigits: dp, maximumFractionDigits: dp });
   const when = new Intl.DateTimeFormat(formatLocale(state.lang), { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' });
+  const when1 = `${when.format(new Date(state.wxTime[i]))} UTC`;
+  if (state.wxNs === 'cmp') {
+    // A table: a row per variable, a column per model (coloured like its lines).
+    const models = state.wxCharts[0].c.groups.map((g) => g.model);
+    const table = el('div', undefined, `grid cmp cols${models.length}`);
+    table.append(el('span', ''), ...models.map((m) => el('strong', state.t(`cmp.model_${m}`), `c${COMPARE_MODELS.indexOf(m)}`)));
+    for (const { c, shape, svg } of state.wxCharts) {
+      setCursor(svg, shape, i);
+      const f = nf(c.groups[0].dp);
+      table.append(el('span', state.t(`cmp.${c.short}`), 'muted'), ...readAt(shape, i).map((r, k) => el('span', f.format(r.p50), `c${c.groups[k].colour}`)));
+    }
+    $('wx-readout').replaceChildren(el('div', when1, 'when'), table);
+    return;
+  }
   const grid = el('div', undefined, 'grid');
   for (const { c, shape, svg } of state.wxCharts) {
     setCursor(svg, shape, i);
@@ -437,12 +509,12 @@ function showHour(i) {
       grid.append(item);
     });
   }
-  $('wx-readout').replaceChildren(el('div', `${when.format(new Date(state.wxTime[i]))} UTC`, 'when'), grid);
+  $('wx-readout').replaceChildren(el('div', when1, 'when'), grid);
 }
 
 function closeWeather() {
   if (state.ensCtrl) state.ensCtrl.abort();
-  state.ens = null; state.fire = null; state.wxCharts = null; state.wxPoint = null;
+  state.ens = null; state.fire = null; state.cmp = null; state.wxCharts = null; state.wxPoint = null;
   $('wx-dock').hidden = true;
   if (state.wxMarker) state.wxMarker.remove();
 }
@@ -1046,6 +1118,7 @@ async function init() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.tool !== DEFAULT_TOOL) setTool(DEFAULT_TOOL); });
   $('wx-close').addEventListener('click', closeWeather);
   for (const b of document.querySelectorAll('[data-wx-tab]')) b.addEventListener('click', () => setWxTab(b.dataset.wxTab));
+  for (const b of $('wx-models').querySelectorAll('[data-model]')) b.addEventListener('click', () => clickModel(b.dataset.model));
   state.map.on('error', (ev) => console.warn('Map:', ev && ev.error && ev.error.message));
   state.map.once('load', () => {
     $('view3d').disabled = !state.terrain;

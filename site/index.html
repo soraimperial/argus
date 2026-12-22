@@ -78,19 +78,19 @@
     <p id="tool-hint" class="tool-hint" role="status"></p>
     <aside id="wx-dock" class="wx-dock" hidden aria-labelledby="wx-title">
       <div class="wx-head">
-        <strong id="wx-title" data-i18n="ens.title">Ensemble forecast</strong>
+        <strong id="wx-title">Ensemble forecast</strong>
         <button id="wx-close" type="button" class="wx-close" data-i18n-title="ens.close" data-i18n-aria-label="ens.close">&times;</button>
       </div>
       <p id="wx-where" class="muted small"></p>
       <div class="wx-tabs">
-        <button type="button" disabled data-i18n="ens.tab_meteograms">Meteograms</button>
+        <button type="button" aria-pressed="false" data-wx-tab="meteograms" data-i18n="ens.tab_meteograms">Meteograms</button>
         <button type="button" aria-pressed="true" data-wx-tab="ensembles" data-i18n="ens.tab_ensembles">Ensembles</button>
         <button type="button" aria-pressed="false" data-wx-tab="fire" data-i18n="ens.tab_fire">Fire</button>
       </div>
       <div id="wx-models" class="wx-models">
-        <button type="button" aria-pressed="true">ECMWF</button>
-        <button type="button" disabled>GFS</button>
-        <button type="button" disabled>ICON</button>
+        <button type="button" data-model="ecmwf_ifs025" aria-pressed="true">ECMWF</button>
+        <button type="button" data-model="ncep_gfs_seamless" disabled>GFS</button>
+        <button type="button" data-model="dwd_icon_seamless" disabled>ICON</button>
       </div>
       <div id="wx-readout" class="wx-readout" aria-live="off"></div>
       <div id="wx-charts" class="wx-charts"></div>
