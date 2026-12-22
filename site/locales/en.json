@@ -63,7 +63,26 @@
     "hint_weather": "Weather: click a point. Esc returns here.",
     "hint_ignition": "Ignition: click where the fire starts. Esc for Weather."
   },
+  "fire": {
+    "chart_air": "Particles and carbon monoxide, µg/m³",
+    "leg_pm10": "PM10",
+    "leg_pm25": "PM2.5",
+    "leg_co": "CO (right axis)",
+    "air_credit": "Air quality:",
+    "loading": "Getting the fire weather…",
+    "error": "Could not get the fire weather for this point.",
+    "caption": "FWI · hourly · UTC",
+    "chart_fwi": "FWI, ISI and BUI",
+    "chart_moisture": "FFMC, DMC and DC",
+    "leg_fwi": "FWI",
+    "leg_isi": "ISI",
+    "leg_bui": "BUI",
+    "leg_ffmc": "FFMC",
+    "leg_dmc": "DMC",
+    "leg_dc": "DC"
+  },
   "ens": {
+    "tab_fire": "Fire",
     "leg_rain_short": "Rain",
     "title": "Ensemble forecast",
     "close": "Close",

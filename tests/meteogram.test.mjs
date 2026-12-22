@@ -144,6 +144,45 @@ test('the cursor line moves and hides', () => {
   assert.equal(line.attrs.visibility, 'hidden');
 });
 
+test('a single-line group draws one plain line and can be read at an hour', () => {
+  const v = time.map((_, i) => i / 2);
+  const s = chartShape(time, [{ values: v }, { values: v.map((x) => x + 5), colour: 1 }]);
+  assert.match(s.groups[0].line, /^M[\d.]+,[\d.]+L/);
+  assert.equal(s.groups[0].members, undefined);
+  assert.equal(readAt(s, 10)[0].p50, 5);
+  assert.equal(readAt(s, 10)[1].p50, 10);
+  const svg = drawChart(fakeDoc(), s, 'FWI');
+  assert.equal(svg.kids.filter((k) => k.attrs.class === 'median g0').length, 1);
+  assert.equal(svg.kids.filter((k) => k.attrs.class === 'median g1').length, 1);
+  assert.equal(svg.kids.filter((k) => String(k.attrs.class).startsWith('member')).length, 0);
+});
+
+test('a single-line group needs one finite number per hour', () => {
+  assert.throws(() => chartShape(time, [{ values: [1, 2] }]), RangeError);
+  assert.throws(() => chartShape(time, [{ values: time.map(() => NaN) }]), RangeError);
+  assert.throws(() => chartShape(time, [{ values: 'x' }]), RangeError);
+});
+
+test('a right-axis group has its own scale and ticks, and the plot gets narrower', () => {
+  const small = time.map((_, i) => 10 + i / 10);
+  const big = time.map((_, i) => 200 + i * 2);
+  const one = chartShape(time, [{ values: small }]);
+  const two = chartShape(time, [{ values: small }, { values: big, axis: 'right' }]);
+  assert.equal(one.yTicksRight.length, 0);
+  assert.ok(two.yTicksRight.length >= 3);
+  assert.ok(two.plot.x1 < one.plot.x1);
+  const y = (d) => [...d.matchAll(/,(-?[\d.]+)/g)].map((m) => Number(m[1]));
+  assert.ok(y(two.groups[1].line).every((v) => v >= two.plot.y0 && v <= two.plot.y1));
+  // both lines start low and rise, so each uses most of the height
+  assert.ok(Math.max(...y(two.groups[1].line)) - Math.min(...y(two.groups[1].line)) > 50);
+  const svg = drawChart(fakeDoc(), two, 'Air');
+  assert.ok(svg.kids.some((k) => k.name === 'text' && Number(k.attrs.x) > two.plot.x1));
+});
+
+test('a chart with only right-axis groups is refused', () => {
+  assert.throws(() => chartShape(time, [{ values: time.map(() => 1), axis: 'right' }]), RangeError);
+});
+
 test('legend is made of text nodes with a colour class per group', () => {
   const row = drawLegend(fakeDoc(), [{ group: 0, label: 'Temp <i>' }, { group: 1, label: 'Dew' }]);
   assert.equal(row.kids.length, 2);

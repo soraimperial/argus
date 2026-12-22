@@ -63,7 +63,26 @@
     "hint_weather": "Meteorologia: clique num ponto. Esc volta aqui.",
     "hint_ignition": "Ignição: clique onde o fogo começa. Esc para Meteorologia."
   },
+  "fire": {
+    "chart_air": "Partículas e monóxido de carbono, µg/m³",
+    "leg_pm10": "PM10",
+    "leg_pm25": "PM2.5",
+    "leg_co": "CO (eixo direito)",
+    "air_credit": "Qualidade do ar:",
+    "loading": "A obter o índice meteorológico de incêndio…",
+    "error": "Não foi possível obter o índice meteorológico de incêndio deste ponto.",
+    "caption": "FWI · horário · UTC",
+    "chart_fwi": "FWI, ISI e BUI",
+    "chart_moisture": "FFMC, DMC e DC",
+    "leg_fwi": "FWI",
+    "leg_isi": "ISI",
+    "leg_bui": "BUI",
+    "leg_ffmc": "FFMC",
+    "leg_dmc": "DMC",
+    "leg_dc": "DC"
+  },
   "ens": {
+    "tab_fire": "Fogo",
     "leg_rain_short": "Chuva",
     "title": "Previsão por conjunto",
     "close": "Fechar",

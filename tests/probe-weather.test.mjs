@@ -31,6 +31,7 @@ test('good answers pass and failures are reported with their reason', async () =
   const check = async (url, init) => {
     if (url.includes('api.open-meteo.com/v1/forecast') && url.includes('models=ecmwf_ifs&')) return { ok: true, status: 200, ms: 5, text: hourly(['temperature_850hPa', 'dew_point_850hPa', 'geopotential_height_500hPa', 'wind_speed_500hPa']) };
     if (url.includes('api.open-meteo.com/v1/forecast')) return { ok: false, status: 400, ms: 5, text: JSON.stringify({ error: true, reason: 'unknown model' }) };
+    if (url.includes('air-quality-api')) return { ok: true, status: 200, ms: 4, text: hourly(['pm10', 'pm2_5']) };
     if (url.includes('hourly=temperature_2m')) return { ok: true, status: 200, ms: 6, text: hourly(['temperature_2m', 'temperature_2m_member01', 'temperature_2m_member02']) };
     if (url.includes('ensemble-api')) return { ok: false, status: 400, ms: 6, text: JSON.stringify({ error: true, reason: 'no such variable' }) };
     if (url.endsWith('oper-fc.index')) return { ok: true, status: 200, ms: 7, text: '{"_offset":0,"_length":100}' };
@@ -43,6 +44,8 @@ test('good answers pass and failures are reported with their reason', async () =
   assert.equal(by('ecmwf_ifs025').ok, false);
   assert.match(by('ecmwf_ifs025').notes[0], /unknown model/);
   assert.equal(by('ensemble members').ok, true);
+  assert.equal(by('air quality').ok, false);
+  assert.match(by('air quality').notes[0], /carbon_monoxide/);
   assert.equal(by('ensemble, pressure').ok, false);
   assert.equal(by('index file').ok, true);
   assert.equal(by('byte range').ok, true);
@@ -57,4 +60,13 @@ test('without a readable index no byte range is tried', async () => {
   assert.equal(ranged, false);
   assert.equal(rows.find((r) => r.id.includes('byte range')).ok, false);
   assert.ok(rows.every((r) => r.notes.length > 0));
+});
+
+test('the air quality check passes when all three variables have values', async () => {
+  const check = async (url) => (url.includes('air-quality-api')
+    ? { ok: true, status: 200, ms: 3, text: JSON.stringify({ hourly: { time: [1], pm10: [5], pm2_5: [3], carbon_monoxide: [120] } }) }
+    : { ok: false, ms: 1, why: 'skipped' });
+  const row = (await runWeatherChecks(check, Date.UTC(2026, 11, 22))).find((r) => r.id.includes('air quality'));
+  assert.equal(row.ok, true);
+  assert.match(row.notes[0], /all 3 variables/);
 });

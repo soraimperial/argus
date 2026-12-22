@@ -1,4 +1,5 @@
 // Ensemble meteogram: one chart holds one or more groups (for example temperature and dew point).
+// A single-line group ({ values: [hourly numbers], colour? }) draws one plain line (a calculated series, not an ensemble).
 // A line group draws every member thin, bands for the spread and the median on top; a bar group draws median and 90th percentile bars.
 // `chartShape` is pure (numbers and strings only); `drawChart` turns it into SVG nodes with createElementNS and textContent.
 import { spread } from './ensemble.js';
@@ -24,7 +25,7 @@ const pad2 = (n) => String(n).padStart(2, '0');
 
 /**
  * Geometry of a meteogram.
- * time: ms array. groups: [{ members: [hourly arrays, at least 2], bars?: true, colour?: index for the g0/g1 colour classes (default: position) }]. opts: { width, height, zero, now (ms) }.
+ * time: ms array. groups: [{ members: [hourly arrays, at least 2], bars?: true, axis?: 'right' (second scale at the right edge), colour?: index for the g0/g1 colour classes (default: position) }]. opts: { width, height, zero, now (ms) }.
  * Returns { width, height, plot, range, groups, xTicks, yTicks, nowX|null }. A line group is { members:[d], bands:[{cls,d}], median:d },
  * a bar group is { bars:[{cls,x,y,w,h}] } (cls 'p90' behind 'p50'). Bar groups always start the axis at zero.
  */
@@ -32,43 +33,62 @@ export function chartShape(time, groups, { width = 380, height = 150, zero = fal
   if (!Array.isArray(time) || time.length < 2) throw new RangeError('need at least 2 hours');
   if (!Array.isArray(groups) || groups.length < 1) throw new RangeError('need at least 1 group');
   const sp = groups.map((g) => {
+    if (g && g.values !== undefined) {
+      if (!Array.isArray(g.values) || g.values.length !== time.length || !g.values.every(Number.isFinite)) throw new RangeError('values must be one number per hour');
+      return { min: g.values, p10: g.values, p50: g.values, p90: g.values, max: g.values };
+    }
     if (!g || !Array.isArray(g.members) || g.members.length < 2) throw new RangeError('need at least 2 members');
     for (const m of g.members) if (!Array.isArray(m) || m.length !== time.length) throw new RangeError('member length differs from time');
     return spread(g.members);
   });
-  let lo = Infinity, hi = -Infinity, anyBars = false;
-  groups.forEach((g, i) => {
-    if (g.bars) { anyBars = true; hi = Math.max(hi, ...sp[i].p90, ...sp[i].p50); lo = Math.min(lo, 0); }
-    else { lo = Math.min(lo, ...sp[i].min); hi = Math.max(hi, ...sp[i].max); }
-  });
-  if (zero || anyBars) lo = Math.min(0, lo);
-  if (hi <= lo) hi = lo + 1;
-  const room = (hi - lo) * 0.05;
-  hi += room; if (!(zero || anyBars) || lo < 0) lo -= room;
-  const yTicks0 = niceTicks(lo, hi);
-  lo = Math.min(lo, yTicks0[0]); hi = Math.max(hi, yTicks0[yTicks0.length - 1]);
-  const plot = { x0: 36, y0: 6, x1: width - 6, y1: height - 18 };
+  // One scale per side: groups with axis: 'right' share a second scale drawn at the right edge.
+  const sideOf = (g) => (g.axis === 'right' ? 1 : 0);
+  const scaleOf = (side) => {
+    let lo = Infinity, hi = -Infinity, anyBars = false, any = false;
+    groups.forEach((g, i) => {
+      if (sideOf(g) !== side) return;
+      any = true;
+      if (g.bars) { anyBars = true; hi = Math.max(hi, ...sp[i].p90, ...sp[i].p50); lo = Math.min(lo, 0); }
+      else { lo = Math.min(lo, ...sp[i].min); hi = Math.max(hi, ...sp[i].max); }
+    });
+    if (!any) return null;
+    if (zero || anyBars) lo = Math.min(0, lo);
+    if (hi <= lo) hi = lo + 1;
+    const room = (hi - lo) * 0.05;
+    hi += room; if (!(zero || anyBars) || lo < 0) lo -= room;
+    const ticks = niceTicks(lo, hi);
+    return { lo: Math.min(lo, ticks[0]), hi: Math.max(hi, ticks[ticks.length - 1]), ticks };
+  };
+  const left = scaleOf(0), right = scaleOf(1);
+  if (!left) throw new RangeError('need at least 1 group on the left axis');
+  const plot = { x0: 36, y0: 6, x1: width - (right ? 38 : 6), y1: height - 18 };
   const t0 = time[0], t1 = time[time.length - 1];
   const X = (t) => plot.x0 + (t - t0) / (t1 - t0) * (plot.x1 - plot.x0);
-  const Y = (v) => plot.y1 - (v - lo) / (hi - lo) * (plot.y1 - plot.y0);
-  const line = (vals) => vals.map((v, i) => `${i ? 'L' : 'M'}${f1(X(time[i]))},${f1(Y(v))}`).join('');
-  const band = (a, b) => `${line(a)}${b.map((_, i) => { const j = b.length - 1 - i; return `L${f1(X(time[j]))},${f1(Y(b[j]))}`; }).join('')}Z`;
+  const yFor = (sc) => (v) => plot.y1 - (v - sc.lo) / (sc.hi - sc.lo) * (plot.y1 - plot.y0);
+  const Yl = yFor(left), Yr = right ? yFor(right) : null;
+  const line = (vals, Y) => vals.map((v, i) => `${i ? 'L' : 'M'}${f1(X(time[i]))},${f1(Y(v))}`).join('');
+  const band = (a, b, Y) => `${line(a, Y)}${b.map((_, i) => { const j = b.length - 1 - i; return `L${f1(X(time[j]))},${f1(Y(b[j]))}`; }).join('')}Z`;
   const barW = Math.max(1, (plot.x1 - plot.x0) / time.length * 0.8);
-  const bar = (vals, cls) => vals.map((v, i) => {
+  const bar = (vals, cls, Y) => vals.map((v, i) => {
     const y = Math.max(plot.y0, Y(v));
     return { cls, x: Number(f1(X(time[i]) - barW / 2)), y: Number(f1(y)), w: Number(f1(barW)), h: Number(f1(plot.y1 - y)) };
   }).filter((b) => b.h > 0.05);
-  const shapes = groups.map((g, i) => (g.bars
-    ? { colour: g.colour ?? i, bars: [...bar(sp[i].p90, 'p90'), ...bar(sp[i].p50, 'p50')] }
-    : { colour: g.colour ?? i, members: g.members.map(line), bands: [{ cls: 'range', d: band(sp[i].min, sp[i].max) }, { cls: 'inner', d: band(sp[i].p10, sp[i].p90) }], median: line(sp[i].p50) }));
+  const shapes = groups.map((g, i) => {
+    const Y = sideOf(g) ? Yr : Yl;
+    const colour = g.colour ?? i;
+    if (g.values) return { colour, line: line(g.values, Y) };
+    if (g.bars) return { colour, bars: [...bar(sp[i].p90, 'p90', Y), ...bar(sp[i].p50, 'p50', Y)] };
+    return { colour, members: g.members.map((m) => line(m, Y)), bands: [{ cls: 'range', d: band(sp[i].min, sp[i].max, Y) }, { cls: 'inner', d: band(sp[i].p10, sp[i].p90, Y) }], median: line(sp[i].p50, Y) };
+  });
+  const tickList = (sc, Y) => sc.ticks.map((v) => ({ y: Number(f1(Y(v))), label: String(Math.round(v * 100) / 100) }));
   const xTicks = [];
   for (let t = Math.ceil(t0 / DAY) * DAY; t <= t1; t += DAY) {
     const d = new Date(t);
     xTicks.push({ x: Number(f1(X(t))), label: `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}`, day: true });
   }
   return {
-    width, height, plot, range: [lo, hi], groups: shapes, xTicks, time, stats: sp,
-    yTicks: yTicks0.map((v) => ({ y: Number(f1(Y(v))), label: String(Math.round(v * 100) / 100) })),
+    width, height, plot, range: [left.lo, left.hi], groups: shapes, xTicks, time, stats: sp,
+    yTicks: tickList(left, Yl), yTicksRight: right ? tickList(right, Yr) : [],
     nowX: now !== null && now >= t0 && now <= t1 ? Number(f1(X(now))) : null,
   };
 }
@@ -87,12 +107,19 @@ export function drawChart(doc, shape, title) {
     svg.append(el(doc, 'line', { class: 'grid', x1: plot.x0, x2: plot.x1, y1: y.y, y2: y.y }));
     const tx = el(doc, 'text', { class: 'tick', x: plot.x0 - 4, y: y.y + 3, 'text-anchor': 'end' }); tx.textContent = y.label; svg.append(tx);
   }
+  for (const y of shape.yTicksRight) {
+    const tx = el(doc, 'text', { class: 'tick', x: plot.x1 + 4, y: y.y + 3 }); tx.textContent = y.label; svg.append(tx);
+  }
   for (const x of shape.xTicks) {
     svg.append(el(doc, 'line', { class: 'grid day', x1: x.x, x2: x.x, y1: plot.y0, y2: plot.y1 }));
     const tx = el(doc, 'text', { class: 'tick', x: x.x + 3, y: plot.y1 + 12 }); tx.textContent = x.label; svg.append(tx);
   }
   shape.groups.forEach((g) => {
     const i = g.colour;
+    if (g.line) {
+      svg.append(el(doc, 'path', { class: `median g${i}`, d: g.line }));
+      return;
+    }
     if (g.bars) {
       for (const b of g.bars) svg.append(el(doc, 'rect', { class: `bar ${b.cls} g${i}`, x: b.x, y: b.y, width: b.w, height: b.h }));
       return;

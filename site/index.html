@@ -38,7 +38,7 @@
           <tbody id="weather-rows"></tbody>
         </table>
         </div>
-        <p class="muted small" data-i18n="weather.credit">Weather data by Open-Meteo.com</p>
+        <p class="muted small"><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" data-i18n="weather.credit">Weather data by Open-Meteo.com</a></p>
       </div>
     </section>
     <section>
@@ -84,9 +84,10 @@
       <p id="wx-where" class="muted small"></p>
       <div class="wx-tabs">
         <button type="button" disabled data-i18n="ens.tab_meteograms">Meteograms</button>
-        <button type="button" aria-pressed="true" data-i18n="ens.tab_ensembles">Ensembles</button>
+        <button type="button" aria-pressed="true" data-wx-tab="ensembles" data-i18n="ens.tab_ensembles">Ensembles</button>
+        <button type="button" aria-pressed="false" data-wx-tab="fire" data-i18n="ens.tab_fire">Fire</button>
       </div>
-      <div class="wx-models">
+      <div id="wx-models" class="wx-models">
         <button type="button" aria-pressed="true">ECMWF</button>
         <button type="button" disabled>GFS</button>
         <button type="button" disabled>ICON</button>
@@ -94,7 +95,8 @@
       <div id="wx-readout" class="wx-readout" aria-live="off"></div>
       <div id="wx-charts" class="wx-charts"></div>
       <p id="wx-caption" class="muted small" role="status"></p>
-      <p class="muted small" data-i18n="weather.credit">Weather data by Open-Meteo.com</p>
+      <p class="muted small"><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" data-i18n="weather.credit">Weather data by Open-Meteo.com</a></p>
+      <p id="wx-air-credit" class="muted small" hidden><span data-i18n="fire.air_credit">Air quality:</span> <a href="https://confluence.ecmwf.int/display/CKB/CAMS+Regional%3A+European+air+quality+analysis+and+forecast+data+documentation#CAMSRegional:Europeanairqualityanalysisandforecastdatadocumentation-Howtoacknowledge,citeandrefertothedata" target="_blank" rel="noopener noreferrer">CAMS ENSEMBLE data provider</a></p>
     </aside>
     <section id="fire-box" class="fire-box docked" aria-labelledby="behaviour-title" hidden>
       <div id="box-head" class="box-head">

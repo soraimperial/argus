@@ -2,6 +2,7 @@
 // browser. The pure parts are tested; probe.js runs them with its own fetch.
 const LISBON = 'latitude=38.72&longitude=-9.14';
 const PRESSURE_VARS = ['temperature_850hPa', 'dew_point_850hPa', 'geopotential_height_500hPa', 'wind_speed_500hPa'];
+const AIR_VARS = ['pm10', 'pm2_5', 'carbon_monoxide'];
 const MODELS = ['ecmwf_ifs', 'ecmwf_ifs025', 'ncep_gfs_seamless', 'dwd_icon_seamless'];
 const ECMWF_ROOT = 'https://data.ecmwf.int/forecasts';
 
@@ -41,6 +42,7 @@ export function weatherChecks(now = Date.now()) {
     })),
     ensemble: `https://ensemble-api.open-meteo.com/v1/ensemble?${LISBON}&hourly=temperature_2m&models=ecmwf_ifs025&forecast_days=1`,
     ensemblePressure: `https://ensemble-api.open-meteo.com/v1/ensemble?${LISBON}&hourly=temperature_850hPa&models=ecmwf_ifs025&forecast_days=1`,
+    air: `https://air-quality-api.open-meteo.com/v1/air-quality?${LISBON}&hourly=${AIR_VARS.join(',')}&forecast_days=2`,
     indexUrl: `${base}/oper/${d}000000-24h-oper-fc.index`,
     gribUrl: `${base}/oper/${d}000000-24h-oper-fc.grib2`,
     ensembleIndexUrl: `${base}/enfo/${d}000000-24h-enfo-ef.index`,
@@ -74,6 +76,15 @@ export async function runWeatherChecks(check, now = Date.now()) {
   if (!ps) add('open-meteo ensemble, pressure level', false, ep.ms, ep.why || `HTTP ${ep.status}`);
   else if (ps.reason) add('open-meteo ensemble, pressure level', false, ep.ms, `HTTP ${ep.status}: ${ps.reason}`);
   else add('open-meteo ensemble, pressure level', ps.keys.some((k) => ps.filled[k] > 0), ep.ms, `${ps.keys.length} series with values: ${ps.keys.filter((k) => ps.filled[k] > 0).length}`);
+
+  const air = await check(c.air);
+  const as = air.ok || air.text ? hourlySummary(parse(air)) : null;
+  if (!as) add('open-meteo air quality', false, air.ms, air.why || `HTTP ${air.status}`);
+  else if (as.reason) add('open-meteo air quality', false, air.ms, `HTTP ${air.status}: ${as.reason}`);
+  else {
+    const empty = AIR_VARS.filter((v) => !as.filled[v]);
+    add('open-meteo air quality', empty.length === 0, air.ms, empty.length ? `no values for: ${empty.join(', ')}` : `all ${AIR_VARS.length} variables have values`);
+  }
 
   const idx = await check(c.indexUrl);
   const rec = idx.ok ? firstIndexRecord(idx.text) : null;
