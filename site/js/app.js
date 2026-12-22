@@ -10,6 +10,7 @@ import { getAir, alignAir } from './air.js';
 import { getModels, COMPARE_MODELS, ALL_MODELS, AROME_ID, cleanSelection, toggleModel, IPMA_FIRE_ID, FIRE_SOURCES, cleanFireSelection, toggleFireSource } from './models.js';
 import { getArome, addArome, getFire, alignFire } from './mf2.js';
 import { getConvection, convClass } from './convection.js';
+import { getHdw, alignHdw, hdwSources } from './hdw-series.js';
 import { cHainesClass } from './chaines.js';
 import { chartShape, drawChart, drawLegend, hourAt, readAt, setCursor } from './meteogram.js';
 import { gridAround } from './geo.js';
@@ -437,18 +438,20 @@ async function fetchFireModel(f, m, signal) {
 }
 
 async function loadFire(p, signal, busy) {
-  const f = { p, windows: {}, loading: [], failed: [], air: null, ipmaRaw: null };
+  const f = { p, windows: {}, loading: [], failed: [], air: null, ipmaRaw: null, hdwRaw: null };
   state.fire = f;
   try {
     // The air quality and IPMA's indices are extras: if they fail or do not cover the hours, the model lines still show.
     const airAsk = getAir(p.lat, p.lon, { signal }).catch((err) => { if (!signal.aborted) console.warn('air quality not available:', err); return null; });
     const ipmaAsk = getFire(p.lat, p.lon, { signal }).catch((err) => { if (!signal.aborted) console.warn('IPMA fire indices not available:', err); return null; });
+    const hdwAsk = getHdw(p.lat, p.lon, { signal }).catch((err) => { if (!signal.aborted) console.warn('HDW not available:', err); return null; });
     const want = state.fireOn.filter((m) => m !== IPMA_FIRE_ID);
     await Promise.all((want.length ? want : [COMPARE_MODELS[2]]).map((m) => fetchFireModel(f, m, signal)));
     if (signal.aborted) return;
     if (!Object.keys(f.windows).length) throw new Error('no weather model gave the fire weather');
     f.air = await airAsk;
     f.ipmaRaw = await ipmaAsk;
+    f.hdwRaw = await hdwAsk;
     if (!signal.aborted && state.wxTab === 'fire') { renderModelButtons(); renderFire(); }
   } catch (err) {
     if (signal.aborted) return;
@@ -565,6 +568,9 @@ function fireSeries() {
   }
   const ip = f.ipmaRaw ? alignFire(f.ipmaRaw, time) : null;
   if (ip && FWI_NAMES.every((n) => ip[n].some(Number.isFinite))) series[IPMA_FIRE_ID] = ip;
+  // HDW: an extra of the models only (IPMA's indices have none). A source without it has a line of gaps.
+  const hdw = f.hdwRaw ? alignHdw(f.hdwRaw, time) : null;
+  for (const m of Object.keys(series)) series[m].hdw = (hdw && hdw[m]) || time.map(() => null);
   return { time, series };
 }
 
@@ -577,6 +583,13 @@ function renderFire() {
   if (!shown.length) shown = [Object.keys(fs.series)[0]]; // the one chosen is still downloading: keep what is here
   const specs = FIRE_VARS.map((c) => ({ title: `chart_${c.v}`, short: `short_${c.v}`, zero: true, v: c.v, legend: shown.map((m) => `model_${m}`),
     groups: shown.map((m) => ({ v: c.v, model: m, dp: c.dp, colour: fireColour(m), dashed: m === IPMA_FIRE_ID })) }));
+  // The HDW chart only when a shown source has at least one value.
+  // A source without any value (IPMA, or a model that failed) has no line there; the readout shows a dash in its column.
+  const hdwShown = hdwSources(shown, fs.series);
+  if (hdwShown.length) {
+    specs.push({ title: 'chart_hdw', short: 'short_hdw', zero: true, v: 'hdw', legend: hdwShown.map((m) => `model_${m}`),
+      groups: hdwShown.map((m) => ({ v: 'hdw', model: m, dp: 0, colour: fireColour(m) })) });
+  }
   const air = f.air ? alignAir(f.air, fs.time) : null;
   const names = shown.map((m) => state.t(`fire.model_${m}`)).join(' · ');
   renderCharts(air ? [...specs, AIR_CHART] : specs, 'fire', fs.time,
@@ -644,9 +657,13 @@ function showHour(i) {
     for (const { c, shape, svg } of byModel) {
       setCursor(svg, shape, i);
       const f = nf(c.groups[0].dp);
-      table.append(el('span', state.t(`${state.wxNs}.${c.short}`), 'muted'), ...readAt(shape, i).map((r, k) => {
-        const cell = el('span', Number.isFinite(r.p50) ? f.format(r.p50) : '–', `c${c.groups[k].colour}`);
-        if (state.wxNs === 'cmp' && c.v === 'wind_speed_10m' && Number.isFinite(r.p50)) addWindDirection(cell, state.cmp.data.values.wind_direction_10m?.[c.groups[k].model]?.[i]);
+      // One cell per column; a chart that has no line for a source (HDW has none for IPMA) leaves a dash there.
+      const reads = readAt(shape, i);
+      table.append(el('span', state.t(`${state.wxNs}.${c.short}`), 'muted'), ...models.map((m) => {
+        const k = c.groups.findIndex((g) => g.model === m);
+        const r = k < 0 ? null : reads[k];
+        const cell = el('span', r && Number.isFinite(r.p50) ? f.format(r.p50) : '–', `c${k < 0 ? fireColour(m) : c.groups[k].colour}`);
+        if (state.wxNs === 'cmp' && c.v === 'wind_speed_10m' && r && Number.isFinite(r.p50)) addWindDirection(cell, state.cmp.data.values.wind_direction_10m?.[m]?.[i]);
         return cell;
       }));
     }

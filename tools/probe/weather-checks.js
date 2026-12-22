@@ -1,6 +1,7 @@
 // Access checks for the weather desk (PLAN section W): Open-Meteo upper-air and ensemble data, and ECMWF open data from a
 // browser. The pure parts are tested; probe.js runs them with its own fetch.
 import { aromeUrl, parseArome, runCandidates, fireUrl, parseFire, fireDayCandidates } from '../../site/js/mf2.js';
+import { hdwUrl, parseHdw, HDW_MODELS } from '../../site/js/hdw-series.js';
 
 const LISBON = 'latitude=38.72&longitude=-9.14';
 const PRESSURE_VARS = ['temperature_850hPa', 'dew_point_850hPa', 'geopotential_height_500hPa', 'wind_speed_500hPa'];
@@ -49,6 +50,7 @@ export function weatherChecks(now = Date.now()) {
     ensemblePressure: `https://ensemble-api.open-meteo.com/v1/ensemble?${LISBON}&hourly=temperature_850hPa&models=ecmwf_ifs025&forecast_days=1`,
     air: `https://air-quality-api.open-meteo.com/v1/air-quality?${LISBON}&hourly=${AIR_VARS.join(',')}&forecast_days=2`,
     convection: `https://api.open-meteo.com/v1/forecast?${LISBON}&hourly=${[...CONV_VARS, ...CHAINES_VARS].join(',')}&models=${CONV_MODELS.join(',')}&forecast_days=1`,
+    hdw: hdwUrl(38.72, -9.14, 1),
     indexUrl: `${base}/oper/${d}000000-24h-oper-fc.index`,
     gribUrl: `${base}/oper/${d}000000-24h-oper-fc.grib2`,
     ensembleIndexUrl: `${base}/enfo/${d}000000-24h-enfo-ef.index`,
@@ -106,6 +108,24 @@ export async function runWeatherChecks(check, now = Date.now()) {
     add('open-meteo convection and clouds', noCape.length === 0, cv.ms,
       noCape.length ? `no CAPE for: ${noCape.join(', ')}` : `CAPE for all ${CONV_MODELS.length} models; ${empty.length ? `empty series: ${empty.join(', ')}` : 'no empty series'}; ${haines}`);
   }
+
+  // Hot-Dry-Windy index inputs: surface values and the pressure levels of the lowest 50 hPa and a little more, for every model.
+  // ECMWF IFS 0.25 has no 975, 950 and 900 hPa levels (checked 2026-12-22), so a model with fewer levels is a note, not a failure.
+  const hd = await check(c.hdw);
+  let hdwRow;
+  if (!hd.ok && !hd.text) hdwRow = [false, hd.ms, hd.why || `HTTP ${hd.status}`];
+  else {
+    const hs = hourlySummary(parse(hd));
+    if (hs.reason) hdwRow = [false, hd.ms, `HTTP ${hd.status}: ${hs.reason}`];
+    else {
+      try {
+        const h = parseHdw(parse(hd));
+        const missing = HDW_MODELS.filter((m) => !h.levels[m]);
+        hdwRow = [missing.length === 0, hd.ms, `${missing.length ? `no HDW for: ${missing.join(', ')}; ` : ''}levels used: ${Object.entries(h.levels).map(([m, l]) => `${m} ${l.join('/')}`).join('; ')}`];
+      } catch (err) { hdwRow = [false, hd.ms, err.message]; }
+    }
+  }
+  add('open-meteo HDW inputs (surface and pressure levels)', ...hdwRow);
 
   // IPMA's AROME-PT through the MF2 map service, asked as the page asks it (newest run, then the one before).
   let aromeRow = null;

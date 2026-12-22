@@ -115,3 +115,34 @@ test('the convection check needs CAPE from every model and names the empty serie
   assert.equal(err.ok, false);
   assert.match(err.notes[0], /bad variable/);
 });
+
+test('the HDW check passes when every model gives a series and lists the levels each one has', async () => {
+  const models = ['ecmwf_ifs025', 'ncep_gfs_seamless', 'dwd_icon_seamless'];
+  const levels = { ecmwf_ifs025: [1000, 925, 850], ncep_gfs_seamless: [1000, 975, 950, 925, 900, 850], dwd_icon_seamless: [1000, 975, 950, 925, 900, 850] };
+  const answer = (skip = []) => {
+    const hourly = { time: [1767225600, 1767229200] };
+    for (const m of models) {
+      if (skip.includes(m)) continue;
+      Object.assign(hourly, { [`surface_pressure_${m}`]: [1000, 1000], [`temperature_2m_${m}`]: [30, 30], [`dew_point_2m_${m}`]: [10, 10], [`wind_speed_10m_${m}`]: [3, 3] });
+      for (const p of [1000, 975, 950, 925, 900, 850]) {
+        const has = levels[m].includes(p);
+        Object.assign(hourly, { [`temperature_${p}hPa_${m}`]: has ? [25, 25] : [null, null], [`dew_point_${p}hPa_${m}`]: has ? [5, 5] : [null, null], [`wind_speed_${p}hPa_${m}`]: has ? [8, 8] : [null, null] });
+      }
+    }
+    return JSON.stringify({ hourly });
+  };
+  const row = async (text, status = 200) => (await runWeatherChecks(async (url) => (url.includes('surface_pressure') ? { ok: status === 200, status, ms: 3, text } : { ok: false, ms: 1, why: 'skipped' }), Date.UTC(2026, 11, 22))).find((r) => r.id.includes('HDW'));
+  const good = await row(answer());
+  assert.equal(good.ok, true);
+  assert.match(good.notes[0], /ecmwf_ifs025 1000\/925\/850/);
+  assert.match(good.notes[0], /dwd_icon_seamless 1000\/975\/950\/925\/900\/850/);
+  const partial = await row(answer(['ncep_gfs_seamless']));
+  assert.equal(partial.ok, false);
+  assert.match(partial.notes[0], /no HDW for: ncep_gfs_seamless/);
+  const err = await row(JSON.stringify({ error: true, reason: 'bad variable' }), 400);
+  assert.equal(err.ok, false);
+  assert.match(err.notes[0], /bad variable/);
+  const down = (await runWeatherChecks(async () => ({ ok: false, ms: 1, why: 'server not reachable' }), Date.UTC(2026, 11, 22))).find((r) => r.id.includes('HDW'));
+  assert.equal(down.ok, false);
+  assert.match(down.notes[0], /not reachable/);
+});

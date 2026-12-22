@@ -15,8 +15,8 @@ they do not tell you.**
 > | Meteograms tab: ECMWF, GFS, ICON and IPMA's AROME-PT (3) | Built |
 > | Fire tab: hourly FWI2025, IPMA's daily indices beside it, air quality (4) | Built |
 > | Convection tab: CAPE, CIN, clouds, lifted index, boundary layer, C-Haines (5) | Built |
-> | Hot-Dry-Windy index (7.1) | Planned |
-> | IPMA's rural fire danger (PIR) by concelho (7.2) | Planned |
+> | Fire tab: Hot-Dry-Windy index, hourly, three models (4.5) | Built |
+> | IPMA's rural fire danger (PIR) by concelho (7.1) | Planned |
 
 > **How to read this document.** Each section opens with a short **In plain words** note. The equations after it
 > are there so that every number can be checked against its source. How the weather drives a simulated fire is
@@ -45,6 +45,7 @@ they do not tell you.**
 | Meteograms, Convection, run weather | Open-Meteo Forecast API | ECMWF IFS 0.25°, NCEP GFS, DWD ICON | Hourly, up to 7 days |
 | Meteograms (fourth model) | IPMA MF2 map service | AROME-PT (IPMA's AROME over Portugal) | Hourly, 48 hours, runs at 00 and 12 UTC |
 | Fire weather | Open-Meteo Historical Forecast API | ICON, ECMWF IFS 0.25° or GFS, one named model per line (4.1) | Hourly, from the season start |
+| Hot-Dry-Windy index | Open-Meteo Forecast API | ECMWF IFS 0.25°, NCEP GFS, DWD ICON | Hourly, up to 7 days; surface values and six pressure levels (4.5) |
 | Air quality | Open-Meteo Air Quality API | Copernicus CAMS | PM10, PM2.5, carbon monoxide |
 
 Terms and credits of each source are in [DATA.md](DATA.md). The page names the model on every chart. A model that
@@ -76,7 +77,8 @@ date, and may change or stop: AROME-PT is therefore optional, and the page credi
 ## 4. Fire tab
 
 > **In plain words.** The same fire danger system as the results page, shown hour by hour for the last two weeks
-> and the next two days, together with the air quality forecast (particles and carbon monoxide).
+> and the next two days, together with the air quality forecast (particles and carbon monoxide) and the
+> Hot-Dry-Windy index (4.5).
 
 ### 4.1 Fire Weather Index
 
@@ -308,6 +310,64 @@ which were not tested. The comparison was run on 23 and 24 December 2026 and rep
 What this concludes is that there is not one "best" model, as expected, and so all models are given as possibilities for FWI runs.
 
 
+### 4.5 Hot-Dry-Windy index
+
+> **In plain words.** Fire is driven by how hard the air pulls moisture out of the fuel and by how fast it moves.
+> The Hot-Dry-Windy index (HDW) multiplies the two: how thirsty the air is (the vapour pressure deficit) and how
+> strong the wind is, taking the worst of each in the lowest part of the atmosphere. A higher number means worse
+> conditions. The index has no classes: only the number and its changes through the day and from day to day are read.
+
+**4.5.1 Definition.** Srock et al. (2018) define the index as the product of the highest wind speed $U$ and the
+highest vapour pressure deficit (VPD) found at the surface and at the pressure levels up to and including the first
+level at or above 50 hPa over the surface pressure (about 500 m), in hPa·m s⁻¹:
+
+$$
+\mathrm{HDW} = \max(U)\,\cdot\,\max(\mathrm{VPD}_0), \qquad \mathrm{VPD} = e_s(T) - e.
+$$
+
+The VPD of every level is brought to the surface by lowering the air adiabatically ($\mathrm{VPD}_0$), so that the
+maximum values of VPD and wind may come from different levels. The authors compute the index at 12, 18 and 00 UTC
+and take the highest as the value of the day; the paper's units are to be ignored and gives no classes.
+
+**4.5.2 Method used here.** The paper does not give the saturation vapour pressure, nor the quantity kept constant
+when the air is lowered. These are taken as follows.
+
+1. Saturation vapour pressure over water, WMO-No. 8 (2024), Annex 4.B, equation 4.B.1, valid from −45 to 60 °C:
+   $e_s(t) = 6.112\exp\!\left[17.62\,t/(243.12+t)\right]$ (hPa, $t$ in °C). A value outside the range is not computed.
+2. Vapour pressure $e = e_s(T_d)$ from the dew point $T_d$; mixing ratio $r = 622\,e/(p-e)$ in g kg⁻¹
+   (Bolton 1980, equation 16, solved for $r$).
+3. Lowering from pressure $p$ to the surface pressure $p_0$ at constant mixing ratio: $T_0 = T\,(p_0/p)^{\kappa}$
+   with $T$ in kelvin and $\kappa = 0.2854\,(1 - 0.28\times10^{-3}\,r)$ (Bolton 1980, equation 7);
+   $e_0 = p_0\,r/(622+r)$; $\mathrm{VPD}_0 = e_s(T_0) - e_0$, never below 0. The surface level itself (2 m temperature
+   and dew point, 10 m wind) is not lowered.
+4. Wind in m s⁻¹ (10 m wind at the surface, the level wind above). Levels at or below the surface pressure are
+   ignored. An hour with a missing or out-of-range value in the layer has no value.
+
+The chart shows the hourly value; the daily highest of 12, 18 and 00 UTC is not shown.
+
+**4.5.3 Data and the layer of each model.** One request per point to the Open-Meteo forecast API gives, for ECMWF
+IFS 0.25°, GFS and ICON, the surface pressure, 2 m temperature and dew point and 10 m wind, and temperature, dew point
+and wind at 1000, 975, 950, 925, 900 and 850 hPa. GFS and ICON give every level. **ECMWF IFS 0.25° gives 1000, 925
+and 850 hPa only** (checked for Lisbon on 22 December 2026: the series for 975, 950 and 900 hPa were empty). For a
+surface pressure of 1015 hPa, for example, the first level at or above 50 hPa over the surface is then 925 hPa, about 90 hPa
+(about 800 m) above the ground, so the layer of ECMWF is deeper and has fewer levels than that of GFS and ICON (950
+hPa, 65 hPa above the ground). The values of the models are therefore not strictly like with
+like. The layer of the original study was also coarse: the reanalysis used had levels every 25 or 50 hPa, and only
+three levels (the surface, the first level above the surface and the first level above 50 hPa) were guaranteed
+(Srock et al. 2018, section 3). The levels actually used for each model are the ones listed by `tools/probe`.
+
+**4.5.4 Verification.** The functions are tested against hand-worked cases: at the surface pressure the VPD equals
+$e_s(T) - e_s(T_d)$ (30 °C and 10 °C: 42.34 − 12.26 = 30.08 hPa); air at 950 hPa, 25 °C and 5 °C dew point lowered
+to 1000 hPa reaches 29.4 °C and a VPD of 31.7 hPa. For Lisbon, the highest hourly values in the three days requested on
+22 December 2026 were 161 (ICON), 180 (GFS) and 225 (ECMWF) hPa·m s⁻¹. IPMA publishes an HDW map from ECMWF with a percentile class; its method and levels are not documented in
+the sources read, and Argus values have not been compared with it.
+
+**4.5.5 Limitations.** No classes: the paper gives none, and a percentile climatology for Portugal is not available
+here. The product of two maxima is a screening number, not a physical rate; the authors state that it has no
+established physical meaning. Values are for a model grid cell, not a ridge or valley (section 6). The model of each
+line is named on the chart, and ICON is shown first.
+
+
 ## 5. Convection tab
 
 > **In plain words.** Convection is air rising. CAPE says how much energy a rising bubble can gain, CIN how strong a
@@ -404,16 +464,7 @@ formula and the classes are taken from Bugalho (2018) and from IPMA's guide.
 
 ## 7. Planned
 
-### 7.1 Hot-Dry-Windy index
-
-Srock et al. (2018): HDW is the highest wind speed multiplied by the highest vapour pressure deficit
-($VPD = e_s(T) - e$, hPa) over the surface and the layer up to the first pressure level 50 hPa above the ground
-(about 500 m), with the VPD of each level brought down to the surface adiabatically, in hPa·m s⁻¹. The daily value is
-the highest of the values at 12, 18 and 00 UTC. The paper gives no classes; the authors' service gives percentiles
-from a United States climatology only. A version from 2 m VPD and 10 m wind alone is not in the paper. For
-Portugal Argus would show the value without classes until a local climatology exists.
-
-### 7.2 Rural fire danger (PIR) by concelho
+### 7.1 Rural fire danger (PIR) by concelho
 
 IPMA publishes a daily class for each of the 278 mainland concelhos (`rcm-d0.json`, `d1`, `d2`; open to browsers).
 The class of a clicked point needs the concelho outlines. Sources taken from previous work at https://github.com/soraimperial/PIR_IPMA.
@@ -422,6 +473,8 @@ The class of a clicked point needs the concelho outlines. Sources taken from pre
 
 ## References
 
+- Bolton, D. (1980). The computation of equivalent potential temperature. *Monthly Weather Review* 108, 1046–1053.
+  doi:10.1175/1520-0493(1980)108<1046:TCOEPT>2.0.CO;2.
 - Bugalho, L. (2018). Temporal variability of the Haines index and its relationship with forest fire in Portugal.
   In: Viegas, D.X. (ed.), *Advances in Forest Fire Research 2018*, pp. 127–137. Imprensa da Universidade de
   Coimbra. doi:10.14195/978-989-26-16-506_12.
@@ -431,3 +484,4 @@ The class of a clicked point needs the concelho outlines. Sources taken from pre
 - National Weather Service Louisville. *Env Parameters and Indices*. weather.gov/lmk/indices (read 22 December 2026).
 - Srock et al. (2018). The Hot-Dry-Windy Index: a new fire weather index. *Atmosphere* 9(7), 279.
   doi:10.3390/atmos9070279.
+- WMO (2024). *Guide to Instruments and Methods of Observation*, Volume I, WMO-No. 8, Annex 4.B (equation 4.B.1).
