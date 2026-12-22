@@ -6,6 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Argus</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="css/app.css">
 </head>
@@ -32,13 +33,14 @@
       <h2 data-i18n="point.title">Point</h2>
       <p id="point-info" class="muted" data-i18n="point.hint">Click the map to choose a point.</p>
       <div id="weather-box" hidden>
+        <p id="weather-model" class="muted small"></p>
         <div class="weather-scroll">
         <table class="compact">
           <thead><tr><th data-i18n="weather.hour">Hour</th><th data-i18n="weather.wind" data-i18n-title="weather.arrow_note">Wind</th><th data-i18n="weather.rh">RH</th><th data-i18n="weather.temp">Temp</th></tr></thead>
           <tbody id="weather-rows"></tbody>
         </table>
         </div>
-        <p class="muted small" data-i18n="weather.credit">Weather data by Open-Meteo.com</p>
+        <p class="muted small"><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" data-i18n="weather.credit">Weather data by Open-Meteo.com</a></p>
       </div>
     </section>
     <section>
@@ -59,6 +61,8 @@
       <div class="row">
         <label><span data-i18n="sim.hours">Hours</span>
           <select id="sim-hours"><option>3</option><option selected>6</option><option>12</option><option>24</option></select></label>
+        <label><span data-i18n="sim.weather_model">Weather</span>
+          <select id="sim-wmodel"><option value="dwd_icon_seamless" selected>ICON</option><option value="ecmwf_ifs025">ECMWF</option><option value="ncep_gfs_seamless">GFS</option></select></label>
       </div>
       <div class="row">
         <button id="sim-run" type="button" class="primary" disabled data-i18n="sim.run">Run</button>
@@ -71,6 +75,42 @@
   </aside>
   <div class="map-area">
     <div id="map" class="map" aria-label="Map"></div>
+    <div id="map-tools" class="map-tools" role="toolbar" data-i18n-aria-label="tools.title" aria-label="Map tools">
+      <button type="button" class="tool" data-tool="weather" aria-pressed="true" data-i18n-title="tools.weather">&#9729;</button>
+      <button type="button" class="tool" data-tool="ignition" aria-pressed="false" data-i18n-title="tools.ignition">&#9650;</button>
+    </div>
+    <p id="tool-hint" class="tool-hint" role="status"></p>
+    <aside id="wx-dock" class="wx-dock" hidden aria-labelledby="wx-title">
+      <div class="wx-head">
+        <strong id="wx-title">Ensemble forecast</strong>
+        <span class="wx-btns">
+          <button id="wx-csv" type="button" class="wx-close wx-pill" data-i18n="report.csv_label" data-i18n-title="report.csv_title" data-i18n-aria-label="report.csv_title">CSV</button>
+          <button id="wx-print" type="button" class="wx-close wx-pill" data-i18n="report.print_label" data-i18n-title="report.print_title" data-i18n-aria-label="report.print_title">PDF</button>
+          <button id="wx-wide" type="button" class="wx-close" aria-pressed="false">&harr;</button>
+          <button id="wx-close" type="button" class="wx-close" data-i18n-title="ens.close" data-i18n-aria-label="ens.close">&times;</button>
+        </span>
+      </div>
+      <p id="wx-where" class="muted small"></p>
+      <div class="wx-tabs">
+        <button type="button" aria-pressed="false" data-wx-tab="meteograms" data-i18n="ens.tab_meteograms">Meteograms</button>
+        <button type="button" aria-pressed="true" data-wx-tab="ensembles" data-i18n="ens.tab_ensembles">Ensembles</button>
+        <button type="button" aria-pressed="false" data-wx-tab="fire" data-i18n="ens.tab_fire">Fire</button>
+        <button type="button" aria-pressed="false" data-wx-tab="convection" data-i18n="ens.tab_convection">Convection</button>
+      </div>
+      <div id="wx-models" class="wx-models">
+        <button type="button" data-model="ecmwf_ifs025" aria-pressed="true">ECMWF</button>
+        <button type="button" data-model="ncep_gfs_seamless" disabled>GFS</button>
+        <button type="button" data-model="dwd_icon_seamless" disabled>ICON</button>
+        <button type="button" data-model="ipma_arome" disabled>AROME-PT</button>
+      </div>
+      <div id="wx-readout" class="wx-readout" aria-live="off"></div>
+      <div id="wx-charts" class="wx-charts"></div>
+      <p id="wx-caption" class="muted small" role="status"></p>
+      <p class="muted small"><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" data-i18n="weather.credit">Weather data by Open-Meteo.com</a></p>
+      <p id="wx-air-credit" class="muted small" hidden><span data-i18n="fire.air_credit">Air quality:</span> <a href="https://confluence.ecmwf.int/display/CKB/CAMS+Regional%3A+European+air+quality+analysis+and+forecast+data+documentation#CAMSRegional:Europeanairqualityanalysisandforecastdatadocumentation-Howtoacknowledge,citeandrefertothedata" target="_blank" rel="noopener noreferrer" data-i18n="fire.air_provider">CAMS ENSEMBLE data provider</a></p>
+      <p id="wx-pir-credit" class="muted small" hidden><span data-i18n="fire.pir_credit">Rural fire danger:</span> <a href="https://www.ipma.pt/pt/riscoincendio/" target="_blank" rel="noopener noreferrer">IPMA</a> <span data-i18n="fire.pir_outlines">· Municipality outlines:</span> <a href="https://www.dgterritorio.gov.pt/cartografia/cartografia-tematica/caop" target="_blank" rel="noopener noreferrer">DGT, CAOP 2025</a><span data-i18n="fire.pir_licence">, CC BY 4.0, simplified</span></p>
+      <p id="wx-ipma-credit" class="muted small" hidden><span data-i18n="cmp.arome_credit">AROME-PT:</span> <a href="https://www.ipma.pt" target="_blank" rel="noopener noreferrer">IPMA</a></p>
+    </aside>
     <section id="fire-box" class="fire-box docked" aria-labelledby="behaviour-title" hidden>
       <div id="box-head" class="box-head">
         <strong id="behaviour-title"></strong>
@@ -113,6 +153,7 @@
   <div id="results" class="results" hidden></div>
   <p id="map-hint" class="map-hint" role="status" data-i18n="ui.hint_3d" hidden>Ctrl + drag to turn and tilt</p>
 </main>
+<div id="report" class="report" aria-hidden="true"></div>
 <script src="vendor/maplibre/maplibre-gl-csp.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>

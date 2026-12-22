@@ -1,0 +1,16 @@
+Argus
+Copyright (C) 2026 Soraya Imperial
+
+Argus is free software under the GNU Affero General Public License,
+version 3 or (at your option) any later version (see LICENSE).
+
+Additional term under section 7(b) of the GNU AGPL v3:
+Any copy or modified version of Argus, and any website or service that runs
+one, must keep these notices and must show the following line in its user
+interface, in a place a user can reach without special steps (for example
+a footer or an About page):
+
+    Based on Argus by Soraya Imperial (github.com/soraimperial/argus)
+
+You may translate the words "Based on" and "by". The name and the address
+must stay as written.

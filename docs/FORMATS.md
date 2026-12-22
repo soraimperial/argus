@@ -17,6 +17,7 @@ Where a pack applies and what it switches on. Portugal is a pack under `world`; 
 | `features` | On/off switches: layers, simulator, inspector, risk, statistics, early_warning, news, cameras, radio |
 | `layers` | Ids from any `layers.json` |
 | `fuel` | `null` or `{ "crosswalk": "file.json" }`, a land cover crosswalk in the same folder |
+| `fwiClasses` | Optional file name in the same folder: fire danger classes by FWI (see below). Without it the page shows no FWI table |
 | `calibration` | `null` or a calibration file in the same folder |
 
 Features not listed are off. This is how Argus starts as "layers + simulator" and grows without rewrites.
@@ -71,6 +72,14 @@ refused as a whole. Fields:
   `null` where the ground does not burn.
 - `trees`, only where `fuel` is not `null`: `forest`, `sparse` (scattered or orchard trees) or `none`, from the
   class definition. `sparse` and `none` take the second wind factor of models that have one (`noTrees`).
+
+## Fire danger classes by FWI: `regions/<id>/fwi-classes.json`
+Turns a Fire Weather Index value into the danger class of an agency. Checked by `checkFwiClasses`; a file with any
+problem is refused as a whole. Fields:
+- `format` `"argus-fwi-classes"`, `version` 1, `name`, `source`, `basis` (what the limits were made for, and what Argus
+  does with them).
+- `classes`: 2 to 20 classes in rising order, each `{min, name, behaviour}`. `min` is the lowest FWI of the class; the
+  first is 0, and a value on a limit belongs to the higher class. `name` and `behaviour` are text in every language.
 
 ## Moisture tables: `tables/rothermel-1983-fine-dead-moisture.json`
 Read by `site/js/moisture.js`; a file with any problem is refused as a whole. Fields:

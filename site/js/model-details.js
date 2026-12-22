@@ -1,0 +1,28 @@
+// Which methods a run used and, in Argus mode, which changes from Reference mode (SPREAD_MODEL.md, section 11).
+// Each item is an id (its text is in the locale files under details.item_<id>) and the source of the choice, or null.
+import { MODES } from './simulation.js';
+
+const BASE = Object.freeze([
+  { id: 'spread', source: 'Rothermel 1972; Albini 1976a' },
+  { id: 'shape', source: 'Finney 1998' },
+  { id: 'growth', source: 'Finney 2002' },
+  { id: 'slope', source: 'Horn 1981' },
+  { id: 'curing', source: 'Scott and Burgan 2005' },
+]);
+const REFERENCE_ONLY = Object.freeze([
+  { id: 'waf_reference', source: 'Andrews 2012' },
+  { id: 'weather_constant', source: null },
+]);
+const ARGUS_CHANGES = Object.freeze([
+  { id: 'waf_argus', source: 'Andrews 2012; Fernandes and Loureiro 2025' },
+  { id: 'head_cap', source: 'Andrews, Cruz and Rothermel 2013' },
+  { id: 'weather_hourly', source: null },
+]);
+
+/** { used, changes } for a mode. `changes` is empty in Reference mode. Throws on an unknown mode. */
+export function modelDetails(mode) {
+  if (!MODES.includes(mode)) throw new RangeError('mode must be reference or argus');
+  return mode === 'reference'
+    ? { used: [...BASE, ...REFERENCE_ONLY], changes: [] }
+    : { used: [...BASE], changes: [...ARGUS_CHANGES] };
+}

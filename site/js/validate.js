@@ -98,6 +98,8 @@ export function checkRegion(r, knownLayerIds = null) {
   }
   need(r.fuel === null || (isObj(r.fuel) && isStr(r.fuel.crosswalk)), `${name}: fuel must be null or { crosswalk: "file.json" }`);
   need(r.fuel?.irrigated === undefined || ID_RE.test(r.fuel.irrigated), `${name}: fuel.irrigated must be a layer id`);
+  need(r.fwiClasses === undefined || (isStr(r.fwiClasses) && /^[\w.-]+\.json$/.test(r.fwiClasses)),
+    `${name}: fwiClasses must be a file name ending in .json`);
   need(r.calibration === null || isStr(r.calibration), `${name}: calibration must be null or a file name`);
   return problems;
 }
@@ -142,6 +144,35 @@ export function checkCrosswalk(x, fuelCodes) {
       need(typeof c.fuel === 'string' && fuelCodes.has(c.fuel), `${at}: fuel must be null (does not burn) or a known fuel model`);
       need(['forest', 'sparse', 'none'].includes(c.trees), `${at}: trees must be forest, sparse or none`);
     }
+  });
+  return problems;
+}
+
+const FWI_CLASSES_KEYS = ['format', 'version', 'name', 'source', 'basis', 'classes'];
+const FWI_CLASS_KEYS = ['min', 'name', 'behaviour'];
+
+/** Fire danger classes by Fire Weather Index: the lowest value of each class, in rising order, starting at 0. */
+export function checkFwiClasses(x) {
+  if (!isObj(x)) return ['FWI classes file is not an object'];
+  const { problems, need } = collector();
+  for (const k of Object.keys(x)) need(FWI_CLASSES_KEYS.includes(k), `unknown field "${k}"`);
+  need(x.format === 'argus-fwi-classes' && x.version === 1, 'format must be argus-fwi-classes, version 1');
+  for (const k of ['name', 'source', 'basis']) need(isStr(x[k]), `${k} must be text`);
+  if (!Array.isArray(x.classes) || x.classes.length < 2 || x.classes.length > 20) {
+    problems.push('classes must be a list of 2 to 20 classes');
+    return problems;
+  }
+  let before = -Infinity;
+  x.classes.forEach((c, i) => {
+    if (!isObj(c)) { problems.push(`class ${i + 1} is not an object`); return; }
+    const at = `class ${i + 1}`;
+    for (const k of Object.keys(c)) need(FWI_CLASS_KEYS.includes(k), `${at}: unknown field "${k}"`);
+    need(isNum(c.min) && c.min >= 0 && c.min <= 1000, `${at}: min must be a number from 0 to 1000`);
+    if (i === 0) need(c.min === 0, `${at}: the first class must start at 0`);
+    else need(isNum(c.min) && c.min > before, `${at}: min must be higher than the class before`);
+    if (isNum(c.min)) before = c.min;
+    need(isText(c.name), `${at}: name must be text in every language`);
+    need(isText(c.behaviour), `${at}: behaviour must be text in every language`);
   });
   return problems;
 }

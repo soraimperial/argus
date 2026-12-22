@@ -1,0 +1,53 @@
+{
+  "format": "argus-fwi-classes",
+  "version": 1,
+  "name": "IPMA rural fire danger classes by Fire Weather Index",
+  "source": "IPMA, https://mf2.ipma.pt/about and the IPMA encyclopaedia, Table 1. English wording is Argus's own translation.",
+  "basis": "IPMA sets these limits for the daily FWI at 12 UTC. Argus applies them to hourly FWI2025, which is an approximation.",
+  "classes": [
+    {
+      "min": 0,
+      "name": { "en": "Low or reduced", "pt": "Baixo ou reduzido" },
+      "behaviour": { "en": "Surface fire.", "pt": "Fogo de superfície." }
+    },
+    {
+      "min": 8.2,
+      "name": { "en": "Moderate", "pt": "Moderado" },
+      "behaviour": { "en": "Surface fire.", "pt": "Fogo de superfície." }
+    },
+    {
+      "min": 17.2,
+      "name": { "en": "High", "pt": "Elevado" },
+      "behaviour": { "en": "High-intensity fire with crown fire.", "pt": "Fogo de elevada intensidade com fogo de copas." }
+    },
+    {
+      "min": 24.6,
+      "name": { "en": "Very high", "pt": "Muito elevado" },
+      "behaviour": { "en": "High-intensity fire with crown fire.", "pt": "Fogo de elevada intensidade com fogo de copas." }
+    },
+    {
+      "min": 38.3,
+      "name": { "en": "Maximum", "pt": "Máximo" },
+      "behaviour": {
+        "en": "Extreme-intensity fire with active crown fires, spotting very likely and high difficulty of control.",
+        "pt": "Fogo de extrema intensidade com fogos de copas ativos, focos secundários muito prováveis e elevada dificuldade de controlo do incêndio."
+      }
+    },
+    {
+      "min": 50.1,
+      "name": { "en": "Extreme", "pt": "Extremo" },
+      "behaviour": {
+        "en": "Fire of exceptional intensity with extreme difficulty of control.",
+        "pt": "Fogo de excecional intensidade com extrema dificuldade de controlo do incêndio."
+      }
+    },
+    {
+      "min": 64,
+      "name": { "en": "Exceptional", "pt": "Excecional" },
+      "behaviour": {
+        "en": "Fire of exceptional intensity with extreme difficulty of control.",
+        "pt": "Fogo de excecional intensidade com extrema dificuldade de controlo do incêndio."
+      }
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 // Data access check for Argus layers. Writes results with textContent only.
 import { checkLayer } from '../../site/js/validate.js';
 import { wmsGetMap } from './wms.js';
+import { runWeatherChecks } from './weather-checks.js';
 
 const TIMEOUT_MS = 15000;
 const LISBON = { lon: -9.14, lat: 38.72 };
@@ -139,6 +140,12 @@ $('run').addEventListener('click', async () => {
     const row = document.createElement('tr'); row.append(cell('No layers found. Start a local server in the repository folder (see tools/probe/README.md).')); $('rows').append(row);
   }
   for (const l of layers) await runOne(l); // one at a time, to be gentle with the services
+  // Weather desk checks (PLAN W): upper-air and ensemble data, ECMWF open data from a browser.
+  for (const w of await runWeatherChecks(fetchCheck)) {
+    const row = document.createElement('tr'); $('rows').append(row);
+    const r = { id: w.id, kind: 'api', role: 'check', shown: w.ok, readable: w.ok, ms: w.ms, verdict: w.ok ? 'OK' : 'BLOCKED', notes: w.notes };
+    render(r, row); results.push(r); $('download').disabled = false;
+  }
   $('run').disabled = false;
 });
 

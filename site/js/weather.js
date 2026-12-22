@@ -4,12 +4,24 @@ import { fetchJson } from './net.js';
 const BASE = 'https://api.open-meteo.com/v1/forecast';
 const VARS = ['wind_speed_10m', 'wind_direction_10m', 'relative_humidity_2m', 'temperature_2m'];
 
-export function forecastUrl(lat, lon, days = 3) {
+// The models a run can be driven by (the same three as in the weather dock). ICON is the default: for mainland Portugal it is what
+// Open-Meteo's own "best match" uses (ICON EU, then ICON global; checked 2026-12-22 at four places, 4 variables, 10 days).
+export const WEATHER_MODELS = ['dwd_icon_seamless', 'ecmwf_ifs025', 'ncep_gfs_seamless'];
+export const DEFAULT_WEATHER_MODEL = WEATHER_MODELS[0];
+
+/** A saved or typed model name, or the default when it is not one of the three. */
+export function cleanWeatherModel(m) {
+  return WEATHER_MODELS.includes(m) ? m : DEFAULT_WEATHER_MODEL;
+}
+
+export function forecastUrl(lat, lon, days = 3, model = DEFAULT_WEATHER_MODEL) {
   if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) throw new RangeError('point outside the map');
+  if (!WEATHER_MODELS.includes(model)) throw new RangeError('unknown weather model');
   const u = new URL(BASE);
   u.searchParams.set('latitude', lat.toFixed(4));
   u.searchParams.set('longitude', lon.toFixed(4));
   u.searchParams.set('hourly', VARS.join(','));
+  u.searchParams.set('models', model);
   u.searchParams.set('wind_speed_unit', 'kmh');
   u.searchParams.set('timeformat', 'unixtime');
   u.searchParams.set('timezone', 'GMT');
@@ -60,6 +72,6 @@ export function currentHourIndex(time, now = Date.now()) {
   return -1;
 }
 
-export async function getForecast(lat, lon, { signal } = {}) {
-  return parseForecast(await fetchJson(forecastUrl(lat, lon), { signal, timeoutMs: 15000, maxBytes: 1_000_000 }));
+export async function getForecast(lat, lon, { signal, model } = {}) {
+  return parseForecast(await fetchJson(forecastUrl(lat, lon, 3, model), { signal, timeoutMs: 15000, maxBytes: 1_000_000 }));
 }

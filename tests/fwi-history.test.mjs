@@ -24,7 +24,7 @@ function answer(url) {
 const server = (asked) => async (url) => { asked.push(url); return new Response(JSON.stringify(answer(url))); };
 function memory() {
   const map = new Map();
-  return { map, load: (k, fallback) => (map.has(k) ? JSON.parse(map.get(k)) : fallback), save: (k, v) => map.set(k, JSON.stringify(v)) };
+  return { map, load: (k, fallback) => (map.has(k) ? JSON.parse(map.get(k)) : fallback), save: (k, v) => map.set(k, JSON.stringify(v)), remove: (k) => map.delete(k) };
 }
 
 test('nearby points share one square, the season starts in winter', () => {
@@ -84,4 +84,28 @@ test('bad weather answers', async () => {
   const cut = parseHistory(change((h) => { h.wind_speed_10m.fill(null, h.time.length - 30); }));
   assert.equal(cut.length, good.hourly.time.length - 30);
   await assert.rejects(getFireWeather(39.8, -8.1, { now: Date.UTC(2026, 6, 1), fetchImpl: async () => new Response(JSON.stringify(good)), store: memory() }), /cover/);
+});
+
+test('the weather model is always named in the request and each model keeps its own saved state', async () => {
+  assert.equal(new URL(historyUrl({ lat: 39.8, lon: -8.1 }, Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 3))).searchParams.get('models'), 'dwd_icon_seamless');
+  assert.equal(new URL(historyUrl({ lat: 39.8, lon: -8.1 }, Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 3), 'ecmwf_ifs025')).searchParams.get('models'), 'ecmwf_ifs025');
+  assert.throws(() => historyUrl({ lat: 39.8, lon: -8.1 }, Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 3), 'best_match'), RangeError);
+  const asked = [], store = memory();
+  const now = Date.UTC(2026, 6, 1, 15);
+  await getFireWeather(39.8, -8.1, { now, fetchImpl: server(asked), store });
+  await getFireWeather(39.8, -8.1, { now, fetchImpl: server(asked), store, model: 'ecmwf_ifs025' });
+  assert.match(asked[1], /models=ecmwf_ifs025/);
+  assert.match(asked[1], /start_date=2026-01-01/); // not the days saved for ICON
+  assert.equal([...store.map.keys()].length, 2);
+  await assert.rejects(getFireWeather(39.8, -8.1, { now, fetchImpl: server([]), store, model: 'nope' }), RangeError);
+});
+
+test('an entry saved in the older form (no model in the key) is removed when the new one is written', async () => {
+  const store = memory();
+  store.save('fwi.39.8,-8.1', { version: 1 });
+  store.save('fwi.38.7,-9.1', { version: 1 }); // another place: not touched
+  await getFireWeather(39.8, -8.1, { now: Date.UTC(2026, 6, 1, 15), fetchImpl: server([]), store });
+  assert.equal(store.map.has('fwi.39.8,-8.1'), false);
+  assert.equal(store.map.has('fwi.38.7,-9.1'), true);
+  assert.equal(store.map.has('fwi.dwd_icon_seamless.39.8,-8.1'), true);
 });

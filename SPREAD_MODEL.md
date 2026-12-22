@@ -22,8 +22,9 @@ published improvements).**
 > | Moisture in grid runs (4, 11) | The web page offers the standard scenarios only, constant in time; the hourly table estimate is not yet connected |
 > | Model details listed with each result (11) | Planned; results are labelled with the mode |
 > | Stencil error against the analytic ellipse (C1, 12.2) | Measured for 16 and 32 steps |
-> | Fire Weather Index, FWI2025 (4.6): calculation and browser-saved weather history | Built; checked against the official sample season. Not yet shown on the web page |
-> | FWI classes and suppression difficulty from the FWI (4.6) | Planned |
+> | Fire Weather Index, FWI2025 (4.6): calculation and browser-saved weather history | Built; checked against the official sample season. Shown on the results page as the run's class |
+> | FWI classes by IPMA's limits on the results page (4.6) | Built; limits applied to hourly values is an approximation |
+> | Choice of the weather model that drives a run (9.4): ICON, ECMWF IFS or GFS | Built |
 > | Forecast ensembles (11.1) | Planned |
 > | Comparison with FlamMap on real landscapes (12.3) | Planned |
 
@@ -913,11 +914,22 @@ equator) with the start-up values of the official code, FFMC 85, DMC 6 and DC 15
 of Argus for temperate climates, not a published rule; the report asks only that the deeper codes
 start once the ground is no longer frozen (Appendix C). Hourly temperature, humidity, 10 m wind and
 rain come from the Open-Meteo Historical Forecast API, which is model output, not station
-observations. All points within a square of about 0.1° share one series. The browser saves the state
+observations (always one named model per calculation, ICON by default; the Fire tab can show the three side by
+side, see "Sensitivity to the rain" below). All points within a square of about 0.1° share one series. The browser saves the state
 of the moisture codes at the end of the last finished days and downloads only later days; a
 continued calculation gives the same values as one run from the start.
 
-**Classes (planned).** IPMA, the Portuguese weather service, classes the daily FWI as follows:
+**Sensitivity to the rain.** The codes DMC and DC add up weather over weeks to months, and models disagree most
+about rain. At Évora (a square of 0.1°), counting from 1 March 2025 or from 1 January 2026 (the same result), the
+drought code on 16 December 2026 at 12:00 UTC was 225 with ECMWF IFS weather and rain, 351 with ERA5, 474 with
+ICON and 536 with GFS; the rain from 1 January to 22 December 2026 was 845, 683 (to 16 December), 595 and 598 mm.
+IPMA's daily value for the same place and day (its LSA SAF product, read from IPMA's MF2 service) was 201. The start
+date made no difference for any start between March 2025 and March 2026, because the winter rain (369 mm in
+January to March 2026 with ICON) removes the start-up values. These are one place and one season: they show that the
+DC and the BUI of a place depend on the model that supplies the rain, not which model is closer to the ground.
+
+**Classes.** IPMA, the Portuguese weather service, classes the daily FWI as follows (kept in
+`regions/portugal/fwi-classes.json`, with IPMA's description of each class):
 
 | FWI | Class |
 |---|---|
@@ -932,6 +944,11 @@ continued calculation gives the same values as one run from the start.
 These limits belong to IPMA's daily values, computed from observations at midday and from forecasts
 adjusted to stations. Applying them to hourly FWI2025 from model weather is an approximation, and the
 two can differ for the same place and day.
+
+The results page gives a run the class of its **highest hourly FWI** inside the run (the worst case),
+and shows the 12:00 UTC value of that day beside it, since 12:00 UTC is the value IPMA classes. IPMA's own
+FWI uses station observations and forecast models; Argus uses Open-Meteo model weather and does not use
+IPMA's values. The English class names and descriptions are Argus's own translation of IPMA's Portuguese text.
 
 ---
 
@@ -1371,6 +1388,24 @@ In **Reference mode** weather and moisture are constant during a run, as in Flam
 time. In **Argus mode** they change hour by hour: the travel time of each segment is computed with
 the conditions of the hour in which fire reaches the start of the segment (section 10, C3).
 
+**Which forecast drives the run.** The hourly wind (speed and direction at 10 m), temperature and relative
+humidity come from one weather model of the user's choice, through the Open-Meteo Forecast API: DWD ICON
+(default), ECMWF IFS 0.25° or NCEP GFS. The run never blends models. The Fire Weather Index shown with the results is
+calculated from the same model.
+
+The API's own default, "best match", is a rule by location (not an average of models): regional models are
+used where they exist and the global models fill the rest. Where it applies is not published point by point, so it
+was tested. On 22 December 2026, at four places in mainland Portugal (Viana do Castelo, Bragança, Faro and
+Mértola) over 10 days, best match gave the same temperature, wind speed, wind direction and humidity as DWD ICON in
+130 of 133 hours (ICON EU, the first 5 to 6 days) and 178 of 181 hours (ICON seamless, to about 7.5 days) at each
+place, and almost never the same as ECMWF IFS, GFS or ARPEGE; AROME France HD returned no data there. ICON is
+therefore the default and "best match" is not offered, because in Portugal it would be the same choice under
+another name. The test is one forecast run in one month and says nothing about other regions.
+
+The models differ enough to matter. For one point north of Lisbon at 16:00 UTC on 22 December 2026, ICON, ECMWF IFS
+and GFS gave 12.6, 13.2 and 12.7 °C, wind of 20.8, 24.9 and 30.1 km/h from about 343°, and humidity of 80, 70 and
+76 %. The weather panel (see [WEATHER.md](WEATHER.md)) shows the models side by side.
+
 ---
 
 ## 10. Concessions for computation in a browser
@@ -1590,7 +1625,8 @@ those are the values BehavePlus and FlamMap load.
   (Anderson 1983).
 - **Fuel models** describe typical fuel beds; real fuel varies within any mapped class.
 - **Fire Weather Index** values come from model weather for a square of about 10 km and from a fixed
-  season start, and were developed for a Canadian pine stand. They are not IPMA's official values.
+  season start, and were developed for a Canadian pine stand. They are not IPMA's official values. The drought
+  code and the buildup index depend strongly on which model supplies the rain (section 4.6).
 
 ---
 
