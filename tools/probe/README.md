@@ -17,3 +17,7 @@ What the verdicts mean:
 - **NEEDS JOB**: the page can show it but not read it. A scheduled GitHub Action has to fetch it and publish a copy.
 - **JOB ONLY**: needs a secret key, so only a scheduled job may use it.
 - **BLOCKED**: nothing worked from this browser. Check the address, or the service may refuse outside use.
+
+The run also holds a few weather checks that are not layers (`weather-checks.js`): Open-Meteo upper-air variables
+for four models, the names of the ensemble members, whether the ensemble has upper-air levels, and whether ECMWF's
+open data (an index file and one byte range of a field) can be read from a page. They use yesterday's 00 UTC run.

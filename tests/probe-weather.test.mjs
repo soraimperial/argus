@@ -1,0 +1,60 @@
+// The weather desk access checks: parsing of answers and what is reported for good and bad ones.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { hourlySummary, firstIndexRecord, weatherChecks, runWeatherChecks } from '../tools/probe/weather-checks.js';
+
+test('an hourly answer is summarised, errors and odd shapes are reasons, not crashes', () => {
+  const ok = { hourly: { time: [1, 2], a: [1, null], b: [null, null] } };
+  assert.deepEqual(hourlySummary(ok), { keys: ['a', 'b'], filled: { a: 1, b: 0 }, reason: null });
+  assert.equal(hourlySummary({ error: true, reason: 'bad model' }).reason, 'bad model');
+  for (const bad of [null, 5, 'x', {}, { hourly: 3 }]) assert.ok(hourlySummary(bad).reason, String(bad));
+  assert.deepEqual(hourlySummary({ hourly: { time: [1], a: 'x' } }).filled, { a: 0 });
+});
+
+test('the first record of an index file gives the byte range; anything else gives null', () => {
+  assert.deepEqual(firstIndexRecord('\n{"param":"2t","_offset":0,"_length":1200}\n{"_offset":1200,"_length":9}'), { offset: 0, length: 1200 });
+  for (const bad of ['', '\n\n', 'not json', '{"_offset":"0","_length":5}', '{"_offset":0,"_length":0}', '{"_offset":-1}', null, 7]) {
+    assert.equal(firstIndexRecord(bad), null, String(bad));
+  }
+});
+
+test('the addresses use yesterday 00 UTC for ECMWF files and ask for the four upper-air variables', () => {
+  const c = weatherChecks(Date.UTC(2026, 11, 22, 15));
+  assert.match(c.indexUrl, /\/20261221\/00z\/ifs\/0p25\/oper\/20261221000000-24h-oper-fc\.index$/);
+  assert.match(c.gribUrl, /\.grib2$/);
+  assert.equal(c.pressure.length, 4);
+  assert.ok(c.pressure.every((p) => p.url.includes('temperature_850hPa') && p.url.includes('geopotential_height_500hPa')));
+});
+
+test('good answers pass and failures are reported with their reason', async () => {
+  const hourly = (keys) => JSON.stringify({ hourly: { time: [1, 2], ...Object.fromEntries(keys.map((k) => [k, [1, 2]])) } });
+  const check = async (url, init) => {
+    if (url.includes('api.open-meteo.com/v1/forecast') && url.includes('models=ecmwf_ifs&')) return { ok: true, status: 200, ms: 5, text: hourly(['temperature_850hPa', 'dew_point_850hPa', 'geopotential_height_500hPa', 'wind_speed_500hPa']) };
+    if (url.includes('api.open-meteo.com/v1/forecast')) return { ok: false, status: 400, ms: 5, text: JSON.stringify({ error: true, reason: 'unknown model' }) };
+    if (url.includes('hourly=temperature_2m')) return { ok: true, status: 200, ms: 6, text: hourly(['temperature_2m', 'temperature_2m_member01', 'temperature_2m_member02']) };
+    if (url.includes('ensemble-api')) return { ok: false, status: 400, ms: 6, text: JSON.stringify({ error: true, reason: 'no such variable' }) };
+    if (url.endsWith('oper-fc.index')) return { ok: true, status: 200, ms: 7, text: '{"_offset":0,"_length":100}' };
+    if (url.endsWith('.grib2')) return { ok: true, status: init?.headers?.Range === 'bytes=0-99' ? 206 : 200, ms: 8, text: '' };
+    return { ok: false, ms: 9, why: 'server answers, but the page may not read it (CORS)' };
+  };
+  const rows = await runWeatherChecks(check, Date.UTC(2026, 11, 22));
+  const by = (part) => rows.find((r) => r.id.includes(part));
+  assert.equal(rows.find((r) => r.id.endsWith(', ecmwf_ifs')).ok, true);
+  assert.equal(by('ecmwf_ifs025').ok, false);
+  assert.match(by('ecmwf_ifs025').notes[0], /unknown model/);
+  assert.equal(by('ensemble members').ok, true);
+  assert.equal(by('ensemble, pressure').ok, false);
+  assert.equal(by('index file').ok, true);
+  assert.equal(by('byte range').ok, true);
+  assert.equal(by('ensemble index').ok, false);
+  assert.match(by('ensemble index').notes[0], /CORS/);
+});
+
+test('without a readable index no byte range is tried', async () => {
+  let ranged = false;
+  const check = async (url, init) => { if (init?.headers) ranged = true; return { ok: false, ms: 1, why: 'server not reachable' }; };
+  const rows = await runWeatherChecks(check, Date.UTC(2026, 11, 22));
+  assert.equal(ranged, false);
+  assert.equal(rows.find((r) => r.id.includes('byte range')).ok, false);
+  assert.ok(rows.every((r) => r.notes.length > 0));
+});
