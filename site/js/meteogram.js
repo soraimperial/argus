@@ -1,5 +1,6 @@
 // Ensemble meteogram: one chart holds one or more groups (for example temperature and dew point).
-// A single-line group ({ values: [hourly numbers], colour? }) draws one plain line (a calculated series, not an ensemble).
+// A single-line group ({ values: [hourly numbers or null], colour? }) draws one plain line (a calculated series, not an ensemble);
+// a null hour is a gap: the line stops there and starts again at the next number.
 // A line group draws every member thin, bands for the spread and the median on top; a bar group draws median and 90th percentile bars.
 // `chartShape` is pure (numbers and strings only); `drawChart` turns it into SVG nodes with createElementNS and textContent.
 import { spread } from './ensemble.js';
@@ -34,7 +35,7 @@ export function chartShape(time, groups, { width = 380, height = 150, zero = fal
   if (!Array.isArray(groups) || groups.length < 1) throw new RangeError('need at least 1 group');
   const sp = groups.map((g) => {
     if (g && g.values !== undefined) {
-      if (!Array.isArray(g.values) || g.values.length !== time.length || !g.values.every(Number.isFinite)) throw new RangeError('values must be one number per hour');
+      if (!Array.isArray(g.values) || g.values.length !== time.length || !g.values.every((v) => v === null || Number.isFinite(v)) || !g.values.some(Number.isFinite)) throw new RangeError('values must be one number (or null) per hour, at least one number');
       return { min: g.values, p10: g.values, p50: g.values, p90: g.values, max: g.values };
     }
     if (!g || !Array.isArray(g.members) || g.members.length < 2) throw new RangeError('need at least 2 members');
@@ -49,7 +50,7 @@ export function chartShape(time, groups, { width = 380, height = 150, zero = fal
       if (sideOf(g) !== side) return;
       any = true;
       if (g.bars) { anyBars = true; hi = Math.max(hi, ...sp[i].p90, ...sp[i].p50); lo = Math.min(lo, 0); }
-      else { lo = Math.min(lo, ...sp[i].min); hi = Math.max(hi, ...sp[i].max); }
+      else { lo = Math.min(lo, ...sp[i].min.filter(Number.isFinite)); hi = Math.max(hi, ...sp[i].max.filter(Number.isFinite)); }
     });
     if (!any) return null;
     if (zero || anyBars) lo = Math.min(0, lo);
@@ -66,7 +67,15 @@ export function chartShape(time, groups, { width = 380, height = 150, zero = fal
   const X = (t) => plot.x0 + (t - t0) / (t1 - t0) * (plot.x1 - plot.x0);
   const yFor = (sc) => (v) => plot.y1 - (v - sc.lo) / (sc.hi - sc.lo) * (plot.y1 - plot.y0);
   const Yl = yFor(left), Yr = right ? yFor(right) : null;
-  const line = (vals, Y) => vals.map((v, i) => `${i ? 'L' : 'M'}${f1(X(time[i]))},${f1(Y(v))}`).join('');
+  const line = (vals, Y) => {
+    let pen = false; // true while the line is running; a null lifts it
+    return vals.map((v, i) => {
+      if (v === null) { pen = false; return ''; }
+      const s = `${pen ? 'L' : 'M'}${f1(X(time[i]))},${f1(Y(v))}`;
+      pen = true;
+      return s;
+    }).join('');
+  };
   const band = (a, b, Y) => `${line(a, Y)}${b.map((_, i) => { const j = b.length - 1 - i; return `L${f1(X(time[j]))},${f1(Y(b[j]))}`; }).join('')}Z`;
   const barW = Math.max(1, (plot.x1 - plot.x0) / time.length * 0.8);
   const bar = (vals, cls, Y) => vals.map((v, i) => {
@@ -152,7 +161,7 @@ export function xOfHour(shape, i) {
   return plot.x0 + (time[i] - time[0]) / (time[time.length - 1] - time[0]) * (plot.x1 - plot.x0);
 }
 
-/** Values of every group at one hour: [{ min, p10, p50, p90, max }]. */
+/** Values of every group at one hour: [{ min, p10, p50, p90, max }] (null where a single-line series has a gap). */
 export function readAt(shape, i) {
   if (!Number.isInteger(i) || i < 0 || i >= shape.time.length) throw new RangeError('hour outside the forecast');
   return shape.stats.map((s) => ({ min: s.min[i], p10: s.p10[i], p50: s.p50[i], p90: s.p90[i], max: s.max[i] }));

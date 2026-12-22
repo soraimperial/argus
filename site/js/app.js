@@ -7,7 +7,8 @@ import { getForecast, currentHourIndex } from './weather.js';
 import { getEnsemble } from './ensemble.js';
 import { fwiWindow } from './fwi-series.js';
 import { getAir, alignAir } from './air.js';
-import { getModels, COMPARE_MODELS, cleanSelection, toggleModel } from './models.js';
+import { getModels, COMPARE_MODELS, ALL_MODELS, AROME_ID, cleanSelection, toggleModel } from './models.js';
+import { getArome, addArome } from './mf2.js';
 import { getConvection, convClass } from './convection.js';
 import { chartShape, drawChart, drawLegend, hourAt, readAt, setCursor } from './meteogram.js';
 import { gridAround } from './geo.js';
@@ -354,6 +355,7 @@ function loadTab() {
   const tab = state.wxTab, ns = WX_NS[tab];
   $('wx-title').textContent = state.t(`${ns}.title`);
   renderModelButtons();
+  $('wx-air-credit').hidden = true; $('wx-ipma-credit').hidden = true; // the tab's own render shows its credit
   const have = { ensembles: state.ens, fire: state.fire, meteograms: state.cmp, convection: state.cnv }[tab];
   if (have) { ({ ensembles: renderEnsemble, fire: renderFire, meteograms: renderCompare, convection: renderConvection })[tab](); return; }
   $('wx-charts').replaceChildren();
@@ -380,7 +382,10 @@ async function loadEnsemble(p, signal, busy) {
 
 async function loadCompare(p, signal, busy) {
   try {
-    state.cmp = { data: await getModels(p.lat, p.lon, { signal }) };
+    // AROME-PT (IPMA) is an extra: if it fails or is not there, the three models still show.
+    const aromeAsk = getArome(p.lat, p.lon, { signal }).catch((err) => { if (!signal.aborted) console.warn('AROME-PT not available:', err); return null; });
+    const data = await getModels(p.lat, p.lon, { signal });
+    state.cmp = { data: addArome(data, await aromeAsk) };
     if (!signal.aborted && state.wxTab === 'meteograms') renderCompare();
   } catch (err) {
     if (signal.aborted) return;
@@ -445,8 +450,9 @@ function renderCompare() {
   const chosen = d.models.filter((m) => state.cmpOn.includes(m));
   const shown = chosen.length ? chosen : d.models;
   const specs = CMP_VARS.map((c) => ({ title: c.title, short: c.short, zero: c.zero, legend: shown.map((m) => `model_${m}`),
-    groups: shown.map((m) => ({ v: c.v, model: m, dp: c.dp, colour: COMPARE_MODELS.indexOf(m) })) }));
+    groups: shown.map((m) => ({ v: c.v, model: m, dp: c.dp, colour: ALL_MODELS.indexOf(m) })) }));
   renderModelButtons();
+  $('wx-ipma-credit').hidden = !shown.includes(AROME_ID);
   const names = shown.map((m) => state.t(`cmp.model_${m}`)).join(' · ');
   renderCharts(specs, 'cmp', d.time, (g) => ({ values: d.values[g.v][g.model], colour: g.colour }), state.t('cmp.caption', { models: names }));
 }
@@ -545,11 +551,11 @@ function showHour(i) {
     // A table: a row per variable, a column per model (coloured like its lines).
     const models = state.wxCharts[0].c.groups.map((g) => g.model);
     const table = el('div', undefined, `grid cmp cols${models.length}`);
-    table.append(el('span', ''), ...models.map((m) => el('strong', state.t(`cmp.model_${m}`), `c${COMPARE_MODELS.indexOf(m)}`)));
+    table.append(el('span', ''), ...models.map((m) => el('strong', state.t(`cmp.model_${m}`), `c${ALL_MODELS.indexOf(m)}`)));
     for (const { c, shape, svg } of state.wxCharts) {
       setCursor(svg, shape, i);
       const f = nf(c.groups[0].dp);
-      table.append(el('span', state.t(`cmp.${c.short}`), 'muted'), ...readAt(shape, i).map((r, k) => el('span', f.format(r.p50), `c${c.groups[k].colour}`)));
+      table.append(el('span', state.t(`cmp.${c.short}`), 'muted'), ...readAt(shape, i).map((r, k) => el('span', Number.isFinite(r.p50) ? f.format(r.p50) : '–', `c${c.groups[k].colour}`)));
     }
     $('wx-readout').replaceChildren(el('div', when1, 'when'), table);
     return;
@@ -560,7 +566,7 @@ function showHour(i) {
     readAt(shape, i).forEach((r, k) => {
       const f = nf(c.groups[k].dp);
       const item = el('div', undefined, 'item');
-      item.append(el('span', state.t(`${state.wxNs}.${c.groups[k].read || c.legend[k]}`), 'muted'), el('strong', f.format(r.p50)));
+      item.append(el('span', state.t(`${state.wxNs}.${c.groups[k].read || c.legend[k]}`), 'muted'), el('strong', Number.isFinite(r.p50) ? f.format(r.p50) : '–'));
       if (state.wxNs === 'ens') item.append(el('span', `(${f.format(r.p10)}–${f.format(r.p90)})`, 'muted'));
       if (state.wxNs === 'cnv') { const w = wordFor(c.groups[k].v, r.p50); if (w) item.append(el('span', `(${w})`, 'muted')); }
       grid.append(item);

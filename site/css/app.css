@@ -1,10 +1,10 @@
 :root, [data-theme="dark"] {
   --bg: #111418; --panel: #171b20; --text: #e6e6e6; --muted: #9aa3ad; --line: #2a3038;
-  --accent: #ff7a1a; --accent-text: #111; --warn-bg: #3a2410; --warn-text: #ffcf99; --input: #1e242b; --cyan: #2bd4e0;
+  --accent: #ff7a1a; --accent-text: #111; --warn-bg: #3a2410; --warn-text: #ffcf99; --input: #1e242b; --cyan: #2bd4e0; --magenta: #ff2bd6;
 }
 [data-theme="light"] {
   --bg: #ffffff; --panel: #f6f7f8; --text: #111; --muted: #555d66; --line: #d5d9de;
-  --accent: #d9480f; --accent-text: #fff; --warn-bg: #fff1e0; --warn-text: #7a3300; --input: #fff; --cyan: #0a7c86;
+  --accent: #d9480f; --accent-text: #fff; --warn-bg: #fff1e0; --warn-text: #7a3300; --input: #fff; --cyan: #0a7c86; --magenta: #b3189a;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
@@ -123,6 +123,8 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .wx-close { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: var(--input); color: var(--text); font-size: 18px; line-height: 1; padding: 0; cursor: pointer; }
 .wx-tabs, .wx-models { display: flex; gap: 6px; margin: 6px 0; }
 .wx-models[hidden] { display: none; }
+.wx-models button { white-space: nowrap; padding-left: 4px; padding-right: 4px; } /* AROME-PT must not break at the hyphen */
+.wx-readout .grid.cmp strong { white-space: nowrap; }
 .wx-tabs button, .wx-models button { flex: 1; padding: 5px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--input); color: var(--text); cursor: pointer; }
 .wx-tabs button[aria-pressed="true"], .wx-models button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .wx-tabs button:disabled, .wx-models button:disabled { opacity: 0.4; cursor: default; }
@@ -132,7 +134,8 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .wx-readout .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; font-variant-numeric: tabular-nums; }
 .wx-readout .grid.cmp.cols2 { grid-template-columns: auto 1fr 1fr; }
 .wx-readout .grid.cmp.cols3 { grid-template-columns: auto 1fr 1fr 1fr; }
-.wx-readout .c0 { color: var(--accent); } .wx-readout .c1 { color: var(--cyan); } .wx-readout .c2 { color: #6cc04a; }
+.wx-readout .grid.cmp.cols4 { grid-template-columns: auto 1fr 1fr 1fr 1fr; }
+.wx-readout .c0 { color: var(--accent); } .wx-readout .c1 { color: var(--cyan); } .wx-readout .c2 { color: #6cc04a; } .wx-readout .c3 { color: var(--magenta); }
 .wx-readout .item { display: flex; gap: 5px; align-items: baseline; white-space: nowrap; }
 .wx-readout .item strong { color: var(--text); }
 .wx-chart { margin-top: 12px; }
@@ -144,7 +147,7 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .chart-legend-item.toggle { cursor: pointer; user-select: none; }
 .chart-legend-item.off { opacity: 0.4; text-decoration: line-through; }
 .swatch { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
-.swatch.g0 { background: var(--accent); } .swatch.g1 { background: var(--cyan); } .swatch.g2 { background: #6cc04a; }
+.swatch.g0 { background: var(--accent); } .swatch.g1 { background: var(--cyan); } .swatch.g2 { background: #6cc04a; } .swatch.g3 { background: var(--magenta); }
 .meteogram .grid { stroke: var(--line); stroke-width: 1; }
 .meteogram .grid.day { stroke-dasharray: 2 3; }
 .meteogram .tick { fill: var(--muted); font-size: 10px; font-family: var(--mono); }
@@ -152,6 +155,7 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .meteogram .member.g0, .meteogram .median.g0 { stroke: var(--accent); }
 .meteogram .member.g1, .meteogram .median.g1 { stroke: var(--cyan); }
 .meteogram .member.g2, .meteogram .median.g2 { stroke: #6cc04a; }
+.meteogram .member.g3, .meteogram .median.g3 { stroke: var(--magenta); }
 .meteogram .band { stroke: none; }
 .meteogram .band.g0 { fill: var(--accent); } .meteogram .band.g1 { fill: var(--cyan); }
 .meteogram .band.range { opacity: 0.08; }

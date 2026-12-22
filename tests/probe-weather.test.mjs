@@ -62,6 +62,30 @@ test('without a readable index no byte range is tried', async () => {
   assert.ok(rows.every((r) => r.notes.length > 0));
 });
 
+test('the AROME-PT check tries the newest run, then the one before, and reports why it fails', async () => {
+  const stamp = (ms) => new Date(ms).toISOString().slice(0, 16);
+  const now = Date.UTC(2026, 11, 22, 15);
+  const good = (run) => JSON.stringify({ data: Array.from({ length: 48 }, (_, k) => ({ datetime: stamp(run + k * 3600000), 'arome.2m.temperature.continent': 12 })) });
+  const asked = [];
+  const only = (run) => async (url) => {
+    if (!url.includes('mf2.ipma.pt')) return { ok: false, ms: 1, why: 'skipped' };
+    const ref = new URL(url).searchParams.get('reference_time');
+    asked.push(ref);
+    return ref === new Date(run).toISOString().slice(0, 19) ? { ok: true, status: 200, ms: 4, text: good(run) } : { ok: true, status: 200, ms: 4, text: '{"data":[]}' };
+  };
+  const row = async (check) => (await runWeatherChecks(check, now)).find((r) => r.id.includes('AROME-PT'));
+  const older = await row(only(Date.UTC(2026, 11, 22, 0)));
+  assert.equal(older.ok, true);
+  assert.match(older.notes[0], /00 UTC run: 48 of 48/);
+  assert.deepEqual(asked, ['2026-12-22T12:00:00', '2026-12-22T00:00:00']);
+  const none = await row(only(Date.UTC(2026, 11, 20, 0)));
+  assert.equal(none.ok, false);
+  assert.match(none.notes[0], /too few hours/);
+  const down = await row(async () => ({ ok: false, ms: 2, why: 'server not reachable' }));
+  assert.equal(down.ok, false);
+  assert.match(down.notes[0], /not reachable/);
+});
+
 test('the air quality check passes when all three variables have values', async () => {
   const check = async (url) => (url.includes('air-quality-api')
     ? { ok: true, status: 200, ms: 3, text: JSON.stringify({ hourly: { time: [1], pm10: [5], pm2_5: [3], carbon_monoxide: [120] } }) }

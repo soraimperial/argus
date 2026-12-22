@@ -1,5 +1,7 @@
 // Access checks for the weather desk (PLAN section W): Open-Meteo upper-air and ensemble data, and ECMWF open data from a
 // browser. The pure parts are tested; probe.js runs them with its own fetch.
+import { aromeUrl, parseArome, runCandidates } from '../../site/js/mf2.js';
+
 const LISBON = 'latitude=38.72&longitude=-9.14';
 const PRESSURE_VARS = ['temperature_850hPa', 'dew_point_850hPa', 'geopotential_height_500hPa', 'wind_speed_500hPa'];
 const AIR_VARS = ['pm10', 'pm2_5', 'carbon_monoxide'];
@@ -101,6 +103,22 @@ export async function runWeatherChecks(check, now = Date.now()) {
     add('open-meteo convection and clouds', noCape.length === 0, cv.ms,
       noCape.length ? `no CAPE for: ${noCape.join(', ')}` : `CAPE for all ${CONV_MODELS.length} models; ${empty.length ? `empty series: ${empty.join(', ')}` : 'no empty series'}`);
   }
+
+  // IPMA's AROME-PT through the MF2 map service, asked as the page asks it (newest run, then the one before).
+  let aromeRow = null;
+  for (const run of runCandidates(now)) {
+    const res = await check(aromeUrl(38.72, -9.14, run));
+    const label = new Date(run).toISOString().slice(0, 13).replace('T', ' ') + ' UTC run';
+    if (!res.ok && !res.text) { aromeRow = aromeRow || [false, res.ms, res.why || `HTTP ${res.status}`]; continue; }
+    try {
+      const a = parseArome(parse(res), run);
+      aromeRow = [true, res.ms, `${label}: ${a.values.temperature_2m.filter((x) => x !== null).length} of 48 temperature hours have values`];
+      break;
+    } catch (err) {
+      aromeRow = [false, res.ms, `${label}: ${err.message}`];
+    }
+  }
+  add('ipma mf2 AROME-PT at a point', ...aromeRow);
 
   const idx = await check(c.indexUrl);
   const rec = idx.ok ? firstIndexRecord(idx.text) : null;

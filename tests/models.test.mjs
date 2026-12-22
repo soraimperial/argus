@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { modelsUrl, parseModels, getModels, cleanSelection, toggleModel, COMPARE_MODELS, COMPARE_VARS } from '../site/js/models.js';
+import { modelsUrl, parseModels, getModels, cleanSelection, toggleModel, COMPARE_MODELS, ALL_MODELS, AROME_ID, COMPARE_VARS } from '../site/js/models.js';
 
 function answer(models = COMPARE_MODELS, hours = 4) {
   const hourly = { time: Array.from({ length: hours }, (_, i) => 1700000000 + i * 3600) };
@@ -77,15 +77,20 @@ test('getModels reads the answer through the safe fetch', async () => {
   try { assert.equal((await getModels(38.7, -9.1)).models.length, 3); } finally { globalThis.fetch = old; }
 });
 
-test('a saved choice is cleaned: known models in fixed order, all three when nothing usable', () => {
+test('a saved choice is cleaned: known models in fixed order, all four when nothing usable', () => {
   assert.deepEqual(cleanSelection(['dwd_icon_seamless', 'ecmwf_ifs025', 'nonsense']), ['ecmwf_ifs025', 'dwd_icon_seamless']);
-  for (const bad of [null, undefined, 'x', [], ['nonsense'], 5]) assert.deepEqual(cleanSelection(bad), COMPARE_MODELS, String(bad));
+  assert.deepEqual(cleanSelection([AROME_ID, 'ncep_gfs_seamless']), ['ncep_gfs_seamless', AROME_ID]);
+  for (const bad of [null, undefined, 'x', [], ['nonsense'], 5]) assert.deepEqual(cleanSelection(bad), ALL_MODELS, String(bad));
+  assert.equal(ALL_MODELS.length, 4);
+  assert.deepEqual(ALL_MODELS.slice(0, 3), COMPARE_MODELS);
 });
 
 test('clicking a model turns it off or on; the last one stays on', () => {
-  const all = [...COMPARE_MODELS];
-  assert.deepEqual(toggleModel(all, 'ncep_gfs_seamless'), ['ecmwf_ifs025', 'dwd_icon_seamless']);
-  assert.deepEqual(toggleModel(['ecmwf_ifs025', 'dwd_icon_seamless'], 'ncep_gfs_seamless'), all);
+  const all = [...ALL_MODELS];
+  assert.deepEqual(toggleModel(all, 'ncep_gfs_seamless'), ['ecmwf_ifs025', 'dwd_icon_seamless', AROME_ID]);
+  assert.deepEqual(toggleModel(['ecmwf_ifs025', 'dwd_icon_seamless', AROME_ID], 'ncep_gfs_seamless'), all);
+  assert.deepEqual(toggleModel(['ecmwf_ifs025'], AROME_ID), ['ecmwf_ifs025', AROME_ID]);
+  assert.deepEqual(toggleModel(['ecmwf_ifs025'], AROME_ID, COMPARE_MODELS), ['ecmwf_ifs025'], 'not turned on when the answer has no AROME-PT');
   assert.deepEqual(toggleModel(['dwd_icon_seamless'], 'dwd_icon_seamless'), ['dwd_icon_seamless']);
 });
 

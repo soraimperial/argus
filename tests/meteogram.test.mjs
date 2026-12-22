@@ -163,6 +163,21 @@ test('a single-line group needs one finite number per hour', () => {
   assert.throws(() => chartShape(time, [{ values: 'x' }]), RangeError);
 });
 
+test('a null hour is a gap: the line stops and starts again, the axis ignores it, the readout is null', () => {
+  const v = time.map((_, i) => (i === 0 || (i >= 10 && i < 12) || i > 30 ? null : 10 + i));
+  const s = chartShape(time, [{ values: v }, { values: time.map((_, i) => i / 2) }]);
+  assert.equal((s.groups[0].line.match(/M/g) || []).length, 2, 'two pieces');
+  assert.doesNotMatch(s.groups[0].line, /NaN|null/);
+  assert.equal(readAt(s, 0)[0].p50, null);
+  assert.equal(readAt(s, 5)[0].p50, 15);
+  assert.ok(s.range[1] < 45, 'the scale follows the numbers, not the gaps');
+  const onlyEnd = chartShape(time, [{ values: time.map((_, i) => (i === 48 ? 3 : null)) }]);
+  assert.equal(onlyEnd.groups[0].line.startsWith('M'), true);
+  assert.throws(() => chartShape(time, [{ values: time.map(() => null) }]), RangeError, 'all gaps');
+  assert.throws(() => chartShape(time, [{ values: time.map((_, i) => (i === 3 ? undefined : 1)) }]), RangeError);
+  assert.throws(() => chartShape(time, [{ values: time.map((_, i) => (i === 3 ? 'x' : 1)) }]), RangeError);
+});
+
 test('a right-axis group has its own scale and ticks, and the plot gets narrower', () => {
   const small = time.map((_, i) => 10 + i / 10);
   const big = time.map((_, i) => 200 + i * 2);

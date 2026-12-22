@@ -82,7 +82,9 @@
     "short_rain": "Rain",
     "model_ecmwf_ifs025": "ECMWF",
     "model_ncep_gfs_seamless": "GFS",
-    "model_dwd_icon_seamless": "ICON"
+    "model_dwd_icon_seamless": "ICON",
+    "model_ipma_arome": "AROME-PT",
+    "arome_credit": "AROME-PT:"
   },
   "cnv": {
     "title": "Convection and clouds",

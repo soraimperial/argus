@@ -5,6 +5,9 @@ const BASE = 'https://api.open-meteo.com/v1/forecast';
 
 // Model ids as the service names them; the order is the order of the colours on screen.
 export const COMPARE_MODELS = ['ecmwf_ifs025', 'ncep_gfs_seamless', 'dwd_icon_seamless'];
+// IPMA's own AROME (AROME-PT) is not from Open-Meteo: mf2.js fetches it and adds it to an answer. Order = order of the colours on screen.
+export const AROME_ID = 'ipma_arome';
+export const ALL_MODELS = [...COMPARE_MODELS, AROME_ID];
 
 // Variable: [lowest, highest] plausible value. Anything outside is treated as missing.
 export const COMPARE_VARS = {
@@ -66,21 +69,21 @@ export async function getModels(lat, lon, { days, signal } = {}) {
   return parseModels(await fetchJson(modelsUrl(lat, lon, days), { signal, timeoutMs: 20000, maxBytes: 2_000_000 }));
 }
 
-/** The models to show from a saved choice: the known ones in the fixed order; all three when nothing usable was saved. */
+/** The models to show from a saved choice: the known ones in the fixed order; all of them when nothing usable was saved. */
 export function cleanSelection(raw) {
-  const ok = Array.isArray(raw) ? COMPARE_MODELS.filter((m) => raw.includes(m)) : [];
-  return ok.length ? ok : [...COMPARE_MODELS];
+  const ok = Array.isArray(raw) ? ALL_MODELS.filter((m) => raw.includes(m)) : [];
+  return ok.length ? ok : [...ALL_MODELS];
 }
 
 /**
  * A click on a model's button: turns it off, or on when `available` (the models the answer holds) has it.
  * At least one model always stays on, and an unknown model changes nothing. Returns the new list in the fixed order.
  */
-export function toggleModel(on, model, available = COMPARE_MODELS) {
-  if (!COMPARE_MODELS.includes(model) || !Array.isArray(on)) return on;
+export function toggleModel(on, model, available = ALL_MODELS) {
+  if (!ALL_MODELS.includes(model) || !Array.isArray(on)) return on;
   let next;
   if (on.includes(model)) next = on.filter((m) => m !== model);
   else if (available.includes(model)) next = [...on, model];
   else return on;
-  return next.length ? COMPARE_MODELS.filter((m) => next.includes(m)) : on;
+  return next.length ? ALL_MODELS.filter((m) => next.includes(m)) : on;
 }
