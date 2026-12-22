@@ -11,6 +11,7 @@ import { getModels, COMPARE_MODELS, ALL_MODELS, AROME_ID, cleanSelection, toggle
 import { getArome, addArome, getFire, alignFire } from './mf2.js';
 import { getConvection, convClass } from './convection.js';
 import { getHdw, alignHdw, hdwSources } from './hdw-series.js';
+import { getPir, loadConcelhos, concelhoAt, pirFor, pirClassKey } from './pir.js';
 import { cHainesClass } from './chaines.js';
 import { chartShape, drawChart, drawLegend, hourAt, readAt, setCursor } from './meteogram.js';
 import { gridAround } from './geo.js';
@@ -30,6 +31,7 @@ import * as store from './storage.js';
 const REGION = 'portugal';
 const DATA = Object.freeze({
   portugalFuels: new URL('../../regions/portugal/fuels.json', import.meta.url).href,
+  concelhos: new URL('../../regions/portugal/concelhos.geojson', import.meta.url).href,
   scenarios: new URL('../../tables/scott-burgan-2005-moisture-scenarios.json', import.meta.url).href,
 });
 // Simulated area grows with the duration: 3 h = 6 km wide, 24 h = 36 km wide. The number of cells is odd, so that the
@@ -368,7 +370,7 @@ function loadTab() {
   const tab = state.wxTab, ns = WX_NS[tab];
   $('wx-title').textContent = state.t(`${ns}.title`);
   renderModelButtons();
-  $('wx-air-credit').hidden = true; $('wx-ipma-credit').hidden = true; // the tab's own render shows its credit
+  $('wx-air-credit').hidden = true; $('wx-ipma-credit').hidden = true; $('wx-pir-credit').hidden = true; // the tab's own render shows its credit
   const have = { ensembles: state.ens, fire: state.fire, meteograms: state.cmp, convection: state.cnv }[tab];
   if (have) { ({ ensembles: renderEnsemble, fire: renderFire, meteograms: renderCompare, convection: renderConvection })[tab](); return; }
   $('wx-charts').replaceChildren();
@@ -438,13 +440,14 @@ async function fetchFireModel(f, m, signal) {
 }
 
 async function loadFire(p, signal, busy) {
-  const f = { p, windows: {}, loading: [], failed: [], air: null, ipmaRaw: null, hdwRaw: null };
+  const f = { p, windows: {}, loading: [], failed: [], air: null, ipmaRaw: null, hdwRaw: null, pir: null };
   state.fire = f;
   try {
     // The air quality and IPMA's indices are extras: if they fail or do not cover the hours, the model lines still show.
     const airAsk = getAir(p.lat, p.lon, { signal }).catch((err) => { if (!signal.aborted) console.warn('air quality not available:', err); return null; });
     const ipmaAsk = getFire(p.lat, p.lon, { signal }).catch((err) => { if (!signal.aborted) console.warn('IPMA fire indices not available:', err); return null; });
     const hdwAsk = getHdw(p.lat, p.lon, { signal }).catch((err) => { if (!signal.aborted) console.warn('HDW not available:', err); return null; });
+    const pirAsk = loadPir(p, signal);
     const want = state.fireOn.filter((m) => m !== IPMA_FIRE_ID);
     await Promise.all((want.length ? want : [COMPARE_MODELS[2]]).map((m) => fetchFireModel(f, m, signal)));
     if (signal.aborted) return;
@@ -452,6 +455,7 @@ async function loadFire(p, signal, busy) {
     f.air = await airAsk;
     f.ipmaRaw = await ipmaAsk;
     f.hdwRaw = await hdwAsk;
+    f.pir = await pirAsk;
     if (!signal.aborted && state.wxTab === 'fire') { renderModelButtons(); renderFire(); }
   } catch (err) {
     if (signal.aborted) return;
@@ -576,6 +580,46 @@ function fireSeries() {
 
 const fireColour = (m) => ALL_MODELS.indexOf(m === IPMA_FIRE_ID ? AROME_ID : m); // IPMA shares the magenta of its AROME-PT line
 
+// Rural fire danger (IPMA's PIR) of the municipality holding the point: an extra of the Fire tab, left out when either
+// file cannot be read. The outlines are downloaded once.
+async function loadPir(p, signal) {
+  try {
+    state.concelhos = state.concelhos || loadConcelhos(DATA.concelhos).catch((err) => { state.concelhos = null; throw err; });
+    const [pir, index] = await Promise.all([getPir({ signal }), state.concelhos]);
+    return { pir, concelho: concelhoAt(index, p.lon, p.lat) };
+  } catch (err) {
+    if (!signal.aborted) console.warn('rural fire danger not available:', err);
+    return null;
+  }
+}
+
+// The block above the charts: the class of today, tomorrow and the day after, as IPMA gives them for the municipality.
+function renderPir() {
+  const credit = $('wx-pir-credit');
+  credit.hidden = true;
+  const f = state.fire;
+  if (!f || !f.pir) return;
+  const sec = el('section', undefined, 'wx-pir');
+  sec.append(el('h3', state.t('fire.pir_title')));
+  const { concelho, pir } = f.pir;
+  if (!concelho) {
+    sec.append(el('p', state.t('fire.pir_outside'), 'muted small'));
+  } else {
+    sec.append(el('p', state.t('fire.pir_where', { name: concelho.name }), 'small'));
+    const when = new Intl.DateTimeFormat(formatLocale(state.lang), { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+    const row = el('div', undefined, 'pir-days');
+    for (const d of pirFor(pir, concelho.dtmn)) {
+      const key = pirClassKey(d.cls);
+      const chip = el('div', undefined, `pir-day${key ? ` pir${d.cls}` : ''}`);
+      chip.append(el('span', when.format(new Date(`${d.date}T00:00:00Z`)), 'pir-date'), el('strong', key ? state.t(`fire.pir_${key}`) : '–'));
+      row.append(chip);
+    }
+    sec.append(row);
+  }
+  $('wx-charts').prepend(sec);
+  credit.hidden = false;
+}
+
 function renderFire() {
   const f = state.fire, fs = fireSeries();
   if (!fs) return;
@@ -597,6 +641,7 @@ function renderFire() {
     state.t('fire.caption', { models: names }));
   if (f.loading.length) $('wx-caption').textContent = state.t('fire.loading');
   $('wx-air-credit').hidden = !air;
+  renderPir();
   $('wx-ipma-credit').hidden = !shown.includes(IPMA_FIRE_ID);
   $('wx-ipma-credit').firstElementChild.textContent = state.t('fire.ipma_credit');
 }

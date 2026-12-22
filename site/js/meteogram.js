@@ -62,7 +62,8 @@ export function chartShape(time, groups, { width = 380, height = 150, zero = fal
   };
   const left = scaleOf(0), right = scaleOf(1);
   if (!left) throw new RangeError('need at least 1 group on the left axis');
-  const plot = { x0: 36, y0: 6, x1: width - (right ? 38 : 6), y1: height - 18 };
+  // The plot has the same width with or without a right axis, so the hours line up in every chart; the right-axis numbers are drawn over the plot edge.
+  const plot = { x0: 36, y0: 6, x1: width - 6, y1: height - 18 };
   const t0 = time[0], t1 = time[time.length - 1];
   const X = (t) => plot.x0 + (t - t0) / (t1 - t0) * (plot.x1 - plot.x0);
   const yFor = (sc) => (v) => plot.y1 - (v - sc.lo) / (sc.hi - sc.lo) * (plot.y1 - plot.y0);
@@ -117,7 +118,7 @@ export function drawChart(doc, shape, title) {
     const tx = el(doc, 'text', { class: 'tick', x: plot.x0 - 4, y: y.y + 3, 'text-anchor': 'end' }); tx.textContent = y.label; svg.append(tx);
   }
   for (const y of shape.yTicksRight) {
-    const tx = el(doc, 'text', { class: 'tick', x: plot.x1 + 4, y: y.y + 3 }); tx.textContent = y.label; svg.append(tx);
+    const tx = el(doc, 'text', { class: 'tick right', x: plot.x1 - 3, y: y.y + 3, 'text-anchor': 'end' }); tx.textContent = y.label; svg.append(tx);
   }
   for (const x of shape.xTicks) {
     svg.append(el(doc, 'line', { class: 'grid day', x1: x.x, x2: x.x, y1: plot.y0, y2: plot.y1 }));

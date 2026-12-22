@@ -166,7 +166,18 @@
     "model_ncep_gfs_seamless": "GFS",
     "model_dwd_icon_seamless": "ICON",
     "read_co": "CO",
-    "model_ipma": "IPMA"
+    "model_ipma": "IPMA",
+    "pir_title": "Rural fire danger (PIR), IPMA",
+    "pir_where": "Municipality: {name}",
+    "pir_outside": "No rural fire danger for this point: IPMA gives it for mainland Portugal only.",
+    "pir_reduzido": "Low",
+    "pir_moderado": "Moderate",
+    "pir_elevado": "High",
+    "pir_muito_elevado": "Very high",
+    "pir_maximo": "Extreme",
+    "pir_credit": "Rural fire danger:",
+    "pir_outlines": "· Municipality outlines:",
+    "pir_licence": ", CC BY 4.0, simplified"
   },
   "ens": {
     "tab_fire": "Fire",

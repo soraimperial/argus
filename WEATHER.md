@@ -16,7 +16,7 @@ they do not tell you.**
 > | Fire tab: hourly FWI2025, IPMA's daily indices beside it, air quality (4) | Built |
 > | Convection tab: CAPE, CIN, clouds, lifted index, boundary layer, C-Haines (5) | Built |
 > | Fire tab: Hot-Dry-Windy index, hourly, three models (4.5) | Built |
-> | IPMA's rural fire danger (PIR) by concelho (7.1) | Planned |
+> | Fire tab: IPMA's rural fire danger (PIR) of the point's municipality (4.6) | Built |
 
 > **How to read this document.** Each section opens with a short **In plain words** note. The equations after it
 > are there so that every number can be checked against its source. How the weather drives a simulated fire is
@@ -46,6 +46,7 @@ they do not tell you.**
 | Meteograms (fourth model) | IPMA MF2 map service | AROME-PT (IPMA's AROME over Portugal) | Hourly, 48 hours, runs at 00 and 12 UTC |
 | Fire weather | Open-Meteo Historical Forecast API | ICON, ECMWF IFS 0.25° or GFS, one named model per line (4.1) | Hourly, from the season start |
 | Hot-Dry-Windy index | Open-Meteo Forecast API | ECMWF IFS 0.25°, NCEP GFS, DWD ICON | Hourly, up to 7 days; surface values and six pressure levels (4.5) |
+| Rural fire danger (PIR) | IPMA open data (api.ipma.pt) and CAOP 2025 outlines (DGT) | IPMA's classes; outlines simplified from the CAOP | One class per municipality, three days (4.6) |
 | Air quality | Open-Meteo Air Quality API | Copernicus CAMS | PM10, PM2.5, carbon monoxide |
 
 Terms and credits of each source are in [DATA.md](DATA.md). The page names the model on every chart. A model that
@@ -78,7 +79,7 @@ date, and may change or stop: AROME-PT is therefore optional, and the page credi
 
 > **In plain words.** The same fire danger system as the results page, shown hour by hour for the last two weeks
 > and the next two days, together with the air quality forecast (particles and carbon monoxide) and the
-> Hot-Dry-Windy index (4.5).
+> Hot-Dry-Windy index (4.5); above the charts it shows IPMA's rural fire danger class of the municipality (4.6).
 
 ### 4.1 Fire Weather Index
 
@@ -368,6 +369,42 @@ established physical meaning. Values are for a model grid cell, not a ridge or v
 line is named on the chart, and ICON is shown first.
 
 
+### 4.6 Rural fire danger (PIR)
+
+> **In plain words.** IPMA publishes, every day, a rural fire danger class for each municipality of mainland
+> Portugal, for today and the next two days: Reduzido, Moderado, Elevado, Muito elevado or Máximo. When a point is
+> picked, the Fire tab shows the class of the municipality that holds the point, above the charts. It is IPMA's
+> official class, not a calculation of Argus, and it is for the whole municipality, not for the point.
+
+**4.6.1 Data.** IPMA's open-data files `rcm-d0.json`, `rcm-d1.json` and `rcm-d2.json`
+(api.ipma.pt/open-data/forecast/meteorology/rcm/, read by the page; today, tomorrow and the day after; `rcm-d3` does not
+exist). Each file holds one class from 1 to 5 for each of the 278 municipalities of mainland Portugal, keyed by the
+4-digit code of district and municipality, a date (`dataPrev`) and a run date. IPMA's page for the product is titled
+"Perigo de Incêndio Rural (PIR) Continente"; the field in the files and IPMA's product documentation (2021, table 2-5)
+call the same quantity RCM, "Risco Conjuntural e Meteorológico". The page names five classes, from the lowest:
+Reduzido, Moderado, Elevado, Muito Elevado, Máximo. It does not give numbers for them. That class 1 is Reduzido and
+class 5 is Máximo is therefore an inference; it fits the file of 22 December 2026, in which 277 municipalities have
+class 1 and one has class 2, and it has not been compared municipality by municipality with IPMA's map. A class number
+outside 1 to 5 or a bad code is left out, and a file with fewer than half of its entries valid is refused. A file
+that cannot be read leaves its day out; with no file readable the block is not shown.
+
+**4.6.2 Which municipality.** The outlines are the municipalities of the Carta Administrativa Oficial de Portugal
+(CAOP 2025, mainland), Direção-Geral do Território (DGT), from the file published as open data; DGT states
+CC BY 4.0 for the data of its data centre and asks for the credit "Direção-Geral do Território" (the CAOP downloads
+themselves carry no licence text on the pages read). `tools/pir/prepare.py` simplifies the 278 outlines together
+(shapely `coverage_simplify`, tolerance 100 m, so that a border shared by two municipalities stays a single line
+with no gap and no overlap), converts them to WGS 84 with 4 decimals and keeps the municipality code and name. The
+result has 278 outlines and 1.25 MB. A point is placed by a ray-crossing test, holes included. The codes of the outlines
+and of IPMA's files are the same 278. The outlines are simplified for finding a municipality, not for drawing:
+a point closer to a border than 100 m can be placed in the neighbouring municipality, and a point outside mainland
+Portugal has no municipality (the block then says so).
+
+**4.6.3 Limitations.** One class per municipality: a point on a ridge and one in a valley of the same municipality have
+the same class. The definition of the class (IPMA's documentation mentions a 20 % threshold for the RCM) was not found in
+the pages read, so Argus does not explain how IPMA derives it. Madeira and the Azores are not covered by the file.
+IPMA's restrictions on activities in rural areas follow its official publications, not this block.
+
+
 ## 5. Convection tab
 
 > **In plain words.** Convection is air rising. CAPE says how much energy a rising bubble can gain, CIN how strong a
@@ -462,15 +499,6 @@ formula and the classes are taken from Bugalho (2018) and from IPMA's guide.
 - **IPMA's MF2 service** is not guaranteed to stay: AROME-PT and IPMA's daily fire indices are optional and
   disappear without error when the service does.
 
-## 7. Planned
-
-### 7.1 Rural fire danger (PIR) by concelho
-
-IPMA publishes a daily class for each of the 278 mainland concelhos (`rcm-d0.json`, `d1`, `d2`; open to browsers).
-The class of a clicked point needs the concelho outlines. Sources taken from previous work at https://github.com/soraimperial/PIR_IPMA.
-
----
-
 ## References
 
 - Bolton, D. (1980). The computation of equivalent potential temperature. *Monthly Weather Review* 108, 1046–1053.
@@ -478,7 +506,10 @@ The class of a clicked point needs the concelho outlines. Sources taken from pre
 - Bugalho, L. (2018). Temporal variability of the Haines index and its relationship with forest fire in Portugal.
   In: Viegas, D.X. (ed.), *Advances in Forest Fire Research 2018*, pp. 127–137. Imprensa da Universidade de
   Coimbra. doi:10.14195/978-989-26-16-506_12.
-- IPMA (2021). *Documentação produtos fogos IPMA, Multisites*, version 2021-12-03, section 3.5.
+- IPMA (2021). *Documentação produtos fogos IPMA, Multisites*, version 2021-12-03, section 3.5 and table 2-5.
+- IPMA. *Perigo de Incêndio Rural (PIR) Continente*. ipma.pt/pt/riscoincendio/ (class names read 22 December 2026).
+- DGT, Direção-Geral do Território. Carta Administrativa Oficial de Portugal, CAOP 2025 (Continente), open data;
+  dgterritorio.gov.pt/cartografia/cartografia-tematica/caop (terms: dgterritorio.gov.pt/dados-abertos, read 22 December 2026).
 - IPMA. MF2 map service, mf2.ipma.pt: LSA SAF fire weather products and AROME-PT (point queries read December 2026).
 - Mills and McCaw (2010), CAWCR Technical Report 20, as cited by IPMA (2021) and Bugalho (2018). (Not read.)
 - National Weather Service Louisville. *Env Parameters and Indices*. weather.gov/lmk/indices (read 22 December 2026).

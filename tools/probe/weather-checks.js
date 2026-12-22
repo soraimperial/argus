@@ -2,6 +2,7 @@
 // browser. The pure parts are tested; probe.js runs them with its own fetch.
 import { aromeUrl, parseArome, runCandidates, fireUrl, parseFire, fireDayCandidates } from '../../site/js/mf2.js';
 import { hdwUrl, parseHdw, HDW_MODELS } from '../../site/js/hdw-series.js';
+import { pirUrl, parsePir } from '../../site/js/pir.js';
 
 const LISBON = 'latitude=38.72&longitude=-9.14';
 const PRESSURE_VARS = ['temperature_850hPa', 'dew_point_850hPa', 'geopotential_height_500hPa', 'wind_speed_500hPa'];
@@ -51,6 +52,7 @@ export function weatherChecks(now = Date.now()) {
     air: `https://air-quality-api.open-meteo.com/v1/air-quality?${LISBON}&hourly=${AIR_VARS.join(',')}&forecast_days=2`,
     convection: `https://api.open-meteo.com/v1/forecast?${LISBON}&hourly=${[...CONV_VARS, ...CHAINES_VARS].join(',')}&models=${CONV_MODELS.join(',')}&forecast_days=1`,
     hdw: hdwUrl(38.72, -9.14, 1),
+    pir: pirUrl(0),
     indexUrl: `${base}/oper/${d}000000-24h-oper-fc.index`,
     gribUrl: `${base}/oper/${d}000000-24h-oper-fc.grib2`,
     ensembleIndexUrl: `${base}/enfo/${d}000000-24h-enfo-ef.index`,
@@ -126,6 +128,18 @@ export async function runWeatherChecks(check, now = Date.now()) {
     }
   }
   add('open-meteo HDW inputs (surface and pressure levels)', ...hdwRow);
+
+  // IPMA's rural fire danger file (PIR), read by the page for the municipality of a point.
+  const pr = await check(c.pir);
+  let pirRow;
+  if (!pr.ok && !pr.text) pirRow = [false, pr.ms, pr.why || `HTTP ${pr.status}`];
+  else {
+    try {
+      const p = parsePir(parse(pr));
+      pirRow = [true, pr.ms, `${Object.keys(p.classes).length} municipalities with a class for ${p.date}`];
+    } catch (err) { pirRow = [false, pr.ms, err.message]; }
+  }
+  add('ipma rural fire danger (PIR) file', ...pirRow);
 
   // IPMA's AROME-PT through the MF2 map service, asked as the page asks it (newest run, then the one before).
   let aromeRow = null;

@@ -186,20 +186,27 @@ test('a null hour is a gap: the line stops and starts again, the axis ignores it
   assert.throws(() => chartShape(time, [{ values: time.map((_, i) => (i === 3 ? 'x' : 1)) }]), RangeError);
 });
 
-test('a right-axis group has its own scale and ticks, and the plot gets narrower', () => {
+test('a right-axis group has its own scale and ticks, and the plot keeps the same width so the hours line up', () => {
   const small = time.map((_, i) => 10 + i / 10);
   const big = time.map((_, i) => 200 + i * 2);
-  const one = chartShape(time, [{ values: small }]);
-  const two = chartShape(time, [{ values: small }, { values: big, axis: 'right' }]);
+  const now = time[10];
+  const one = chartShape(time, [{ values: small }], { now });
+  const two = chartShape(time, [{ values: small }, { values: big, axis: 'right' }], { now });
   assert.equal(one.yTicksRight.length, 0);
   assert.ok(two.yTicksRight.length >= 3);
-  assert.ok(two.plot.x1 < one.plot.x1);
+  assert.equal(two.plot.x1, one.plot.x1);
+  assert.equal(two.plot.x0, one.plot.x0);
+  assert.ok(Number.isFinite(one.nowX));
+  assert.equal(two.nowX, one.nowX); // the same hour is at the same place in both charts
   const y = (d) => [...d.matchAll(/,(-?[\d.]+)/g)].map((m) => Number(m[1]));
   assert.ok(y(two.groups[1].line).every((v) => v >= two.plot.y0 && v <= two.plot.y1));
   // both lines start low and rise, so each uses most of the height
   assert.ok(Math.max(...y(two.groups[1].line)) - Math.min(...y(two.groups[1].line)) > 50);
   const svg = drawChart(fakeDoc(), two, 'Air');
-  assert.ok(svg.kids.some((k) => k.name === 'text' && Number(k.attrs.x) > two.plot.x1));
+  // the right-axis numbers are inside the plot, against its right edge, and right-aligned
+  const right = svg.kids.filter((k) => k.name === 'text' && /\bright\b/.test(k.attrs.class));
+  assert.equal(right.length, two.yTicksRight.length);
+  assert.ok(right.every((k) => Number(k.attrs.x) < two.plot.x1 && Number(k.attrs.x) > two.plot.x0 && k.attrs['text-anchor'] === 'end'));
 });
 
 test('a chart with only right-axis groups is refused', () => {

@@ -146,3 +146,16 @@ test('the HDW check passes when every model gives a series and lists the levels 
   assert.equal(down.ok, false);
   assert.match(down.notes[0], /not reachable/);
 });
+
+test('the PIR check reads IPMA\'s file and reports the date and the number of municipalities', async () => {
+  const good = JSON.stringify({ dataPrev: '2026-12-22', dataRun: '2026-12-21', local: { 1001: { data: { rcm: 1 }, dico: '1001' }, 1106: { data: { rcm: 2 }, dico: '1106' } } });
+  const row = async (res) => (await runWeatherChecks(async (url) => (url.includes('rcm-d0') ? res : { ok: false, ms: 1, why: 'skipped' }), Date.UTC(2026, 11, 22))).find((r) => r.id.includes('PIR'));
+  const ok = await row({ ok: true, status: 200, ms: 3, text: good });
+  assert.equal(ok.ok, true);
+  assert.match(ok.notes[0], /2 municipalities with a class for 2026-12-22/);
+  const bad = await row({ ok: true, status: 200, ms: 3, text: '{"dataPrev":"x","local":{}}' });
+  assert.equal(bad.ok, false);
+  const down = await row({ ok: false, ms: 1, why: 'server not reachable' });
+  assert.equal(down.ok, false);
+  assert.match(down.notes[0], /not reachable/);
+});

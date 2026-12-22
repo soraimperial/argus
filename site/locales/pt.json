@@ -166,7 +166,18 @@
     "model_ncep_gfs_seamless": "GFS",
     "model_dwd_icon_seamless": "ICON",
     "read_co": "CO",
-    "model_ipma": "IPMA"
+    "model_ipma": "IPMA",
+    "pir_title": "Perigo de Incêndio Rural (PIR), IPMA",
+    "pir_where": "Concelho: {name}",
+    "pir_outside": "Sem perigo de incêndio rural para este ponto: o IPMA só o dá para Portugal continental.",
+    "pir_reduzido": "Reduzido",
+    "pir_moderado": "Moderado",
+    "pir_elevado": "Elevado",
+    "pir_muito_elevado": "Muito elevado",
+    "pir_maximo": "Máximo",
+    "pir_credit": "Perigo de incêndio rural:",
+    "pir_outlines": "· Limites dos concelhos:",
+    "pir_licence": ", CC BY 4.0, simplificados"
   },
   "ens": {
     "tab_fire": "Fogo",
