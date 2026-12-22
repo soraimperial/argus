@@ -125,6 +125,8 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .wx-models[hidden] { display: none; }
 .wx-models button { white-space: nowrap; padding-left: 4px; padding-right: 4px; } /* AROME-PT must not break at the hyphen */
 .wx-readout .grid.cmp strong { white-space: nowrap; }
+.wx-readout .grid.cmp span { white-space: nowrap; }
+.wind-arrow { display: inline-block; font-weight: bold; }
 .wx-tabs button, .wx-models button { flex: 1; padding: 5px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--input); color: var(--text); cursor: pointer; }
 .wx-tabs button[aria-pressed="true"], .wx-models button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .wx-tabs button:disabled, .wx-models button:disabled { opacity: 0.4; cursor: default; }
@@ -162,6 +164,7 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .meteogram .band.range { opacity: 0.08; }
 .meteogram .band.inner { opacity: 0.18; }
 .meteogram .median { fill: none; stroke-width: 2; }
+.meteogram .median.dashed { stroke-dasharray: 5 3; } /* a line from another source (IPMA) beside ours */
 .meteogram .bar.g0 { fill: var(--accent); } .meteogram .bar.g1 { fill: var(--cyan); }
 .meteogram .bar.p90 { opacity: 0.35; }
 .meteogram .now { stroke: var(--text); stroke-width: 1; stroke-dasharray: 4 3; opacity: 0.6; }

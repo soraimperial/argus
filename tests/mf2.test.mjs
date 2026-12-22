@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addArome, aromeUrl, parseArome, alignArome, getArome, runCandidates, AROME_LAYERS, AROME_HOURS } from '../site/js/mf2.js';
+import { windFrom, addArome, aromeUrl, parseArome, alignArome, getArome, runCandidates, AROME_LAYERS, AROME_HOURS } from '../site/js/mf2.js';
 
 const H = 3_600_000;
 const RUN = Date.UTC(2026, 11, 22, 0); // 22 Dec 00 UTC
@@ -16,6 +16,7 @@ function answer({ run = RUN, hours = AROME_HOURS, skip = {}, patch = {} } = {}) 
   rows.splice(3, 0, { datetime: stamp(run - 2 * 24 * H), [AROME_LAYERS.temperature_2m]: 99 });
   for (const [k, p] of Object.entries(patch)) Object.assign(rows.find((r) => r.datetime === stamp(run + Number(k) * H)), p);
   for (const [k, v] of Object.entries(skip)) delete rows.find((r) => r.datetime === stamp(run + Number(k) * H))[AROME_LAYERS[v]];
+  rows.forEach((r) => { r['arome.10m.windbarbs.continent'] = [4.16, 1.05]; }); // blows toward the east-north-east
   return { x: 1, y: 2, data: rows, fwi: [] };
 }
 
@@ -25,7 +26,7 @@ test('the two newest runs are at 00 or 12 UTC, newest first', () => {
   assert.deepEqual(runCandidates(Date.UTC(2026, 11, 22, 3)).map((t) => new Date(t).getUTCHours()), [0, 12]);
 });
 
-test('the address asks the six layers for the 48 hours of a run in Web Mercator', () => {
+test('the address asks the seven layers (the wind layer gives direction too) for the 48 hours of a run in Web Mercator', () => {
   const u = new URL(aromeUrl(38.72, -9.14, RUN));
   const p = u.searchParams;
   assert.equal(u.host, 'mf2.ipma.pt');
@@ -37,7 +38,7 @@ test('the address asks the six layers for the 48 hours of a run in Web Mercator'
   assert.equal(times.length, 48);
   assert.equal(times[0], '2026-12-22T00:00:00');
   assert.equal(times[47], '2026-12-23T23:00:00');
-  assert.equal(p.get('query_layers').split(',').length, 6);
+  assert.equal(p.get('query_layers').split(',').length, 8);
   assert.equal(p.get('layers'), null);
   const [x0, y0, x1, y1] = p.get('bbox').split(',').map(Number);
   assert.ok(Math.abs((x0 + x1) / 2 - -1017460) < 10, 'x of Lisbon in metres');
@@ -63,6 +64,20 @@ test('parse places rows by time whatever their order, and ignores stray and unkn
   const messy = answer();
   messy.data.push(null, 5, { datetime: 7 }, { datetime: 'not a time', [AROME_LAYERS.temperature_2m]: 3 }, { datetime: `${stamp(RUN)}:00`, [AROME_LAYERS.temperature_2m]: 1 });
   assert.equal(parseArome(messy, RUN).values.temperature_2m[0], 10);
+});
+
+test('the wind direction is where the wind comes from, from its east and north parts', () => {
+  assert.ok(Math.abs(windFrom(0, -5) - 0) < 1e-9); // blowing south: comes from the north
+  assert.ok(Math.abs(windFrom(-5, 0) - 90) < 1e-9); // blowing west: comes from the east
+  assert.ok(Math.abs(windFrom(0, 5) - 180) < 1e-9);
+  assert.ok(Math.abs(windFrom(5, 0) - 270) < 1e-9);
+  assert.ok(Math.abs(windFrom(4.16, 1.05) - 255.8) < 0.1);
+  assert.equal(windFrom(0, 0), null);
+  assert.equal(windFrom('a', 1), null);
+  const r = parseArome(answer(), RUN);
+  assert.ok(Math.abs(r.values.wind_direction_10m[5] - 255.8) < 0.1);
+  const bad = answer(); bad.data[0]['arome.10m.windbarbs.continent'] = [];
+  assert.equal(parseArome(bad, RUN).values.wind_direction_10m.filter((x) => x === null).length, 1 + 0 + 0); // only that hour is missing
 });
 
 test('missing, non-numeric and out-of-range values are missing, tiny negative rain is 0', () => {

@@ -15,11 +15,21 @@ const R = 6378137; // Web Mercator sphere radius, metres
 export const AROME_LAYERS = {
   temperature_2m: 'arome.2m.temperature.continent',
   dew_point_2m: 'arome.2m.dewpoint.continent',
+  relative_humidity_2m: 'arome.2m.relative_humidity.continent',
   wind_speed_10m: 'arome.10m.windintensity.continent',
   wind_gusts_10m: 'arome.10m.gustintensity.continent',
   pressure_msl: 'arome.2m.pressure.continent',
   precipitation: 'arome.0m.precipitation.continent',
 };
+
+// The wind direction comes from the wind layer that gives [u, v] (east and north parts, m/s): direction = where it blows from.
+export const AROME_WIND_LAYER = 'arome.10m.windbarbs.continent';
+export const AROME_VARS = [...Object.keys(AROME_LAYERS), 'wind_direction_10m'];
+/** Compass degrees (0 = from the north, 90 = from the east) the wind blows FROM, for east/north parts u, v; null for a calm or bad pair. */
+export function windFrom(u, v) {
+  if (!Number.isFinite(u) || !Number.isFinite(v) || Math.hypot(u, v) < 0.05) return null;
+  return (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360;
+}
 
 // Area of the mainland layers, from the service's own capabilities (degrees).
 const AREA = { west: -12.8, east: -1.2015, south: 33.9936, north: 44.8 };
@@ -48,7 +58,7 @@ export function aromeUrl(lat, lon, runMs) {
   p.set('width', '101'); p.set('height', '101');
   p.set('bbox', [x - half, y - half, x + half, y + half].map((v) => v.toFixed(1)).join(','));
   p.set('i', '50'); p.set('j', '50');
-  p.set('query_layers', Object.values(AROME_LAYERS).join(','));
+  p.set('query_layers', [...Object.values(AROME_LAYERS), AROME_WIND_LAYER].join(','));
   return u.href;
 }
 
@@ -63,7 +73,7 @@ export function parseArome(json, runMs) {
   if (!rows) throw new Error('AROME-PT answer has no data');
   const time = Array.from({ length: AROME_HOURS }, (_, k) => runMs + k * HOUR);
   const slot = new Map(time.map((t, k) => [t, k]));
-  const values = Object.fromEntries(Object.keys(AROME_LAYERS).map((v) => [v, new Array(AROME_HOURS).fill(null)]));
+  const values = Object.fromEntries(AROME_VARS.map((v) => [v, new Array(AROME_HOURS).fill(null)]));
   for (const r of rows) {
     if (!r || typeof r.datetime !== 'string') continue;
     const k = slot.get(Date.parse(`${r.datetime}:00Z`));
@@ -73,6 +83,8 @@ export function parseArome(json, runMs) {
       const [lo, hi] = COMPARE_VARS[v];
       if (typeof x === 'number' && x >= lo && x <= hi) values[v][k] = v === 'precipitation' ? Math.max(0, x) : x;
     }
+    const w = r[AROME_WIND_LAYER];
+    if (Array.isArray(w) && w.length === 2) values.wind_direction_10m[k] = windFrom(w[0], w[1]);
   }
   if (values.temperature_2m.filter((x) => x !== null).length < MIN_HOURS) throw new Error('AROME-PT answer has too few hours');
   return { run: runMs, time, values };
@@ -87,7 +99,7 @@ export function alignArome(arome, time) {
     const k = (t - arome.time[0]) / HOUR;
     return Number.isInteger(k) && k >= 0 && k < AROME_HOURS ? k : -1;
   };
-  const values = Object.fromEntries(Object.keys(AROME_LAYERS).map((v) => [v, time.map((t) => { const k = at(t); return k < 0 ? null : arome.values[v][k]; })]));
+  const values = Object.fromEntries(AROME_VARS.map((v) => [v, time.map((t) => { const k = at(t); return k < 0 ? null : arome.values[v][k]; })]));
   const hours = values.temperature_2m.filter((x) => x !== null).length;
   return hours < 12 ? null : { values, hours };
 }
@@ -104,6 +116,100 @@ export function addArome(data, arome) {
     models: [...data.models, AROME_ID],
     values: Object.fromEntries(Object.keys(data.values).map((v) => [v, { ...data.values[v], [AROME_ID]: al.values[v] }])),
   };
+}
+
+// ---------- IPMA fire indices (LSA SAF, from the same service): one value per day ----------
+
+const DAY = 24 * HOUR;
+export const FIRE_BACK = 7; // days before the reference day
+export const FIRE_AHEAD = 3; // days after it
+export const FIRE_DAYS = FIRE_BACK + 1 + FIRE_AHEAD;
+// Layer and plausible range of each index (a value outside the range is treated as missing).
+export const FIRE_LAYERS = {
+  ffmc: ['lsasaf.ffmc.continent', 0, 101], dmc: ['lsasaf.dmc.continent', 0, 1000], dc: ['lsasaf.dc.continent', 0, 2000],
+  isi: ['lsasaf.isi.continent', 0, 200], bui: ['lsasaf.bui.continent', 0, 1000], fwi: ['lsasaf.fwi.continent', 0, 300],
+};
+const MIN_FIRE_DAYS = 3; // fewer days with an FWI than this and the answer is refused
+
+/** The two newest reference days (00:00 UTC), newest first. now: ms. */
+export function fireDayCandidates(now = Date.now()) {
+  const today = Math.floor(now / DAY) * DAY;
+  return [today, today - DAY];
+}
+
+/** The address of the fire-index request for a reference day (ms, 00:00 UTC): 7 days before, that day, 3 after. */
+export function fireUrl(lat, lon, dayMs) {
+  if (!(lat >= AREA.south && lat <= AREA.north) || !(lon >= AREA.west && lon <= AREA.east)) throw new RangeError('point outside the IPMA area');
+  if (!Number.isFinite(dayMs) || dayMs % DAY !== 0) throw new RangeError('reference day must be 00:00 UTC');
+  const x = lon * Math.PI / 180 * R;
+  const y = Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) * R;
+  const half = 500;
+  const times = Array.from({ length: FIRE_DAYS }, (_, k) => iso(dayMs + (k - FIRE_BACK) * DAY));
+  const u = new URL(BASE);
+  const p = u.searchParams;
+  p.set('service', 'WMS'); p.set('version', '1.3.0'); p.set('request', 'GetFeatureInfo');
+  p.set('srs', 'EPSG:3857'); p.set('info_format', 'application/json');
+  p.set('reference_time', iso(dayMs)); p.set('time', times.join(','));
+  p.set('width', '101'); p.set('height', '101');
+  p.set('bbox', [x - half, y - half, x + half, y + half].map((v) => v.toFixed(1)).join(','));
+  p.set('i', '50'); p.set('j', '50');
+  p.set('query_layers', Object.values(FIRE_LAYERS).map((l) => l[0]).join(','));
+  return u.href;
+}
+
+/**
+ * Checks an answer: one list per index, each entry { "<layer>": number or null, datetime }. Entries are placed by day
+ * (stray days are dropped); a value that is not a number or out of range is missing (null). Fewer than 3 days with an
+ * FWI (city pixels are masked by IPMA) refuses the answer.
+ * Returns { day (ms), time: [11 ms, 00:00 UTC of each day], values: { ffmc, dmc, dc, isi, bui, fwi: [11 numbers or null] } }.
+ */
+export function parseFire(json, dayMs) {
+  if (!json || typeof json !== 'object') throw new Error('IPMA fire answer is empty');
+  const time = Array.from({ length: FIRE_DAYS }, (_, k) => dayMs + (k - FIRE_BACK) * DAY);
+  const slot = new Map(time.map((t, k) => [t, k]));
+  const values = {};
+  for (const [name, [layer, lo, hi]] of Object.entries(FIRE_LAYERS)) {
+    values[name] = new Array(FIRE_DAYS).fill(null);
+    const rows = json[name];
+    if (!Array.isArray(rows)) continue;
+    for (const r of rows) {
+      if (!r || typeof r.datetime !== 'string') continue;
+      const k = slot.get(Date.parse(`${r.datetime}:00Z`));
+      const x = r[layer];
+      if (k !== undefined && typeof x === 'number' && x >= lo && x <= hi) values[name][k] = x;
+    }
+  }
+  if (values.fwi.filter((x) => x !== null).length < MIN_FIRE_DAYS) throw new Error('IPMA fire answer has too few days');
+  return { day: dayMs, time, values };
+}
+
+/**
+ * The daily values on the hours of another time axis (ms): each value stands for the whole UTC day of its stamp.
+ * Returns { ffmc, dmc, dc, isi, bui, fwi: [numbers or null per hour] }, or null when no hour gets an FWI.
+ */
+export function alignFire(fire, time) {
+  const out = {};
+  for (const name of Object.keys(FIRE_LAYERS)) {
+    out[name] = time.map((t) => {
+      const k = (Math.floor(t / DAY) * DAY - fire.time[0]) / DAY;
+      return k >= 0 && k < FIRE_DAYS ? fire.values[name][k] : null;
+    });
+  }
+  return out.fwi.some((x) => x !== null) ? out : null;
+}
+
+/** IPMA's fire indices at a point: tries today, then yesterday as reference day. Throws when neither gives enough. */
+export async function getFire(lat, lon, { signal, now, fetchImpl } = {}) {
+  let last = new Error('no IPMA fire answer');
+  for (const day of fireDayCandidates(now)) {
+    try {
+      return parseFire(await fetchJson(fireUrl(lat, lon, day), { signal, timeoutMs: 20000, maxBytes: 1_000_000, fetchImpl }), day);
+    } catch (err) {
+      if (signal && signal.aborted) throw err;
+      last = err;
+    }
+  }
+  throw last;
 }
 
 /** AROME-PT at a point: tries the newest run, then the one before it. Throws when neither gives enough. */

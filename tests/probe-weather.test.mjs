@@ -70,6 +70,7 @@ test('the AROME-PT check tries the newest run, then the one before, and reports 
   const only = (run) => async (url) => {
     if (!url.includes('mf2.ipma.pt')) return { ok: false, ms: 1, why: 'skipped' };
     const ref = new URL(url).searchParams.get('reference_time');
+    if (!url.includes('arome')) return { ok: true, status: 200, ms: 4, text: '{}' }; // the fire-index request goes to the same host
     asked.push(ref);
     return ref === new Date(run).toISOString().slice(0, 19) ? { ok: true, status: 200, ms: 4, text: good(run) } : { ok: true, status: 200, ms: 4, text: '{"data":[]}' };
   };

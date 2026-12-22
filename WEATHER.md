@@ -13,11 +13,10 @@ they do not tell you.**
 > |---|---|
 > | Ensembles tab (2) | Built |
 > | Meteograms tab: ECMWF, GFS, ICON and IPMA's AROME-PT (3) | Built |
-> | Fire tab: hourly FWI2025 and air quality (4) | Built |
+> | Fire tab: hourly FWI2025, IPMA's daily indices beside it, air quality (4) | Built |
 > | Convection tab: CAPE, CIN, clouds, lifted index, boundary layer, C-Haines (5) | Built |
 > | Hot-Dry-Windy index (7.1) | Planned |
-> | IPMA's daily fire indices beside Argus's own (7.2) | Planned |
-> | IPMA's rural fire danger (PIR) by concelho (7.3) | Planned |
+> | IPMA's rural fire danger (PIR) by concelho (7.2) | Planned |
 
 > **How to read this document.** Each section opens with a short **In plain words** note. The equations after it
 > are there so that every number can be checked against its source. How the weather drives a simulated fire is
@@ -60,14 +59,17 @@ differences are the point of showing them side by side.
 > **In plain words.** One chart per variable, one line per model. If the lines agree, the forecast is firm; if they
 > spread, it is not.
 
-Variables: temperature and dew point at 2 m (°C), wind speed and gusts at 10 m (km/h), pressure at mean sea level
-(hPa) and precipitation (mm per hour). A model's series is kept only when complete and inside plausible limits;
+Variables: temperature, dew point and relative humidity at 2 m (°C, %), wind speed and gusts at 10 m (km/h), pressure at
+mean sea level (hPa) and precipitation (mm per hour). The wind direction at 10 m (where the wind comes from) is read
+with the speed and shown in the table above the charts as an arrow that points the way the wind blows; the wide dock adds
+the compass letters. It has no chart of its own. A model's series is kept only when complete and inside plausible limits;
 tiny negative precipitation (model rounding) is shown as 0.
 
 **AROME-PT.** IPMA's own run of the AROME model over mainland Portugal, read at the point from IPMA's MF2 map
 service (WMS point query, a 1 km box around the point). It covers 48 hours, so its line stops after two days while
 the others continue. The first hour of each run carries no values. Rain is per hour, not a running total. Wind
-speed is read as given by the service and wind direction is not used. The newest run (00 or 12 UTC) is asked first
+speed is read as given by the service; its direction is worked out from the east and north parts of the wind that the
+wind layer gives (checked 22 Dec against ICON and ECMWF at one point: all about north-north-west). The newest run (00 or 12 UTC) is asked first
 and, when it is not yet published, the one 12 hours before. The service belongs to IPMA, states no terms or end
 date, and may change or stop: AROME-PT is therefore optional, and the page credits IPMA.
 
@@ -81,6 +83,14 @@ date, and may change or stop: AROME-PT is therefore optional, and the page credi
 Hourly FWI2025 (FFMC, DMC, DC, ISI, BUI, FWI), calculated as described in
 [SPREAD_MODEL.md section 4.6](SPREAD_MODEL.md#46-fire-weather-index-fwi2025). The chart window runs from 14 days
 before today to 2 days after.
+
+### 4.1b IPMA's daily indices beside ours
+
+When IPMA's service answers, each index chart also holds IPMA's value as a dashed line of the same
+colour, named "FWI IPMA", "DC IPMA" and so on. A click on the name in the legend switches that line off or on (the
+choice is saved in the browser). IPMA gives one value per day; it is drawn over the whole UTC day of its stamp, because
+the hour it stands for is not known. At some points (city pixels) IPMA gives no value and only Argus's lines show. The
+two sets do not agree in the slow codes: see sections 4.2 and 4.4.
 
 ### 4.2 Sensitivity to the weather source
 
@@ -105,6 +115,189 @@ the start-up values.
 PM10, PM2.5 and carbon monoxide in µg/m³ (carbon monoxide on its own axis), hourly, 14 days back and 3 forward,
 from Copernicus CAMS through Open-Meteo. A model forecast, not a measurement. The series is shown only when it
 covers every hour of the fire chart.
+
+### 4.4 Comparison with IPMA's daily fire indices
+
+> **In plain words.** The Fire Weather Index codes of Argus were compared, day by day for a year at six places, with
+> the ones IPMA publishes. They rise and fall together, but Argus's slow codes (DMC, DC, BUI) sit higher or lower
+> than IPMA's depending on which weather model supplies the rain. The model that follows IPMA best is not the same at
+> every place.
+
+**4.4.1 Objective.** Section 4.2 showed at one point that the slow codes depend on the weather model. This section
+quantifies that dependence over a full year at six places and compares it with an independent daily product. The
+comparison is not a calibration and no observation enters it: IPMA's values are another model-based product, so a
+difference between the two does not show which is closer to the real fuel moisture.
+
+**4.4.2 Data.** *Reference series.* Daily FFMC, DMC, DC, ISI, BUI and FWI from IPMA's MF2 service (LSA SAF products,
+section 4.1b), read at the place for 1 January to 22 December 2026 through reference days spaced 8 days apart (each
+answer holds 7 days before, the reference day and 3 days after). *Argus series.* Hourly FWI2025 (section 4.1) counted
+continuously from 1 January 2026 with the standard start values (FFMC 85, DMC 6, DC 15), run three times with the
+temperature, relative humidity, 10 m wind and rain of one weather model each: ICON (the series asked without naming a model, which the Open-Meteo
+Historical Forecast API fills with its default model; ICON at the four points checked in SPREAD_MODEL.md section 9.4), ECMWF IFS 0.25° and GFS. The places are Évora (38.57° N, 7.91° W), Faro
+(37.02°, −7.93°), Castelo Branco (39.82°, −7.49°), Viseu (40.66°, −7.91°), Bragança (41.80°, −6.76°) and Viana do
+Castelo (41.69°, −8.83°), each as the 0.1° square of section 4.2. *Pairing.* The Argus value at 12:00 UTC is paired with
+IPMA's value of the same day: 355 pairs per place and index, 2 130 pooled. The effect of the hour is examined in
+4.4.5.
+
+**4.4.3 Statistics.** For paired values $x_i$ (IPMA) and $y_i$ (Argus), $i = 1 \dots n$:
+
+$$\text{bias} = \frac{1}{n}\sum (y_i - x_i), \quad
+\text{MAE} = \frac{1}{n}\sum |y_i - x_i|, \quad
+\text{RMSE} = \sqrt{\frac{1}{n}\sum (y_i - x_i)^2}$$
+
+The relative bias is the bias divided by the mean of $x$. Two Pearson correlations are given: $r$ of the daily values
+(*levels*) and $r$ of the day-to-day changes $x_i - x_{i-1}$ and $y_i - y_{i-1}$ (*daily change*). The slow codes
+share a seasonal rise and fall, so $r$ of levels is high for any series with a summer; $r$ of daily change tests
+whether the two follow the same ups and downs. Successive days are strongly dependent, so no significance tests are
+given and the differences below are descriptive.
+
+**4.4.4 Results.**
+
+*Overall.* Table 4.4-1 gives the statistics for the six places pooled. The correlation of levels is 0.87 to 0.98
+for every model and index. The biases are not small: the mean DMC differs from IPMA's by +25 % (ICON), −16 % (ECMWF)
+and +30 % (GFS), and the mean DC by +14 %, +6 % and +32 %. For the three slow codes the ECMWF-driven run has the
+smallest errors and the highest correlation of daily change (Table 4.4-1, Figure 4.4-1 to 4.4-3).
+
+**Table 4.4-1.** Argus (three weather models) against IPMA, six places pooled, 2 130 paired days. Bias is Argus minus
+IPMA, in the units of the index.
+
+| Index | Weather model | Mean IPMA | Bias | MAE | RMSE | *r* (levels) | *r* (daily change) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| FFMC | ICON | 75.6 | −1.0 | 6.6 | 10.2 | 0.90 | 0.74 |
+|  | ECMWF |  | −2.6 | 6.4 | 9.4 | 0.93 | 0.76 |
+|  | GFS |  | +1.4 | 5.9 | 9.7 | 0.91 | 0.72 |
+| DMC | ICON | 63.5 | +16.0 | 27.9 | 61.5 | 0.92 | 0.64 |
+|  | ECMWF |  | −9.9 | 14.0 | 22.8 | 0.97 | 0.87 |
+|  | GFS |  | +19.3 | 27.9 | 58.5 | 0.94 | 0.74 |
+| DC | ICON | 339.0 | +45.8 | 61.1 | 85.3 | 0.98 | 0.82 |
+|  | ECMWF |  | +20.5 | 53.3 | 71.0 | 0.98 | 0.91 |
+|  | GFS |  | +107.2 | 114.1 | 147.0 | 0.97 | 0.78 |
+| ISI | ICON | 5.0 | −1.2 | 1.8 | 2.5 | 0.87 | 0.67 |
+|  | ECMWF |  | −1.6 | 2.0 | 2.8 | 0.89 | 0.72 |
+|  | GFS |  | +0.4 | 1.6 | 2.4 | 0.88 | 0.64 |
+| BUI | ICON | 78.6 | +13.9 | 27.1 | 55.3 | 0.94 | 0.66 |
+|  | ECMWF |  | −9.0 | 14.8 | 24.5 | 0.97 | 0.85 |
+|  | GFS |  | +21.6 | 29.6 | 54.4 | 0.96 | 0.74 |
+| FWI | ICON | 15.0 | −3.3 | 4.4 | 6.8 | 0.94 | 0.68 |
+|  | ECMWF |  | −4.8 | 5.2 | 7.9 | 0.95 | 0.73 |
+|  | GFS |  | +1.2 | 3.6 | 5.9 | 0.94 | 0.66 |
+
+*Per place.* Table 4.4-2 gives the relative bias at each place. No model is closest everywhere. On the mean DMC,
+ECMWF is closest at Évora, Faro and Castelo Branco, and ICON at Bragança, Viseu and Viana do Castelo; ECMWF is too
+low at Viseu (DMC −36 %). On the mean BUI the order is the same except at Bragança, where GFS is slightly closer than
+ICON. GFS has the highest mean DC at every place. The DC is the code for which the best model changes most from place
+to place.
+
+**Table 4.4-2.** Relative bias of the mean (Argus − IPMA, %) at each place, as ICON / ECMWF / GFS.
+
+| Place | DMC | DC | BUI | FWI |
+|---|---|---|---|---|
+| Évora | +65 / −6 / +56 | +26 / +4 / +33 | +50 / −4 / +47 | −17 / −32 / +11 |
+| Faro | +43 / −18 / +31 | +16 / +9 / +19 | +28 / −11 / +25 | −16 / −22 / +18 |
+| Castelo Branco | +17 / −9 / +39 | +9 / +19 / +50 | +16 / −3 / +41 | −18 / −29 / −2 |
+| Viseu | −3 / −36 / +27 | +9 / +1 / +40 | −4 / −28 / +24 | −35 / −43 / +14 |
+| Bragança | −2 / −13 / −5 | −3 / −8 / +8 | −8 / −15 / −5 | −29 / −39 / −9 |
+| Viana do Castelo | −10 / −23 / +19 | +25 / +17 / +63 | −6 / −19 / +24 | −21 / −24 / +38 |
+| All six | +25 / −16 / +30 | +14 / +6 / +32 | +18 / −11 / +27 | −22 / −32 / +8 |
+
+*Time series.* Figures 4.4-1 to 4.4-3 show the three slow codes through the year. The curves of the four sources
+rise together through spring and summer and fall together at the autumn rains; the separation between them develops
+in late spring and summer and persists into autumn.
+
+![DC, daily, 2026](docs/figures/fire-ipma-dc.svg)
+
+**Figure 4.4-1.** Drought Code at the six places: IPMA (black) and Argus driven by ICON, ECMWF and GFS. Argus values
+at 12:00 UTC.
+
+![DMC, daily, 2026](docs/figures/fire-ipma-dmc.svg)
+
+**Figure 4.4-2.** As Figure 4.4-1, for the Duff Moisture Code.
+
+![BUI, daily, 2026](docs/figures/fire-ipma-bui.svg)
+
+**Figure 4.4-3.** As Figure 4.4-1, for the Buildup Index.
+
+*Season.* Figure 4.4-4 gives the mean difference by season. In December to February all three sources agree within
+about two units on DMC and BUI, because the codes are small. The differences arise from June to August: DMC is higher
+than IPMA's by 48 (ICON) and 67 (GFS) and lower by 18 (ECMWF); BUI follows (+41, +63 and −14). In September to November
+the ICON and GFS excess persists (DMC +20 and +13) and ECMWF is again low (−10).
+
+![Mean difference by season](docs/figures/fire-ipma-season.svg)
+
+**Figure 4.4-4.** Mean difference from IPMA (Argus − IPMA) by season for DMC, BUI and FWI, six places pooled.
+
+*Rain.* The BUI is derived from the DMC and the DC (SPREAD_MODEL.md section 4.6). When the DMC is small compared with
+the DC, as in winter, $\text{BUI} \approx 0.8\,\text{DMC}\,\text{DC} / (\text{DMC} + 0.4\,\text{DC})$ is almost independent of the
+DC: with DMC 1, a DC of 153 gives a BUI of 1.97 and a DC of 348 gives 1.99. A large difference in DC is therefore
+invisible in the BUI in winter, and in summer the BUI follows the DMC. IPMA's own values obey this relation (Évora,
+25 December: DMC 2.9, DC 159, BUI 5.5). The rain in the weather data differs between models (Table 4.4-3, Figure 4.4-5):
+ECMWF has the largest total at five of the six places (Castelo Branco is the exception) and GFS the smallest at four.
+On individual events the models differ much more than on totals: at Évora on 25 August the DMC was 102 (IPMA), 57
+(ECMWF), 113 (GFS) and 527 (ICON), that is, three of the four sources registered rain that the ICON data did not.
+The rain was not compared with gauge data.
+
+**Table 4.4-3.** Rain from 1 January to 22 December 2026 in the weather data given to the FWI, mm.
+
+| Place | ICON | ECMWF | GFS |
+|---|---:|---:|---:|
+| Évora | 595 | 845 | 598 |
+| Faro | 471 | 576 | 515 |
+| Castelo Branco | 997 | 917 | 802 |
+| Viseu | 1339 | 1459 | 1147 |
+| Bragança | 866 | 912 | 793 |
+| Viana do Castelo | 1705 | 2026 | 1508 |
+
+![Rain in the weather data](docs/figures/fire-ipma-rain.svg)
+
+**Figure 4.4-5.** Rain in the weather data given to the FWI, by place and model.
+
+*Agreement.* Figure 4.4-6 plots Argus against IPMA for the BUI. ECMWF scatters least about the 1:1 line (RMSE 24);
+ICON and GFS lie mostly above it at medium and high values (RMSE 55 and 54).
+
+![BUI scatter](docs/figures/fire-ipma-bui-scatter.svg)
+
+**Figure 4.4-6.** BUI, Argus against IPMA, six places, every day. Dashed: 1:1.
+
+*Hour of the day.* IPMA publishes one value per day; its hour of validity was not established. At four places, the
+Argus values driven by ECMWF differ least from IPMA's FFMC, ISI and FWI between 13 and 16 UTC (hourly mean absolute
+difference), not at 12 UTC. Table 4.4-4 and Figure 4.4-7 give the pooled bias at 12 and 15 UTC.
+
+**Table 4.4-4.** Mean difference (Argus − IPMA) at 12 and 15 UTC, six places pooled.
+
+| Weather model | FFMC 12 UTC | FFMC 15 UTC | ISI 12 UTC | ISI 15 UTC | FWI 12 UTC | FWI 15 UTC |
+|---|---:|---:|---:|---:|---:|---:|
+| ICON | −1.0 | +1.7 | −1.2 | +0.7 | −3.3 | +0.8 |
+| ECMWF | −2.6 | +0.1 | −1.6 | −0.1 | −4.8 | −1.3 |
+| GFS | +1.4 | +3.7 | +0.4 | +2.8 | +1.2 | +6.1 |
+
+![Hour of day](docs/figures/fire-ipma-hour.svg)
+
+**Figure 4.4-7.** Mean difference from IPMA of FFMC, ISI and FWI by hour of the Argus value.
+
+**4.4.5 Conclusions.**
+
+1. **Level, not shape.** The day-by-day correlation of levels is 0.87 to 0.98 for every model and index; the
+   disagreement with IPMA is mostly in level.
+2. **The weather model matters more than the FWI code.** Mean DMC against IPMA is +25 % with ICON, −16 % with ECMWF and
+   +30 % with GFS; mean DC is +14 %, +6 % and +32 %.
+3. **A fairer trend test.** Because the slow codes share the summer rise, correlation of levels favours every model.
+   The correlation of day-to-day changes separates them: ECMWF follows IPMA best (DMC 0.87, DC 0.91, BUI 0.85; ICON 0.64,
+   0.82, 0.66; GFS 0.74, 0.78, 0.74), and its BUI error is RMSE 24 against 55 (ICON) and 54 (GFS).
+4. **Summer dryness.** From June to August the DMC is too high by 48 with ICON and 67 with GFS and too low by 18 with
+   ECMWF; the BUI follows the DMC.
+5. **Regional pattern.** ECMWF has the largest rain totals at five of six places and runs too wet in the north (DMC
+   −36 % at Viseu). No single model is closest at every place.
+6. **Hour of the day.** At 15 UTC the FWI difference shrinks for ICON (−3.3 to +0.8) and ECMWF (−4.8 to −1.3) but grows
+   for GFS (+1.2 to +6.1). IPMA's daily value therefore resembles an afternoon value, but its hour of validity has not
+   been confirmed.
+
+**4.4.6 Limitations.** One year, six places and one start date (1 January). At the start of the year the DC differs
+because Argus starts at 15 while IPMA carries its own value from 2025 (Évora, 15 January: 159 against 15 to 20); the
+difference disappears after the wet late winter. Neither series was compared with observed fuel moisture or gauge
+rain, so a model that appears wrong may be right. IPMA gives no value at some pixels (the centres of Lisbon and Porto),
+which were not tested. The comparison was run once, on 23 and 24 December 2026, and the scripts are not part of the
+repository.
+
 
 ## 5. Convection tab
 
@@ -197,7 +390,7 @@ formula and the classes are taken from Bugalho (2018) and from IPMA's guide.
   shows ECMWF only.
 - **Daily against hourly.** IPMA's official indices are daily; Argus's FWI2025 is hourly. Class limits written
   for the daily values are an approximation when applied to hourly ones.
-- **IPMA's MF2 service** is not guaranteed to stay: AROME-PT and, later, IPMA's fire indices are optional and
+- **IPMA's MF2 service** is not guaranteed to stay: AROME-PT and IPMA's daily fire indices are optional and
   disappear without error when the service does.
 
 ## 7. Planned
@@ -211,14 +404,7 @@ the highest of the values at 12, 18 and 00 UTC. The paper gives no classes; the 
 from a United States climatology only. A version from 2 m VPD and 10 m wind alone is not in the paper. For
 Portugal Argus would show the value without classes until a local climatology exists.
 
-### 7.2 IPMA's daily fire indices beside Argus's own
-
-IPMA's MF2 service gives daily FFMC, DMC, DC, ISI, BUI and FWI (LSA SAF products) at a point: 7 days back, the
-reference day and 3 days ahead. At the centre of Lisbon and of Porto the service returns no value. These would be
-drawn as daily steps beside the hourly lines, credited to IPMA and LSA SAF (EUMETSAT, licence CC BY 4.0 as stated on
-the LSA SAF data access page).
-
-### 7.3 Rural fire danger (PIR) by concelho
+### 7.2 Rural fire danger (PIR) by concelho
 
 IPMA publishes a daily class for each of the 278 mainland concelhos (`rcm-d0.json`, `d1`, `d2`; open to browsers).
 The class of a clicked point needs the concelho outlines. Sources taken from previous work at https://github.com/soraimperial/PIR_IPMA.
@@ -231,6 +417,7 @@ The class of a clicked point needs the concelho outlines. Sources taken from pre
   In: Viegas, D.X. (ed.), *Advances in Forest Fire Research 2018*, pp. 127–137. Imprensa da Universidade de
   Coimbra. doi:10.14195/978-989-26-16-506_12.
 - IPMA (2021). *Documentação produtos fogos IPMA, Multisites*, version 2021-12-03, section 3.5.
+- IPMA. MF2 map service, mf2.ipma.pt: LSA SAF fire weather products and AROME-PT (point queries read December 2026).
 - Mills and McCaw (2010), CAWCR Technical Report 20, as cited by IPMA (2021) and Bugalho (2018). (Not read.)
 - National Weather Service Louisville. *Env Parameters and Indices*. weather.gov/lmk/indices (read 22 December 2026).
 - Srock et al. (2018). The Hot-Dry-Windy Index: a new fire weather index. *Atmosphere* 9(7), 279.

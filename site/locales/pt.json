@@ -70,6 +70,8 @@
     "error": "Não foi possível obter as previsões dos modelos deste ponto.",
     "caption": "{models} · UTC",
     "chart_temp": "Temperatura a 2 m, °C",
+    "chart_rh": "Humidade relativa a 2 m, %",
+    "short_rh": "HR",
     "chart_dew": "Ponto de orvalho a 2 m, °C",
     "chart_wind": "Velocidade do vento a 10 m, km/h",
     "chart_gust": "Rajadas de vento a 10 m, km/h",
@@ -152,7 +154,14 @@
     "leg_bui": "BUI",
     "leg_ffmc": "FFMC",
     "leg_dmc": "DMC",
-    "leg_dc": "DC"
+    "leg_dc": "DC",
+    "leg_ipma_fwi": "FWI IPMA",
+    "leg_ipma_isi": "ISI IPMA",
+    "leg_ipma_bui": "BUI IPMA",
+    "leg_ipma_ffmc": "FFMC IPMA",
+    "leg_ipma_dmc": "DMC IPMA",
+    "leg_ipma_dc": "DC IPMA",
+    "ipma_credit": "Linhas tracejadas:"
   },
   "ens": {
     "tab_fire": "Fogo",

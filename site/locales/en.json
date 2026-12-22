@@ -70,6 +70,8 @@
     "error": "Could not get the model forecasts for this point.",
     "caption": "{models} · UTC",
     "chart_temp": "Temperature at 2 m, °C",
+    "chart_rh": "Relative humidity at 2 m, %",
+    "short_rh": "RH",
     "chart_dew": "Dew point at 2 m, °C",
     "chart_wind": "Wind speed at 10 m, km/h",
     "chart_gust": "Wind gusts at 10 m, km/h",
@@ -152,7 +154,14 @@
     "leg_bui": "BUI",
     "leg_ffmc": "FFMC",
     "leg_dmc": "DMC",
-    "leg_dc": "DC"
+    "leg_dc": "DC",
+    "leg_ipma_fwi": "FWI IPMA",
+    "leg_ipma_isi": "ISI IPMA",
+    "leg_ipma_bui": "BUI IPMA",
+    "leg_ipma_ffmc": "FFMC IPMA",
+    "leg_ipma_dmc": "DMC IPMA",
+    "leg_ipma_dc": "DC IPMA",
+    "ipma_credit": "Dashed lines:"
   },
   "ens": {
     "tab_fire": "Fire",

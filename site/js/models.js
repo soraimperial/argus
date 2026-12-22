@@ -13,7 +13,9 @@ export const ALL_MODELS = [...COMPARE_MODELS, AROME_ID];
 export const COMPARE_VARS = {
   temperature_2m: [-80, 60],
   dew_point_2m: [-90, 50],
+  relative_humidity_2m: [0, 100],
   wind_speed_10m: [0, 250],
+  wind_direction_10m: [0, 360], // where the wind comes from, degrees; shown as an arrow beside the speed, no chart
   wind_gusts_10m: [0, 400],
   pressure_msl: [850, 1100],
   precipitation: [-0.5, 300], // tiny negative values are model rounding: shown as 0

@@ -1,6 +1,6 @@
 // Access checks for the weather desk (PLAN section W): Open-Meteo upper-air and ensemble data, and ECMWF open data from a
 // browser. The pure parts are tested; probe.js runs them with its own fetch.
-import { aromeUrl, parseArome, runCandidates } from '../../site/js/mf2.js';
+import { aromeUrl, parseArome, runCandidates, fireUrl, parseFire, fireDayCandidates } from '../../site/js/mf2.js';
 
 const LISBON = 'latitude=38.72&longitude=-9.14';
 const PRESSURE_VARS = ['temperature_850hPa', 'dew_point_850hPa', 'geopotential_height_500hPa', 'wind_speed_500hPa'];
@@ -122,6 +122,21 @@ export async function runWeatherChecks(check, now = Date.now()) {
     }
   }
   add('ipma mf2 AROME-PT at a point', ...aromeRow);
+
+  // IPMA's daily fire indices (LSA SAF) through the same service, at an inland point (city pixels are masked).
+  let fireRow = null;
+  for (const day of fireDayCandidates(now)) {
+    const res = await check(fireUrl(38.57, -7.91, day));
+    if (!res.ok && !res.text) { fireRow = fireRow || [false, res.ms, res.why || `HTTP ${res.status}`]; continue; }
+    try {
+      const f = parseFire(parse(res), day);
+      fireRow = [true, res.ms, `reference day ${new Date(day).toISOString().slice(0, 10)}: ${f.values.fwi.filter((x) => x !== null).length} of 11 days have an FWI`];
+      break;
+    } catch (err) {
+      fireRow = [false, res.ms, err.message];
+    }
+  }
+  add('ipma mf2 fire indices at a point', ...fireRow);
 
   const idx = await check(c.indexUrl);
   const rec = idx.ok ? firstIndexRecord(idx.text) : null;

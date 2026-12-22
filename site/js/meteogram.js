@@ -85,7 +85,7 @@ export function chartShape(time, groups, { width = 380, height = 150, zero = fal
   const shapes = groups.map((g, i) => {
     const Y = sideOf(g) ? Yr : Yl;
     const colour = g.colour ?? i;
-    if (g.values) return { colour, line: line(g.values, Y) };
+    if (g.values) return { colour, line: line(g.values, Y), dashed: g.dashed === true };
     if (g.bars) return { colour, bars: [...bar(sp[i].p90, 'p90', Y), ...bar(sp[i].p50, 'p50', Y)] };
     return { colour, members: g.members.map((m) => line(m, Y)), bands: [{ cls: 'range', d: band(sp[i].min, sp[i].max, Y) }, { cls: 'inner', d: band(sp[i].p10, sp[i].p90, Y) }], median: line(sp[i].p50, Y) };
   });
@@ -126,7 +126,7 @@ export function drawChart(doc, shape, title) {
   shape.groups.forEach((g) => {
     const i = g.colour;
     if (g.line) {
-      svg.append(el(doc, 'path', { class: `median g${i}`, d: g.line }));
+      svg.append(el(doc, 'path', { class: `median g${i}${g.dashed ? ' dashed' : ''}`, d: g.line }));
       return;
     }
     if (g.bars) {

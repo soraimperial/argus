@@ -157,6 +157,14 @@ test('a single-line group draws one plain line and can be read at an hour', () =
   assert.equal(svg.kids.filter((k) => String(k.attrs.class).startsWith('member')).length, 0);
 });
 
+test('a dashed single-line group is drawn with the dashed class', () => {
+  const v = time.map((_, i) => i / 2);
+  const s = chartShape(time, [{ values: v }, { values: v, dashed: true, colour: 0 }]);
+  const svg = drawChart(fakeDoc(), s, 'FWI');
+  assert.equal(svg.kids.filter((k) => k.attrs.class === 'median g0 dashed').length, 1);
+  assert.equal(svg.kids.filter((k) => k.attrs.class === 'median g0').length, 1);
+});
+
 test('a single-line group needs one finite number per hour', () => {
   assert.throws(() => chartShape(time, [{ values: [1, 2] }]), RangeError);
   assert.throws(() => chartShape(time, [{ values: time.map(() => NaN) }]), RangeError);

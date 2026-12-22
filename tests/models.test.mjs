@@ -12,11 +12,11 @@ function answer(models = COMPARE_MODELS, hours = 4) {
   return { hourly };
 }
 
-test('url asks for all models and the six variables, GMT unix times, km/h', () => {
+test('url asks for all models and the eight variables, GMT unix times, km/h', () => {
   const u = new URL(modelsUrl(38.7, -9.1));
   assert.equal(u.host, 'api.open-meteo.com');
   assert.equal(u.searchParams.get('models'), COMPARE_MODELS.join(','));
-  assert.equal(u.searchParams.get('hourly').split(',').length, 6);
+  assert.equal(u.searchParams.get('hourly').split(',').length, 8);
   assert.equal(u.searchParams.get('wind_speed_unit'), 'kmh');
   assert.equal(u.searchParams.get('timeformat'), 'unixtime');
 });
@@ -33,7 +33,8 @@ test('parse gives every variable per model, in the fixed model order', () => {
   const r = parseModels(answer());
   assert.deepEqual(r.models, COMPARE_MODELS);
   assert.equal(r.time[0], 1700000000000);
-  assert.equal(Object.keys(r.values).length, 6);
+  assert.equal(Object.keys(r.values).length, 8);
+  assert.ok(r.values.relative_humidity_2m && r.values.wind_direction_10m);
   assert.equal(r.values.temperature_2m.ncep_gfs_seamless.length, 4);
   assert.equal(r.values.temperature_2m.ncep_gfs_seamless[0], 11);
 });
