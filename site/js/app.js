@@ -372,7 +372,7 @@ function loadTab() {
   $('wx-title').textContent = state.t(`${ns}.title`);
   renderModelButtons();
   $('wx-air-credit').hidden = true; $('wx-ipma-credit').hidden = true; $('wx-pir-credit').hidden = true; // the tab's own render shows its credit
-  const have = { ensembles: state.ens, fire: state.fire, meteograms: state.cmp, convection: state.cnv }[tab];
+  const have = { ensembles: state.ens, fire: fireReady(), meteograms: state.cmp, convection: state.cnv }[tab];
   if (have) { ({ ensembles: renderEnsemble, fire: renderFire, meteograms: renderCompare, convection: renderConvection })[tab](); return; }
   $('wx-charts').replaceChildren();
   $('wx-readout').replaceChildren();
@@ -384,11 +384,19 @@ function loadTab() {
   ({ ensembles: loadEnsemble, fire: loadFire, meteograms: loadCompare, convection: loadConvection })[tab](state.wxPoint, state.ensCtrl.signal, state.wxBusy);
 }
 
+// The Fire tab object exists as soon as its loading starts; the tab is ready only when a model's weather has come.
+function fireReady() {
+  return state.fire && fireSeries() ? state.fire : null;
+}
+
 // A failure in a tab never stops the point weather or the simulation.
+// An answer that comes after the point was changed (signal aborted) is thrown away, never kept for the new point.
 async function loadEnsemble(p, signal, busy) {
   try {
-    state.ens = { data: await getEnsemble(p.lat, p.lon, { signal }) };
-    if (!signal.aborted && state.wxTab === 'ensembles') renderEnsemble();
+    const data = await getEnsemble(p.lat, p.lon, { signal });
+    if (signal.aborted) return;
+    state.ens = { data };
+    if (state.wxTab === 'ensembles') renderEnsemble();
   } catch (err) {
     if (signal.aborted) return;
     console.warn(err);
@@ -401,8 +409,10 @@ async function loadCompare(p, signal, busy) {
     // AROME-PT (IPMA) is an extra: if it fails or is not there, the three models still show.
     const aromeAsk = getArome(p.lat, p.lon, { signal }).catch((err) => { if (!signal.aborted) console.warn('AROME-PT not available:', err); return null; });
     const data = await getModels(p.lat, p.lon, { signal });
-    state.cmp = { data: addArome(data, await aromeAsk) };
-    if (!signal.aborted && state.wxTab === 'meteograms') renderCompare();
+    const withArome = addArome(data, await aromeAsk);
+    if (signal.aborted) return;
+    state.cmp = { data: withArome };
+    if (state.wxTab === 'meteograms') renderCompare();
   } catch (err) {
     if (signal.aborted) return;
     console.warn(err);
@@ -412,8 +422,10 @@ async function loadCompare(p, signal, busy) {
 
 async function loadConvection(p, signal, busy) {
   try {
-    state.cnv = { data: await getConvection(p.lat, p.lon, { signal }) };
-    if (!signal.aborted && state.wxTab === 'convection') renderConvection();
+    const data = await getConvection(p.lat, p.lon, { signal });
+    if (signal.aborted) return;
+    state.cnv = { data };
+    if (state.wxTab === 'convection') renderConvection();
   } catch (err) {
     if (signal.aborted) return;
     console.warn(err);
@@ -565,7 +577,7 @@ const waitFor = (done, ms = 30000) => new Promise((resolve) => {
 // A tab loads only when opened, so the report loads the ones not yet opened for this point (and waits for those loading now).
 async function loadAllTabs() {
   const p = state.wxPoint, signal = state.ensCtrl.signal;
-  const tabs = { ensembles: [() => state.ens, loadEnsemble], meteograms: [() => state.cmp, loadCompare], fire: [() => state.fire, loadFire], convection: [() => state.cnv, loadConvection] };
+  const tabs = { ensembles: [() => state.ens, loadEnsemble], meteograms: [() => state.cmp, loadCompare], fire: [fireReady, loadFire], convection: [() => state.cnv, loadConvection] };
   const jobs = [];
   for (const [tab, [have, load]] of Object.entries(tabs)) {
     if (state.wxBusy[tab]) jobs.push(waitFor(() => !state.wxBusy[tab]));
@@ -651,7 +663,7 @@ function printReport() {
       sec.append(el('h2', state.t(`${ns}.title`)), box, el('p', $('wx-caption').textContent, 'muted small'));
       sections.push(sec);
       for (const id of ['wx-air-credit', 'wx-pir-credit', 'wx-ipma-credit']) {
-        if (!$(id).hidden) { const c = $(id).cloneNode(true); c.removeAttribute('id'); c.hidden = false; credits.set(id, c); }
+        if (!$(id).hidden) { const c = $(id).cloneNode(true); c.removeAttribute('id'); c.hidden = false; credits.set(c.textContent.trim(), c); } // keyed by text: two tabs may use one element for different credits
       }
     }
     state.wxTab = keep;

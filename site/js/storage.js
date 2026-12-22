@@ -5,3 +5,6 @@ export function load(key, fallback) {
 export function save(key, value) {
   try { globalThis.localStorage?.setItem('argus.' + key, JSON.stringify(value)); } catch { /* not available */ }
 }
+export function remove(key) {
+  try { globalThis.localStorage?.removeItem('argus.' + key); } catch { /* not available */ }
+}

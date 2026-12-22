@@ -111,6 +111,10 @@ export function alignArome(arome, time) {
 export function addArome(data, arome) {
   const al = arome ? alignArome(arome, data.time) : null;
   if (!al) return data;
+  // A chart cannot draw a line with no number at all (the whole tab would fail): AROME-PT is left out unless every charted
+  // variable has at least one value on these hours. The wind direction is an arrow in the readout, not a chart.
+  const charted = Object.keys(data.values).filter((v) => v !== 'wind_direction_10m');
+  if (!charted.every((v) => al.values[v] && al.values[v].some((x) => x !== null))) return data;
   return {
     ...data,
     models: [...data.models, AROME_ID],

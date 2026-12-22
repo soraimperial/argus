@@ -103,6 +103,7 @@ export async function getFireWeather(lat, lon, { now = Date.now(), signal, fetch
   if (split > 0) {
     state = runFwi(hours.slice(0, split), place, state).state;
     store.save(key, { version: VERSION, season, until: keep, state });
+    store.remove?.(`fwi.${square.lat.toFixed(1)},${square.lon.toFixed(1)}`); // the entry of the older form (no model in the key) is never read again
   }
   return { rows: runFwi(hours.slice(split), place, state).rows, square, from };
 }

@@ -166,3 +166,15 @@ test('addArome adds the model on the hours of the comparison, and leaves the ans
   assert.equal(addArome(data, null), data);
   assert.equal(addArome(data, parseArome(answer({ run: RUN - 200 * H }), RUN - 200 * H)), data, 'no overlap');
 });
+
+test('addArome leaves AROME-PT out when a charted variable has no value at all (a chart cannot draw an empty line)', () => {
+  const axis = Array.from({ length: 168 }, (_, k) => RUN + k * H);
+  const vars = [...Object.keys(AROME_LAYERS), 'wind_direction_10m'];
+  const data = { time: axis, models: ['ecmwf_ifs025'], values: Object.fromEntries(vars.map((v) => [v, { ecmwf_ifs025: axis.map(() => 1) }])) };
+  const noGusts = Object.fromEntries(Array.from({ length: AROME_HOURS }, (_, k) => [k, 'wind_gusts_10m']));
+  const arome = parseArome(answer({ skip: noGusts }), RUN);
+  assert.equal(addArome(data, arome), data);
+  const noDirection = parseArome(answer(), RUN);
+  noDirection.values.wind_direction_10m.fill(null); // not charted: AROME-PT stays
+  assert.deepEqual(addArome(data, noDirection).models, ['ecmwf_ifs025', 'ipma_arome']);
+});

@@ -144,6 +144,7 @@
     "leg_pm25": "PM2.5",
     "leg_co": "CO (eixo direito)",
     "air_credit": "Qualidade do ar:",
+    "air_provider": "Fornecedor de dados CAMS ENSEMBLE",
     "loading": "A obter o índice meteorológico de incêndio…",
     "error": "Não foi possível obter o índice meteorológico de incêndio deste ponto.",
     "caption": "FWI2025 · {models} · UTC",

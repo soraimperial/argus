@@ -56,6 +56,12 @@ test('PIR: the class of the municipality on every hour of its day, empty on othe
   assert.equal(pirBlock([], [{ date: '2026-12-22', cls: 1 }]), null);
 });
 
+test('PIR: the day is the Lisbon day, so in summer 23:00 UTC already belongs to the next day', () => {
+  const t = [Date.UTC(2026, 6, 14, 22), Date.UTC(2026, 6, 14, 23), Date.UTC(2026, 11, 14, 23)];
+  const b = pirBlock(t, [{ date: '2026-07-14', cls: 3 }, { date: '2026-07-15', cls: 5 }, { date: '2026-12-14', cls: 1 }]);
+  assert.deepEqual(b.columns[0].values, [3, 5, 1]); // 22:00Z = 23:00 Lisbon (14th); 23:00Z = 00:00 Lisbon (15th); winter: same as UTC
+});
+
 test('blocks on different hours are joined on the union of their hours, gaps stay empty', () => {
   const a = { time: hours(3), columns: [{ name: 'a', values: [1, 2, 3] }] };
   const b = { time: hours(3, T0 + 2 * H), columns: [{ name: 'b', values: [10, 20, 30] }] };

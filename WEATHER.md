@@ -49,7 +49,7 @@ they do not tell you.**
 `<tab>_<variable>_<source>[_<statistic>]_<unit>`: `ensemble_` (median, 10th and 90th percentile of the 51 members;
 the members themselves are not written), `models_` (Meteograms: one column per model), `fire_` (the indices of each
 source, and HDW), `air_`, `convection_`, and `pir_class` (the class from 1 to 5 of the point's municipality on every hour
-of its day; section 4.6). Units are written as plain letters at the end of the name (`C`, `kmh`, `hPa`, `mm`, `pct`,
+of its day, counted in Lisbon time; section 4.6). Units are written as plain letters at the end of the name (`C`, `kmh`, `hPa`, `mm`, `pct`,
 `Jkg`, `ugm3`, `hPams`; `idx` for an index). The rows are the hours of all tabs from the first hour of the forecast tabs on (the day or more of the past
 that the Fire tab shows is not in the file); a series has an empty cell for an hour it does not cover. Numbers are rounded to three decimals. The file holds every source that was
 downloaded: in the Fire tab ICON only until another model is switched on, so a model is in the file only after its

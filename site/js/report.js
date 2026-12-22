@@ -70,12 +70,19 @@ export function convectionBlock(data, models) {
   return block(data.time, entries);
 }
 
-/** Rural fire danger: the class (1 to 5) of the municipality on every hour of its day. days = [{ date "YYYY-MM-DD", cls }]. */
+// The date of an hour (ms) in mainland Portugal (Europe/Lisbon: UTC in winter, UTC+1 in summer), as "YYYY-MM-DD".
+const LISBON_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Lisbon', year: 'numeric', month: '2-digit', day: '2-digit' });
+const lisbonDate = (ms) => { const p = Object.fromEntries(LISBON_DAY.formatToParts(new Date(ms)).map((x) => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}`; };
+
+/**
+ * Rural fire danger: the class (1 to 5) of the municipality on every hour of its day, the day counted in Lisbon time
+ * (IPMA's classes are for the day in Portugal; the hours of the table are UTC). days = [{ date "YYYY-MM-DD", cls }].
+ */
 export function pirBlock(time, days) {
   if (!isTime(time) || !Array.isArray(days)) return null;
   const byDate = new Map(days.filter((d) => d && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && Number.isInteger(d.cls)).map((d) => [d.date, d.cls]));
   if (!byDate.size) return null;
-  const values = time.map((t) => byDate.get(new Date(t).toISOString().slice(0, 10)) ?? null);
+  const values = time.map((t) => byDate.get(lisbonDate(t)) ?? null);
   return values.some((x) => x !== null) ? { time, columns: [{ name: 'pir_class', values }] } : null;
 }
 
