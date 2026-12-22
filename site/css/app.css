@@ -45,13 +45,41 @@ body { display: flex; flex-direction: column; }
 .results[hidden] { display: none; }
 .fire-crop { height: 260px; border: 1px solid var(--line); border-radius: 4px; }
 .fire-crop:not(.folded) .maplibregl-ctrl-attrib { visibility: hidden; }
-.results .run-note { grid-column: 1 / -1; margin: 0; }
 #box-notes[hidden] { display: none; }
 .column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px 12px 12px; overflow-x: auto; }
+.results { grid-template-columns: minmax(320px, 480px) 1fr; grid-template-areas: "left strip" "left cards"; grid-template-rows: auto 1fr; align-content: start; }
+.results.has-notes { grid-template-areas: "notes notes" "left strip" "left cards"; grid-template-rows: auto auto 1fr; }
+.results .run-notes { grid-area: notes; display: flex; flex-direction: column; gap: 8px; }
+.results .run-notes p { margin: 0; }
+.results .left { grid-area: left; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.results .cards { grid-area: cards; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; min-width: 0; }
+.results .cards > .column { flex: 1 1 300px; }
+.results .strip { grid-area: strip; }
+@media (max-width: 860px) {
+  .results, .results.has-notes { grid-template-columns: 1fr; grid-template-areas: "strip" "left" "cards"; grid-template-rows: auto; }
+  .results.has-notes { grid-template-areas: "notes" "strip" "left" "cards"; }
+}
+.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; align-content: start; }
+.strip .figure { background: var(--panel); padding: 4px 8px; }
+.strip .figure strong { font-size: 16px; white-space: nowrap; }
+.strip .tag { margin-left: 6px; font-size: 12px; font-weight: normal; display: inline-block; }
+.has-pop { position: relative; outline-offset: 2px; }
+.has-pop .pop { display: none; position: absolute; z-index: 10; top: 100%; right: 0; width: min(420px, 90vw); margin-top: 4px; padding: 4px 12px 10px; background: var(--panel); border: 1px solid var(--accent); font-weight: normal; white-space: normal; }
+.has-pop:hover .pop, .has-pop:focus .pop, .has-pop:focus-within .pop { display: block; }
+.pop h4 { margin: 8px 0 2px; } .pop ul { margin: 0; padding-left: 18px; }
+details.fold { padding: 0 12px; }
+details.fold[open] { padding-bottom: 12px; }
+details.fold > summary { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; cursor: pointer; padding: 8px 0; list-style: none; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::before { content: '▸'; color: var(--muted); margin-right: 2px; }
+details.fold[open] > summary::before { content: '▾'; }
+.fold-title { flex: 1; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 600; }
+.fold-line { text-align: right; font-variant-numeric: tabular-nums; }
+.all-classes > summary { cursor: pointer; color: var(--muted); padding: 2px 0 6px; }
 .figures { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .figure { flex: 1; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; }
-.figure span { display: block; color: var(--muted); font-size: 13px; }
+.figure > span { display: block; color: var(--muted); font-size: 13px; }
 .figure strong { font-size: 20px; }
 table.compact td.bar-cell { width: 45%; text-align: left; }
 .bar { display: block; height: 9px; background: var(--accent); }
@@ -102,3 +130,16 @@ table.compact .sw { display: inline-block; width: 10px; height: 10px; border-rad
 .modes { display: flex; gap: 14px; align-items: center; border: 0; padding: 0; margin: 6px 0; }
 .modes legend { float: left; padding: 0 10px 0 0; color: var(--muted); }
 #sim-fuel, #sim-dead, #sim-live { max-width: 100%; }
+
+/* Machine look on the results page: square corners, thin lines, spaced capitals, JetBrains Mono (SIL OFL, site/fonts/) for numbers and headings. */
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-style: normal; font-display: swap; src: url("../fonts/JetBrainsMono-Regular.ttf") format("truetype"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 700; font-style: normal; font-display: swap; src: url("../fonts/JetBrainsMono-Bold.ttf") format("truetype"); }
+.results { --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.results .card, .results .figure, .results .tag, .results .fire-crop, .results .pop, .results .note, .results .class-item { border-radius: 0; }
+.results h3, .results h4, .results .fold-title, .results .figure > span, .results .fold-line, .results .figure strong,
+.results table.compact, .results .tag, .results .legend .lab { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.results .fold-title, .results h3 { letter-spacing: 1.4px; }
+.results .figure > span, .results table.compact th { text-transform: uppercase; letter-spacing: .8px; font-size: 11px; }
+.results table.compact td { font-size: 12px; }
+.results .fold-line { font-size: 12px; }
+.results .strip .figure strong { font-size: 15px; }
