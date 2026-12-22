@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TRACK, cleanHotspots, newState, trackStep, trackAll, fireOutline, fireFront, fireProperties } from '../site/js/fire-tracker.js';
+import { TRACK, cleanHotspots, newState, stepStart, fits, trackStep, trackAll, fireOutline, fireFront, fireProperties } from '../site/js/fire-tracker.js';
 import { metresPerDegree } from '../site/js/geo.js';
 
 const LAT0 = 39.5, LON0 = -8;
 const m = metresPerDegree(LAT0);
 const STEP = TRACK.stepMs;
-const T0 = Date.UTC(2026, 7, 10, 0);
+const T0 = Date.UTC(2026, 7, 10, 6);
 // A hotspot x metres east and y metres north of the origin, in the 12 h window number `k` after T0.
 const hs = (x, y, k = 0, extra = {}) => ({ lon: LON0 + x / m.lon, lat: LAT0 + y / m.lat, time: T0 + k * STEP + 3600000, ...extra });
 const step = (k) => T0 + k * STEP;
@@ -128,6 +128,45 @@ test('the active front is the outline within 500 m of the newest hotspots', () =
   assert.equal(fireFront({ ...fire, valid: false }), null);
 });
 
+// A block of hotspots 750 m apart, `n` by `n`, without those for which skip(i, j) is true.
+const block = (n, k, skip = () => false) => {
+  const out = [];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (!skip(i, j)) out.push(hs(i * 750, j * 750, k));
+  return out;
+};
+const holesOf = (g) => g.coordinates.reduce((n, poly) => n + poly.length - 1, 0);
+
+test('a gap inside an outline is filled once the latest hotspots are away from it; the filled area is reported apart', () => {
+  const gap = (i, j) => i >= 3 && i <= 7 && j >= 3 && j <= 7;
+  const s0 = trackStep(newState(), block(12, 0, gap), step(0));
+  assert.equal(holesOf(fireOutline(s0.fires[0])), 1, 'hotspots of the latest step at its edge: still open');
+  assert.equal(fireProperties(s0.fires[0], step(0)).filledKm2, 0);
+  const s1 = trackStep(s0, [hs(9000, 0, 1)], step(1));
+  const fire = s1.fires[0];
+  assert.equal(holesOf(fireOutline(fire)), 0, 'filled');
+  assert.equal(holesOf(fireOutline(fire, { fill: false })), 1, 'the gap is still there on request');
+  const p = fireProperties(fire, step(1)), open = fireProperties(fire, step(1), { fill: false });
+  assert.ok(p.filledKm2 > 10 && p.filledKm2 < 20, `a gap of about 4 x 4 km, got ${p.filledKm2} km2`);
+  assert.ok(Math.abs(p.areaKm2 - open.areaKm2 - p.filledKm2) < 1e-9);
+  assert.ok(p.perimeterKm < open.perimeterKm);
+  assert.equal(open.filledKm2, 0);
+  const s2 = trackStep(s0, [hs(2250 + 375, 4000, 1), hs(9000, 0, 1)], step(1)); // one new hotspot at the edge of the gap
+  assert.equal(holesOf(fireOutline(s2.fires[0])), 1, 'fire may still be burning into the gap');
+});
+
+test('only enclosed gaps of a modest size are filled: a bay stays open, and so does a ring of fire round a wide area', () => {
+  const bay = (i, j) => i >= 4 && i <= 7 && j >= 4; // open to the north
+  let s = trackStep(newState(), block(12, 0, bay), step(0));
+  s = trackStep(s, [hs(-600, 0, 1)], step(1));
+  assert.deepEqual(fireOutline(s.fires[0]), fireOutline(s.fires[0], { fill: false }));
+  assert.equal(fireProperties(s.fires[0], step(1)).filledKm2, 0);
+  const ring = (i, j) => i >= 1 && i <= 10 && j >= 1 && j <= 10;
+  let r = trackStep(newState(), block(12, 0, ring), step(0));
+  r = trackStep(r, [hs(-900, 0, 1)], step(1));
+  assert.equal(valid(r).length, 1);
+  assert.equal(holesOf(fireOutline(r.fires[0])), 1);
+});
+
 test('the outline is GeoJSON in longitude and latitude and holds the hotspots', () => {
   const s = trackStep(newState(), TRI.map(([x, y]) => hs(x, y, 0)), step(0));
   const g = fireOutline(s.fires[0]);
@@ -146,6 +185,36 @@ test('trackAll cuts hotspots into 12 h windows and runs them in order, whatever 
   assert.equal(s.fires[0].pixels.length, 4);
   assert.throws(() => trackAll(null), TypeError);
   assert.throws(() => trackAll([{ lon: 0, lat: 0 }]), TypeError);
+});
+
+test('steps start at 06 and 18 UTC: a day pass just before noon stays with the other day passes', () => {
+  const at = (h, min) => stepStart(Date.UTC(2026, 7, 10, h, min));
+  assert.equal(at(11, 55), Date.UTC(2026, 7, 10, 6));
+  assert.equal(at(14, 40), at(11, 55));
+  assert.equal(at(1, 9), Date.UTC(2026, 7, 9, 18));
+  assert.equal(at(3, 46), at(1, 9));
+  assert.equal(at(18, 0), Date.UTC(2026, 7, 10, 18));
+  assert.throws(() => stepStart(NaN), TypeError);
+});
+
+test('a fire at its size limit does not stop the run: more hotspots become a second fire beside it, other fires go on', () => {
+  const limits = { maxPixels: 4 };
+  let s = trackStep(newState(), [...TRI.map(([x, y]) => hs(x, y, 0)), hs(20000, 0, 0)], step(0), limits);
+  s = trackStep(s, [hs(900, 0, 1), hs(900, 300, 1), hs(20300, 0, 1)], step(1), limits);
+  assert.deepEqual(valid(s).map((f) => f.pixels.length), [3, 2, 2]);
+  s = trackStep(s, [hs(1200, 0, 2)], step(2), limits);
+  assert.deepEqual(valid(s).map((f) => f.pixels.length), [3, 2, 3], 'the second part goes on growing');
+  const one = trackStep(newState(), [...TRI, [375, 375], [750, 0]].map(([x, y]) => hs(x, y, 0)).concat(hs(20000, 0, 0)), step(0), limits);
+  assert.deepEqual(one.fires.map((f) => f.reason), ['too-large', null]);
+  assert.equal(fireOutline(one.fires[0]), null);
+});
+
+test('fits: number of hotspots and size on the ground', () => {
+  assert.equal(fits([hs(0, 0), hs(50000, 50000)]), true);
+  assert.equal(fits([hs(0, 0), hs(300000, 300000)]), false);
+  assert.equal(fits([hs(0, 0), hs(1, 1)], { maxPixels: 1 }), false);
+  const s = trackStep(newState(), [hs(0, 0)], step(0), { maxPixels: 1e9 });
+  assert.equal(valid(s).length, 1);
 });
 
 test('bad calls are refused', () => {

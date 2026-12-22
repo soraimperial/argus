@@ -1,6 +1,7 @@
 // Delaunay triangulation of points on a plane (Bowyer-Watson). Pure: points in metres in, index triples out.
-// Used by alpha-shape.js. The cost grows with the square of the number of points, so the number is limited.
-export const MAX_POINTS = 8000;
+// Used by alpha-shape.js. The points are taken from west to east: a triangle whose circle lies wholly west of the next point can
+// never change again and is set aside, so only the triangles near the advancing line are searched. The number of points is limited.
+export const MAX_POINTS = 50000;
 
 const SUPER = 1000; // the helper triangle is this many times larger than the points: far enough that hull triangles are kept
 const REL_TOL = 1e-10; // a point exactly on a circle (four points of a square) is not inside it
@@ -13,6 +14,16 @@ function circle(V, a, b, c) {
   const x = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d;
   const y = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
   return { x, y, r2: (ax - x) ** 2 + (ay - y) ** 2 };
+}
+
+// Whether p is inside the circle through a, b, c, from coordinates relative to p: exact enough for the very large circles of the
+// triangles that use a corner of the helper triangle, where the centre and radius above lose their last digits.
+function inLargeCircle(V, a, b, c, px, py) {
+  const ax = V[a][0] - px, ay = V[a][1] - py, bx = V[b][0] - px, by = V[b][1] - py, cx = V[c][0] - px, cy = V[c][1] - py;
+  const turn = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+  if (turn === 0) return true;
+  const det = (ax * ax + ay * ay) * (bx * cy - cx * by) - (bx * bx + by * by) * (ax * cy - cx * ay) + (cx * cx + cy * cy) * (ax * by - bx * ay);
+  return turn > 0 ? det > 0 : det < 0;
 }
 
 /**
@@ -41,12 +52,16 @@ export function delaunay(points) {
   V.push([-SUPER * size, -size], [0, SUPER * size], [SUPER * size, -size]);
   const tri = (a, b, c) => ({ a, b, c, ...circle(V, a, b, c) });
   let tris = [tri(n, n + 1, n + 2)];
+  const done = [];
+  const maxR2 = (10 * size) ** 2; // the edge of a larger circle is not known exactly enough: such a triangle stays in the search and is tested by inLargeCircle
   const M = V.length;
-  for (let p = 0; p < n; p++) {
+  const order = Array.from({ length: n }, (_, i) => i).sort((i, j) => V[i][0] - V[j][0] || V[i][1] - V[j][1]);
+  for (const p of order) {
     const [px, py] = V[p];
     const keep = [], edges = new Map();
     for (const t of tris) {
-      if ((px - t.x) ** 2 + (py - t.y) ** 2 < t.r2 * (1 - REL_TOL)) {
+      if (t.r2 < maxR2 && px - t.x > Math.sqrt(t.r2) * (1 + 1e-6)) { done.push(t); continue; }
+      if (t.r2 < maxR2 ? (px - t.x) ** 2 + (py - t.y) ** 2 < t.r2 * (1 - REL_TOL) : inLargeCircle(V, t.a, t.b, t.c, px, py)) {
         for (const [u, v] of [[t.a, t.b], [t.b, t.c], [t.c, t.a]]) {
           const k = u < v ? u * M + v : v * M + u;
           const e = edges.get(k);
@@ -57,5 +72,6 @@ export function delaunay(points) {
     for (const e of edges.values()) if (e.count === 1) keep.push(tri(e.u, e.v, p));
     tris = keep;
   }
-  return tris.filter((t) => t.a < n && t.b < n && t.c < n).map((t) => [index[t.a], index[t.b], index[t.c]]);
+  for (const t of tris) done.push(t);
+  return done.filter((t) => t.a < n && t.b < n && t.c < n).map((t) => [index[t.a], index[t.b], index[t.c]]);
 }

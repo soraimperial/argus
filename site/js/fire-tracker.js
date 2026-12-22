@@ -7,20 +7,24 @@
 // hotspots of the latest step; a small fire (< 20 km2) with more than 20 hotspots per km2 is a static source and is dropped.
 // Where this file differs (decisions for Portugal, not the paper): ONE joining distance of 1 km for every fire (the paper uses 5 km
 // for forest and 1 km for other types, from US land cover and fuel moisture); the same 1 km groups hotspots of one step (the paper
-// does not give its first clustering distance); distances are measured on a flat plane centred on each fire.
+// does not give its first clustering distance); distances are measured on a flat plane centred on each fire; gaps inside an outline
+// are filled in the results (see filledShape), not while tracking.
 import { metresPerDegree } from './geo.js';
-import { alphaRegion, pointInPolygon } from './alpha-shape.js';
+import { alphaRegion, pointInPolygon, pointInRing, ringArea, ringLength, CELL_M, MAX_CELLS, PIXEL_HALF_M } from './alpha-shape.js';
 import { MAX_POINTS } from './delaunay.js';
 
 export const TRACK = Object.freeze({
   joinM: 1000, // a cluster within this distance of a fire's outline joins it; two fires this close merge
   activeMs: 5 * 86400000, // 5 days without a new hotspot ends a fire
   frontM: 500, // the active front: outline within this distance of the newest hotspots
+  fillMaxM2: 100e6, // a gap inside an outline is filled up to this size (100 km2) ...
+  fillMaxShare: 0.25, // ... and up to this share of the area inside the outline: a ring of fire round a wide unburned area stays a ring
   staticAreaM2: 20e6, // a fire smaller than this (20 km2) ...
   staticPerKm2: 20, // ... with more hotspots than this per km2 since its start is a static source (gas flare, landfill, solar panels)
   stepMs: 12 * 3600000, // the two overpasses a day
-  maxPixels: MAX_POINTS, // hotspots of one fire; more is refused (the triangulation cost grows with the square)
-  maxHotspots: 20000, // hotspots handed over in one step
+  stepOffsetMs: 6 * 3600000, // steps start at 06 and 18 UTC: over Portugal the satellites pass about 01-04 and 12-15 UTC, far from either cut
+  maxPixels: MAX_POINTS, // hotspots of one fire (see fits)
+  maxHotspots: 50000, // hotspots handed over in one step
   confidences: Object.freeze(['n', 'h']), // VIIRS nominal and high ("l" low is left out, as in the paper's near-real-time mode)
 });
 
@@ -150,6 +154,25 @@ export function newState() {
   return { fires: [], nextId: 1 };
 }
 
+/** Start (ms) of the 12 h step that holds a time (ms). */
+export function stepStart(time) {
+  if (!Number.isFinite(time)) throw new TypeError('not a valid time');
+  return Math.floor((time - TRACK.stepOffsetMs) / TRACK.stepMs) * TRACK.stepMs + TRACK.stepOffsetMs;
+}
+
+/**
+ * Whether these hotspots can be outlined as one fire: their number, and the size of the outline grid (about 110 km across).
+ * Hotspots that would take a fire past this limit are followed as a second fire next to it, so nothing is lost and no other fire stops.
+ */
+export function fits(pixels, { maxPixels = TRACK.maxPixels, maxCells = MAX_CELLS } = {}) {
+  if (pixels.length > maxPixels) return false;
+  let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+  for (const p of pixels) { w = Math.min(w, p.lon); e = Math.max(e, p.lon); s = Math.min(s, p.lat); n = Math.max(n, p.lat); }
+  const kx = M_LAT * Math.cos((s <= 0 && n >= 0 ? 0 : Math.min(Math.abs(s), Math.abs(n))) * Math.PI / 180); // widest of the box
+  const cells = (m) => (m + 2 * PIXEL_HALF_M) / CELL_M + 8;
+  return cells((e - w) * kx) * cells((n - s) * M_LAT) <= maxCells;
+}
+
 const isActive = (fire, now) => fire.valid && now - fire.tEnd <= TRACK.activeMs;
 
 function checkState(state) {
@@ -162,9 +185,10 @@ function makeFire(id, pixels, step) {
 
 /**
  * One time step (a 12 h window; `step` = its start in ms). hotspots: [{ lon, lat, time, frp?, confidence? }] of that window.
- * Returns a new state (the old one is not changed). Steps must be given in time order.
+ * Returns a new state (the old one is not changed). Steps must be given in time order. `limits` can only be used to tighten `fits`.
  */
-export function trackStep(state, hotspots, step) {
+export function trackStep(state, hotspots, step, limits = {}) {
+  const room = (px) => fits(px) && fits(px, limits);
   checkState(state);
   if (!Number.isFinite(step)) throw new TypeError('step must be a time in ms');
   const last = state.fires.reduce((m, f) => Math.max(m, f.tEnd), -Infinity);
@@ -175,11 +199,16 @@ export function trackStep(state, hotspots, step) {
   const touched = new Set();
   for (const group of clusters(pixels, TRACK.joinM)) {
     const cluster = makeFire(0, group.map((i) => pixels[i]), step);
+    if (!room(cluster.pixels)) { // one step alone is past the limit: kept in the list with its reason, not outlined
+      fires.push({ ...makeFire(nextId, cluster.pixels, step), valid: false, reason: 'too-large' });
+      nextId += 1;
+      continue;
+    }
     let best = null;
     fires.forEach((f, k) => {
       if (!isActive(f, step) || farApart(f, cluster)) return;
       const d = fireDistance(f, cluster);
-      if (d < TRACK.joinM && (best === null || d < best.d)) best = { k, d };
+      if (d < TRACK.joinM && (best === null || d < best.d) && room([...f.pixels, ...cluster.pixels])) best = { k, d };
     });
     if (best) {
       const f = fires[best.k];
@@ -198,7 +227,7 @@ export function trackStep(state, hotspots, step) {
     search: for (const a of live) {
       for (const b of live) {
         if (fires[a].id >= fires[b].id || !(touched.has(fires[a].id) || touched.has(fires[b].id)) || farApart(fires[a], fires[b])) continue;
-        if (fireDistance(fires[a], fires[b]) < TRACK.joinM) {
+        if (room([...fires[a].pixels, ...fires[b].pixels]) && fireDistance(fires[a], fires[b]) < TRACK.joinM) {
           const target = fires[a], source = fires[b];
           fires[a] = { ...target, pixels: [...target.pixels, ...source.pixels], tStart: Math.min(target.tStart, source.tStart), tEnd: Math.max(target.tEnd, source.tEnd) };
           fires[b] = { ...source, pixels: [], valid: false, reason: 'merged', mergedInto: target.id };
@@ -218,13 +247,13 @@ export function trackStep(state, hotspots, step) {
   return { fires, nextId };
 }
 
-/** Groups hotspots into 12 h windows and runs them in time order from an empty state. Returns the final state. */
+/** Groups hotspots into 12 h steps (06 and 18 UTC) and runs them in time order from an empty state. Returns the final state. */
 export function trackAll(hotspots, state = newState()) {
   if (!Array.isArray(hotspots)) throw new TypeError('hotspots must be a list');
   const windows = new Map();
   for (const h of hotspots) {
     if (h === null || typeof h !== 'object' || !Number.isFinite(h.time)) throw new TypeError('a hotspot has no valid time');
-    const key = Math.floor(h.time / TRACK.stepMs) * TRACK.stepMs;
+    const key = stepStart(h.time);
     if (windows.has(key)) windows.get(key).push(h); else windows.set(key, [h]);
   }
   let s = state;
@@ -236,10 +265,42 @@ export function trackAll(hotspots, state = newState()) {
 
 const round5 = (v) => Math.round(v * 1e5) / 1e5;
 
-/** The outline as GeoJSON geometry (MultiPolygon, longitude and latitude), or null for a fire that is invalid. */
-export function fireOutline(fire) {
-  if (!fire || !fire.valid || !fire.pixels.length) return null;
+const filledShapes = new WeakMap();
+
+/**
+ * The outline with its gaps filled. A gap is ground wholly enclosed by the outline of one fire where no satellite pass caught a hotspot:
+ * mostly land the fire crossed between two passes. A bay open to the outside is never closed. A gap is left open when it is larger
+ * than TRACK.fillMaxM2 or TRACK.fillMaxShare, or when a hotspot of the latest step is inside it or within TRACK.frontM of its edge
+ * (fire may still be burning into ground that has not burned). The paper does not say how it treats gaps: this rule is Argus's own.
+ */
+function filledShape(fire) {
+  let r = filledShapes.get(fire);
+  if (r) return r;
   const s = shapeOf(fire);
+  const fresh = fire.pixels.filter((p) => p.step === fire.tEnd).map((p) => [s.plane.x(p.lon), s.plane.y(p.lat)]);
+  let filledM2 = 0, perimeterM = s.perimeterM;
+  const polygons = s.polygons.map(([outer, ...holes]) => {
+    const most = Math.min(TRACK.fillMaxM2, TRACK.fillMaxShare * ringArea(outer));
+    return [outer, ...holes.filter((h) => {
+      const area = Math.abs(ringArea(h));
+      if (area > most) return true;
+      if (fresh.some((c) => pointInRing(h, c[0], c[1]) || h.some((q, i) => i > 0 && pointSegment(c, h[i - 1], q) <= TRACK.frontM))) return true;
+      filledM2 += area;
+      perimeterM -= ringLength(h);
+      return false;
+    })];
+  });
+  r = { plane: s.plane, polygons, areaM2: s.areaM2 + filledM2, filledM2, perimeterM };
+  filledShapes.set(fire, r);
+  return r;
+}
+
+const shapeFor = (fire, fill) => (fill ? filledShape(fire) : shapeOf(fire));
+
+/** The outline as GeoJSON geometry (MultiPolygon, longitude and latitude), or null for a fire that is invalid. fill: false keeps every gap. */
+export function fireOutline(fire, { fill = true } = {}) {
+  if (!fire || !fire.valid || !fire.pixels.length) return null;
+  const s = shapeFor(fire, fill);
   return {
     type: 'MultiPolygon',
     coordinates: s.polygons.map((poly) => poly.map((ring) => ring.map(([x, y]) => [round5(s.plane.lon(x)), round5(s.plane.lat(y))]))),
@@ -289,15 +350,16 @@ export function fireFront(fire) {
   return out.length ? { type: 'MultiLineString', coordinates: out } : null;
 }
 
-/** Numbers of one fire at time `now` (ms): { id, active, tStart, tEnd, durationH, pixels, areaKm2, perimeterKm, newPixels, meanFrp }. */
-export function fireProperties(fire, now) {
+/** Numbers of one fire at time `now` (ms): { id, active, tStart, tEnd, durationH, pixels, areaKm2, filledKm2 (the part
+ * of areaKm2 that is filled gaps, without any hotspot), perimeterKm, newPixels, meanFrp }. */
+export function fireProperties(fire, now, { fill = true } = {}) {
   if (!fire || !fire.valid) throw new TypeError('not a valid fire');
-  const s = shapeOf(fire);
+  const s = shapeFor(fire, fill);
   const fresh = fire.pixels.filter((p) => p.step === fire.tEnd);
   const frps = fresh.map((p) => p.frp).filter(Number.isFinite);
   return {
     id: fire.id, active: isActive(fire, now), tStart: fire.tStart, tEnd: fire.tEnd, durationH: (fire.tEnd - fire.tStart) / 3600000,
-    pixels: fire.pixels.length, areaKm2: s.areaM2 / 1e6, perimeterKm: s.perimeterM / 1e3, newPixels: fresh.length,
+    pixels: fire.pixels.length, areaKm2: s.areaM2 / 1e6, filledKm2: (s.filledM2 ?? 0) / 1e6, perimeterKm: s.perimeterM / 1e3, newPixels: fresh.length,
     meanFrp: frps.length ? frps.reduce((a, b) => a + b, 0) / frps.length : null,
   };
 }

@@ -33,6 +33,22 @@ test('random points: every circle through a triangle is empty, and the triangle 
   }
 });
 
+test('a large set (12 000 points, more than a very large fire): no overlap, and the triangles cover the hull', () => {
+  const r = rng(11);
+  const pts = Array.from({ length: 12000 }, () => [r() * 40000, r() * 30000]);
+  const t = delaunay(pts);
+  const euler = 2 * pts.length - 2 - hullSize(pts);
+  assert.ok(t.length <= euler && t.length >= euler - 3, `${t.length} triangles for ${euler}: only slivers on the hull may be missing`);
+  const edges = new Map();
+  let area = 0;
+  for (const [i, j, k] of t) {
+    area += Math.abs((pts[j][0] - pts[i][0]) * (pts[k][1] - pts[i][1]) - (pts[j][1] - pts[i][1]) * (pts[k][0] - pts[i][0])) / 2;
+    for (const [u, v] of [[i, j], [j, k], [k, i]]) { const key = `${Math.min(u, v)},${Math.max(u, v)}`; edges.set(key, (edges.get(key) || 0) + 1); }
+  }
+  assert.ok([...edges.values()].every((c) => c <= 2), 'an edge belongs to at most two triangles');
+  assert.ok(area < 40000 * 30000 && area > 0.99 * 40000 * 30000);
+});
+
 test('a square lattice of 5 x 5 points gives 32 triangles, although four points of each square share a circle', () => {
   const pts = [];
   for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) pts.push([x * 375, y * 375]);
