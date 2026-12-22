@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { modelsUrl, parseModels, getModels, cleanSelection, toggleModel, COMPARE_MODELS, ALL_MODELS, AROME_ID, COMPARE_VARS } from '../site/js/models.js';
+import { modelsUrl, parseModels, getModels, cleanSelection, toggleModel, cleanFireSelection, toggleFireSource, FIRE_SOURCES, COMPARE_MODELS, ALL_MODELS, AROME_ID, COMPARE_VARS } from '../site/js/models.js';
 
 function answer(models = COMPARE_MODELS, hours = 4) {
   const hourly = { time: Array.from({ length: hours }, (_, i) => 1700000000 + i * 3600) };
@@ -99,4 +99,23 @@ test('an unknown or unavailable model cannot be turned on', () => {
   assert.deepEqual(toggleModel(['ecmwf_ifs025'], 'made_up'), ['ecmwf_ifs025']);
   assert.deepEqual(toggleModel(['ecmwf_ifs025'], 'ncep_gfs_seamless', ['ecmwf_ifs025']), ['ecmwf_ifs025']);
   assert.equal(toggleModel(null, 'ecmwf_ifs025'), null);
+});
+
+test('the Fire tab starts with ICON alone, and cleans a saved choice', () => {
+  assert.deepEqual(cleanFireSelection(null), ['dwd_icon_seamless']);
+  assert.deepEqual(cleanFireSelection([]), ['dwd_icon_seamless']);
+  assert.deepEqual(cleanFireSelection(['nope']), ['dwd_icon_seamless']);
+  assert.deepEqual(cleanFireSelection(['ipma', 'ecmwf_ifs025', 'x']), ['ecmwf_ifs025', 'ipma']);
+  assert.deepEqual(FIRE_SOURCES, ['ecmwf_ifs025', 'ncep_gfs_seamless', 'dwd_icon_seamless', 'ipma']);
+});
+
+test('a click on a Fire tab button turns a source off or on; the last one stays; unavailable or unknown ones do nothing', () => {
+  const on = ['dwd_icon_seamless'];
+  assert.deepEqual(toggleFireSource(on, 'ipma'), ['dwd_icon_seamless', 'ipma']);
+  assert.deepEqual(toggleFireSource(on, 'ecmwf_ifs025'), ['ecmwf_ifs025', 'dwd_icon_seamless']);
+  assert.deepEqual(toggleFireSource(on, 'dwd_icon_seamless'), on);
+  assert.deepEqual(toggleFireSource(['ecmwf_ifs025', 'ipma'], 'ipma'), ['ecmwf_ifs025']);
+  assert.deepEqual(toggleFireSource(on, 'ipma', ['dwd_icon_seamless']), on);
+  assert.deepEqual(toggleFireSource(on, 'bogus'), on);
+  assert.equal(toggleFireSource('x', 'ipma'), 'x');
 });

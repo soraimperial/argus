@@ -85,3 +85,17 @@ test('bad weather answers', async () => {
   assert.equal(cut.length, good.hourly.time.length - 30);
   await assert.rejects(getFireWeather(39.8, -8.1, { now: Date.UTC(2026, 6, 1), fetchImpl: async () => new Response(JSON.stringify(good)), store: memory() }), /cover/);
 });
+
+test('the weather model is always named in the request and each model keeps its own saved state', async () => {
+  assert.equal(new URL(historyUrl({ lat: 39.8, lon: -8.1 }, Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 3))).searchParams.get('models'), 'dwd_icon_seamless');
+  assert.equal(new URL(historyUrl({ lat: 39.8, lon: -8.1 }, Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 3), 'ecmwf_ifs025')).searchParams.get('models'), 'ecmwf_ifs025');
+  assert.throws(() => historyUrl({ lat: 39.8, lon: -8.1 }, Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 3), 'best_match'), RangeError);
+  const asked = [], store = memory();
+  const now = Date.UTC(2026, 6, 1, 15);
+  await getFireWeather(39.8, -8.1, { now, fetchImpl: server(asked), store });
+  await getFireWeather(39.8, -8.1, { now, fetchImpl: server(asked), store, model: 'ecmwf_ifs025' });
+  assert.match(asked[1], /models=ecmwf_ifs025/);
+  assert.match(asked[1], /start_date=2026-01-01/); // not the days saved for ICON
+  assert.equal([...store.map.keys()].length, 2);
+  await assert.rejects(getFireWeather(39.8, -8.1, { now, fetchImpl: server([]), store, model: 'nope' }), RangeError);
+});

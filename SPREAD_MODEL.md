@@ -914,8 +914,8 @@ equator) with the start-up values of the official code, FFMC 85, DMC 6 and DC 15
 of Argus for temperate climates, not a published rule; the report asks only that the deeper codes
 start once the ground is no longer frozen (Appendix C). Hourly temperature, humidity, 10 m wind and
 rain come from the Open-Meteo Historical Forecast API, which is model output, not station
-observations (the model is not named in the request; at the point tested it equals DWD ICON, see
-"Sensitivity to the rain" below). All points within a square of about 0.1° share one series. The browser saves the state
+observations (always one named model per calculation, ICON by default; the Fire tab can show the three side by
+side, see "Sensitivity to the rain" below). All points within a square of about 0.1° share one series. The browser saves the state
 of the moisture codes at the end of the last finished days and downloads only later days; a
 continued calculation gives the same values as one run from the start.
 
@@ -1390,7 +1390,8 @@ the conditions of the hour in which fire reaches the start of the segment (secti
 
 **Which forecast drives the run.** The hourly wind (speed and direction at 10 m), temperature and relative
 humidity come from one weather model of the user's choice, through the Open-Meteo Forecast API: DWD ICON
-(default), ECMWF IFS 0.25° or NCEP GFS. The run never blends models.
+(default), ECMWF IFS 0.25° or NCEP GFS. The run never blends models. The Fire Weather Index shown with the results is
+calculated from the same model.
 
 The API's own default, "best match", is a rule by location (not an average of models): regional models are
 used where they exist and the global models fill the rest. Where it applies is not published point by point, so it

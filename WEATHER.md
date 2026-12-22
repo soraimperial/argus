@@ -44,7 +44,7 @@ they do not tell you.**
 | Ensembles | Open-Meteo Ensemble API | ECMWF IFS ensemble, 51 members | Up to 7 days |
 | Meteograms, Convection, run weather | Open-Meteo Forecast API | ECMWF IFS 0.25°, NCEP GFS, DWD ICON | Hourly, up to 7 days |
 | Meteograms (fourth model) | IPMA MF2 map service | AROME-PT (IPMA's AROME over Portugal) | Hourly, 48 hours, runs at 00 and 12 UTC |
-| Fire weather | Open-Meteo Historical Forecast API | Not named (see 4.2) | Hourly, from the season start |
+| Fire weather | Open-Meteo Historical Forecast API | ICON, ECMWF IFS 0.25° or GFS, one named model per line (4.1) | Hourly, from the season start |
 | Air quality | Open-Meteo Air Quality API | Copernicus CAMS | PM10, PM2.5, carbon monoxide |
 
 Terms and credits of each source are in [DATA.md](DATA.md). The page names the model on every chart. A model that
@@ -84,12 +84,19 @@ Hourly FWI2025 (FFMC, DMC, DC, ISI, BUI, FWI), calculated as described in
 [SPREAD_MODEL.md section 4.6](SPREAD_MODEL.md#46-fire-weather-index-fwi2025). The chart window runs from 14 days
 before today to 2 days after.
 
+The weather of one named model drives each calculation (ICON, ECMWF IFS 0.25° or GFS); the request never leaves the
+choice to the service, and the state of the moisture codes is kept separately for each model. There is one chart per
+index and one line per source, coloured as in the Meteograms tab, and a table of the values at the hour under the
+pointer. The tab opens with ICON alone; the buttons above the charts add ECMWF, GFS and IPMA's own values (4.1b). A
+model is downloaded, and its codes counted from the season start, only when its button is first switched on. The
+results page of a simulated fire uses the model chosen for the run (SPREAD_MODEL.md section 9.4).
+
 ### 4.1b IPMA's daily indices beside ours
 
-When IPMA's service answers, each index chart also holds IPMA's value as a dashed line of the same
-colour, named "FWI IPMA", "DC IPMA" and so on. A click on the name in the legend switches that line off or on (the
-choice is saved in the browser). IPMA gives one value per day; it is drawn over the whole UTC day of its stamp, because
-the hour it stands for is not known. At some points (city pixels) IPMA gives no value and only Argus's lines show. The
+When IPMA's service answers, the fourth button of the Fire tab, "IPMA", adds IPMA's value to every index chart as a
+dashed line (magenta, the colour of the other IPMA product, AROME-PT) and as a column of the table. The button is off
+until the service has answered and, as for the models, the choice is saved in the browser. IPMA gives one value per day; it is drawn over the whole UTC day of its stamp, because
+the hour it stands for is not known. At some points (city pixels) IPMA gives no value and the button stays off. The
 two sets do not agree in the slow codes: see sections 4.2 and 4.4.
 
 ### 4.2 Sensitivity to the weather source
@@ -295,8 +302,9 @@ difference), not at 12 UTC. Table 4.4-4 and Figure 4.4-7 give the pooled bias at
 because Argus starts at 15 while IPMA carries its own value from 2025 (Évora, 15 January: 159 against 15 to 20); the
 difference disappears after the wet late winter. Neither series was compared with observed fuel moisture or gauge
 rain, so a model that appears wrong may be right. IPMA gives no value at some pixels (the centres of Lisbon and Porto),
-which were not tested. The comparison was run once, on 23 and 24 December 2026, and the scripts are not part of the
-repository.
+which were not tested. The comparison was run once and the scripts are not part of the repository.
+
+What this concludes is that there is not one "best" model, as expected, and so all models are given as possibilities for FWI runs.
 
 
 ## 5. Convection tab

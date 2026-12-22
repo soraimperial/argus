@@ -89,3 +89,25 @@ export function toggleModel(on, model, available = ALL_MODELS) {
   else return on;
   return next.length ? ALL_MODELS.filter((m) => next.includes(m)) : on;
 }
+
+// ---------- the Fire tab: Argus's FWI driven by one weather model each, and IPMA's own daily values ----------
+
+export const IPMA_FIRE_ID = 'ipma';
+export const FIRE_SOURCES = [...COMPARE_MODELS, IPMA_FIRE_ID]; // fixed order = order of the buttons and colours
+export const DEFAULT_FIRE_SOURCES = ['dwd_icon_seamless']; // one line set at first, more on request
+
+/** The sources to show from a saved choice: the known ones in the fixed order; the default (ICON alone) when nothing usable was saved. */
+export function cleanFireSelection(raw) {
+  const ok = Array.isArray(raw) ? FIRE_SOURCES.filter((m) => raw.includes(m)) : [];
+  return ok.length ? ok : [...DEFAULT_FIRE_SOURCES];
+}
+
+/** A click on a source's button: off, or on when `available` has it; at least one source always stays on. */
+export function toggleFireSource(on, source, available = FIRE_SOURCES) {
+  if (!FIRE_SOURCES.includes(source) || !Array.isArray(on)) return on;
+  let next;
+  if (on.includes(source)) next = on.filter((m) => m !== source);
+  else if (available.includes(source)) next = [...on, source];
+  else return on;
+  return next.length ? FIRE_SOURCES.filter((m) => next.includes(m)) : on;
+}

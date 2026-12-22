@@ -5,9 +5,9 @@ import { findPictureDay, shiftDate } from './pictures.js';
 import { placeAt } from './countries.js';
 import { getForecast, currentHourIndex, cleanWeatherModel } from './weather.js';
 import { getEnsemble } from './ensemble.js';
-import { fwiWindow } from './fwi-series.js';
+import { fwiWindow, FWI_NAMES } from './fwi-series.js';
 import { getAir, alignAir } from './air.js';
-import { getModels, COMPARE_MODELS, ALL_MODELS, AROME_ID, cleanSelection, toggleModel } from './models.js';
+import { getModels, COMPARE_MODELS, ALL_MODELS, AROME_ID, cleanSelection, toggleModel, IPMA_FIRE_ID, FIRE_SOURCES, cleanFireSelection, toggleFireSource } from './models.js';
 import { getArome, addArome, getFire, alignFire } from './mf2.js';
 import { getConvection, convClass } from './convection.js';
 import { cHainesClass } from './chaines.js';
@@ -57,6 +57,7 @@ const state = {
   view: 'map',
   tool: 'weather', // what a click on the map does
   cmpOn: cleanSelection(store.load('cmpModels', null)), // models shown in the Meteograms tab
+  fireOn: cleanFireSelection(store.load('fireModels', null)), // sources shown in the Fire tab (ICON alone at first)
   cnvOff: cleanOff(store.load('cnvOff', [])), // Convection lines switched off by a click on the legend
   wxWide: store.load('wxWide', false) === true, // the weather dock is widened
   weatherModel: cleanWeatherModel(store.load('sim.wmodel', null)), // the model whose weather drives a run
@@ -326,23 +327,32 @@ function pickWeather(lngLat) {
 function setWxTab(tab) {
   state.wxTab = tab;
   for (const b of document.querySelectorAll('[data-wx-tab]')) b.setAttribute('aria-pressed', String(b.dataset.wxTab === tab));
-  $('wx-models').hidden = tab === 'fire' || tab === 'convection';
+  $('wx-models').hidden = tab === 'convection';
   if (state.wxPoint) loadTab();
 }
 
 // The model buttons: in Ensembles the model of the charts (only ECMWF has an ensemble here so far), in Meteograms
 // on/off switches for the lines.
 function renderModelButtons() {
-  const compare = state.wxTab === 'meteograms';
+  const compare = state.wxTab === 'meteograms', fire = state.wxTab === 'fire';
   const have = compare && state.cmp ? state.cmp.data.models : COMPARE_MODELS;
+  const fireHave = fireAvailable();
   for (const b of $('wx-models').querySelectorAll('[data-model]')) {
     const m = b.dataset.model;
+    if (m === AROME_ID) b.textContent = state.t(fire ? 'fire.model_ipma' : 'cmp.model_ipma_arome'); // the fourth button is AROME-PT in Meteograms, IPMA's own indices in Fire
+    if (fire) {
+      const id = m === AROME_ID ? IPMA_FIRE_ID : m;
+      b.disabled = !fireHave.includes(id);
+      b.setAttribute('aria-pressed', String(state.fireOn.includes(id) && !b.disabled));
+      continue;
+    }
     b.disabled = compare ? !have.includes(m) : m !== 'ecmwf_ifs025';
     b.setAttribute('aria-pressed', String(compare ? state.cmpOn.includes(m) && !b.disabled : m === 'ecmwf_ifs025'));
   }
 }
 
 function clickModel(m) {
+  if (state.wxTab === 'fire') { clickFireSource(m === AROME_ID ? IPMA_FIRE_ID : m); return; }
   if (state.wxTab !== 'meteograms' || !state.cmp) return;
   state.cmpOn = toggleModel(state.cmpOn, m, state.cmp.data.models);
   store.save('cmpModels', state.cmpOn);
@@ -407,25 +417,61 @@ async function loadConvection(p, signal, busy) {
   } finally { busy.convection = false; }
 }
 
-async function loadFire(p, signal, busy) {
+// The Fire tab: Argus's FWI driven by the weather of one model at a time (each model its own line), and IPMA's own daily values.
+function fireAvailable() {
+  const f = state.fire;
+  if (!f) return COMPARE_MODELS;
+  const fs = fireSeries();
+  return [...COMPARE_MODELS.filter((m) => !f.failed.includes(m)), ...(fs && fs.series[IPMA_FIRE_ID] ? [IPMA_FIRE_ID] : [])];
+}
+
+async function fetchFireModel(f, m, signal) {
+  if (f.windows[m] || f.loading.includes(m) || f.failed.includes(m)) return;
+  f.loading.push(m);
   try {
-    // The air quality is an extra: if it fails or does not cover every hour, the fire charts still show.
+    const { rows } = await getFireWeather(f.p.lat, f.p.lon, { signal, model: m });
+    f.windows[m] = fwiWindow(rows, Date.now());
+  } catch (err) {
+    if (!signal.aborted) { console.warn(`fire weather from ${m} not available:`, err); f.failed.push(m); }
+  } finally { f.loading = f.loading.filter((x) => x !== m); }
+}
+
+async function loadFire(p, signal, busy) {
+  const f = { p, windows: {}, loading: [], failed: [], air: null, ipmaRaw: null };
+  state.fire = f;
+  try {
+    // The air quality and IPMA's indices are extras: if they fail or do not cover the hours, the model lines still show.
     const airAsk = getAir(p.lat, p.lon, { signal }).catch((err) => { if (!signal.aborted) console.warn('air quality not available:', err); return null; });
-    // IPMA's own indices are an extra too: missing, masked (city pixels) or failing, only our lines show.
     const ipmaAsk = getFire(p.lat, p.lon, { signal }).catch((err) => { if (!signal.aborted) console.warn('IPMA fire indices not available:', err); return null; });
-    const { rows } = await getFireWeather(p.lat, p.lon, { signal });
-    const data = fwiWindow(rows, Date.now());
-    const air = alignAir(await airAsk, data.time);
-    const fire = await ipmaAsk;
-    const ip = fire ? alignFire(fire, data.time) : null;
-    const merged = ip ? { ...data, ...Object.fromEntries(Object.entries(ip).map(([k, v]) => [`ipma_${k}`, v])) } : data;
-    state.fire = { data: air ? { ...merged, pm10: air.pm10, pm2_5: air.pm2_5, carbon_monoxide: air.carbon_monoxide } : merged, air: !!air, ipma: !!ip };
-    if (!signal.aborted && state.wxTab === 'fire') renderFire();
+    const want = state.fireOn.filter((m) => m !== IPMA_FIRE_ID);
+    await Promise.all((want.length ? want : [COMPARE_MODELS[2]]).map((m) => fetchFireModel(f, m, signal)));
+    if (signal.aborted) return;
+    if (!Object.keys(f.windows).length) throw new Error('no weather model gave the fire weather');
+    f.air = await airAsk;
+    f.ipmaRaw = await ipmaAsk;
+    if (!signal.aborted && state.wxTab === 'fire') { renderModelButtons(); renderFire(); }
   } catch (err) {
     if (signal.aborted) return;
     console.warn(err);
     if (state.wxTab === 'fire') $('wx-caption').textContent = state.t('fire.error');
   } finally { busy.fire = false; }
+}
+
+// A click on a button of the Fire tab: the source goes off or on; a model not yet downloaded is fetched now.
+function clickFireSource(id) {
+  const f = state.fire;
+  if (!f || state.wxTab !== 'fire') return;
+  state.fireOn = toggleFireSource(state.fireOn, id, fireAvailable());
+  store.save('fireModels', state.fireOn);
+  const signal = state.ensCtrl.signal;
+  const missing = state.fireOn.filter((m) => m !== IPMA_FIRE_ID && !f.windows[m] && !f.failed.includes(m));
+  renderModelButtons();
+  renderFire();
+  if (missing.length) {
+    Promise.all(missing.map((m) => fetchFireModel(f, m, signal))).then(() => {
+      if (state.fire === f && state.wxTab === 'fire' && !signal.aborted) { renderModelButtons(); renderFire(); }
+    });
+  }
 }
 
 // The charts of each tab, one under the other. v = variable; colour index 0 orange, 1 cyan, 2 green; dp = decimals shown.
@@ -435,12 +481,10 @@ const WX_CHARTS = [
   { title: 'chart_pressure', legend: ['leg_pressure'], groups: [{ v: 'pressure_msl', dp: 0 }] },
   { title: 'chart_rain', legend: ['leg_rain_short'], groups: [{ v: 'precipitation', bars: true, colour: 1, dp: 1 }] },
 ];
-const FIRE_CHARTS = [
-  { title: 'chart_fwi', zero: true, groups: [{ v: 'fwi', dp: 1 }, { v: 'isi', dp: 1, colour: 1 }, { v: 'bui', dp: 0, colour: 2 }] },
-  { title: 'chart_moisture', zero: true, groups: [{ v: 'ffmc', dp: 1 }, { v: 'dmc', dp: 0, colour: 1 }, { v: 'dc', dp: 0, colour: 2 }] },
-];
+// The index charts of the Fire tab: one chart per index, one line per source (colour = source, as in Meteograms). dp = decimals shown.
+const FIRE_VARS = [{ v: 'fwi', dp: 1 }, { v: 'isi', dp: 1 }, { v: 'bui', dp: 0 }, { v: 'ffmc', dp: 1 }, { v: 'dmc', dp: 0 }, { v: 'dc', dp: 0 }];
 // Only when the air quality came with the fire weather. Carbon monoxide has its own scale at the right edge.
-const AIR_CHART = { title: 'chart_air', zero: true, legend: ['leg_pm10', 'leg_pm25', 'leg_co'], groups: [{ v: 'pm10', dp: 0 }, { v: 'pm2_5', dp: 0, colour: 1 }, { v: 'carbon_monoxide', dp: 0, colour: 2, axis: 'right' }] };
+const AIR_CHART = { title: 'chart_air', zero: true, legend: ['leg_pm10', 'leg_pm25', 'leg_co'], groups: [{ v: 'pm10', dp: 0 }, { v: 'pm2_5', dp: 0, colour: 1 }, { v: 'carbon_monoxide', dp: 0, colour: 2, axis: 'right', read: 'read_co' }] };
 
 // The model comparison: one chart per variable, one line per model; the colour tells the model, not the variable.
 const CMP_VARS = [
@@ -457,7 +501,7 @@ function renderCompare() {
   const d = state.cmp.data;
   const chosen = d.models.filter((m) => state.cmpOn.includes(m));
   const shown = chosen.length ? chosen : d.models;
-  const specs = CMP_VARS.map((c) => ({ title: c.title, short: c.short, zero: c.zero, legend: shown.map((m) => `model_${m}`),
+  const specs = CMP_VARS.map((c) => ({ v: c.v, title: c.title, short: c.short, zero: c.zero, legend: shown.map((m) => `model_${m}`),
     groups: shown.map((m) => ({ v: c.v, model: m, dp: c.dp, colour: ALL_MODELS.indexOf(m) })) }));
   renderModelButtons();
   $('wx-ipma-credit').hidden = !shown.includes(AROME_ID);
@@ -507,37 +551,40 @@ function renderEnsemble() {
   renderCharts(WX_CHARTS, 'ens', data.time, (g) => ({ members: data.members[g.v], bars: g.bars, colour: g.colour }), state.t('ens.caption', { n: data.count }));
 }
 
-// Our line and, when IPMA's came, IPMA's beside it: dashed, same colour, switched off or on by a click on its legend name (saved with the Convection switches).
-function toggleIpma(key) {
-  state.cnvOff = state.cnvOff.includes(key) ? state.cnvOff.filter((k) => k !== key) : [...state.cnvOff, key];
-  store.save('cnvOff', state.cnvOff);
-  renderFire();
+// The series of every loaded source on one time axis (the first loaded model's hours). IPMA's daily values are one more source
+// when they came and every index has at least one value.
+function fireSeries() {
+  const f = state.fire;
+  const have = [COMPARE_MODELS[2], COMPARE_MODELS[0], COMPARE_MODELS[1]].filter((m) => f.windows[m]);
+  if (!have.length) return null;
+  const time = f.windows[have[0]].time;
+  const series = {};
+  for (const m of have) {
+    const w = f.windows[m], at = new Map(w.time.map((t, i) => [t, i]));
+    series[m] = Object.fromEntries(FWI_NAMES.map((n) => [n, time.map((t) => (at.has(t) ? w[n][at.get(t)] : null))]));
+  }
+  const ip = f.ipmaRaw ? alignFire(f.ipmaRaw, time) : null;
+  if (ip && FWI_NAMES.every((n) => ip[n].some(Number.isFinite))) series[IPMA_FIRE_ID] = ip;
+  return { time, series };
 }
 
-function fireSpecs() {
-  return FIRE_CHARTS.map((c) => {
-    const groups = [], legendAll = [];
-    for (const g of c.groups) {
-      const colour = g.colour ?? 0;
-      groups.push(g);
-      legendAll.push({ key: g.v, colour, label: `leg_${g.v}` });
-      const key = `ipma_${g.v}`;
-      if (!state.fire.ipma || !state.fire.data[key] || !state.fire.data[key].some(Number.isFinite)) continue;
-      const off = state.cnvOff.includes(key);
-      legendAll.push({ key, colour, label: `leg_${key}`, off, toggle: () => toggleIpma(key) });
-      if (!off) groups.push({ v: key, dp: g.dp, colour, dashed: true });
-    }
-    return { title: c.title, zero: c.zero, groups, legend: groups.map((g) => `leg_${g.v}`), legendAll };
-  });
-}
+const fireColour = (m) => ALL_MODELS.indexOf(m === IPMA_FIRE_ID ? AROME_ID : m); // IPMA shares the magenta of its AROME-PT line
 
 function renderFire() {
-  const d = state.fire.data;
-  const specs = fireSpecs();
-  const shown = specs.some((s) => s.groups.some((g) => g.dashed));
-  renderCharts(state.fire.air ? [...specs, AIR_CHART] : specs, 'fire', d.time, (g) => ({ values: d[g.v], colour: g.colour, axis: g.axis, dashed: g.dashed }), state.t('fire.caption'));
-  $('wx-air-credit').hidden = !state.fire.air;
-  $('wx-ipma-credit').hidden = !shown;
+  const f = state.fire, fs = fireSeries();
+  if (!fs) return;
+  let shown = FIRE_SOURCES.filter((m) => state.fireOn.includes(m) && fs.series[m]);
+  if (!shown.length) shown = [Object.keys(fs.series)[0]]; // the one chosen is still downloading: keep what is here
+  const specs = FIRE_VARS.map((c) => ({ title: `chart_${c.v}`, short: `short_${c.v}`, zero: true, v: c.v, legend: shown.map((m) => `model_${m}`),
+    groups: shown.map((m) => ({ v: c.v, model: m, dp: c.dp, colour: fireColour(m), dashed: m === IPMA_FIRE_ID })) }));
+  const air = f.air ? alignAir(f.air, fs.time) : null;
+  const names = shown.map((m) => state.t(`fire.model_${m}`)).join(' · ');
+  renderCharts(air ? [...specs, AIR_CHART] : specs, 'fire', fs.time,
+    (g) => (g.model ? { values: fs.series[g.model][g.v], colour: g.colour, dashed: g.dashed } : { values: air[g.v], colour: g.colour, axis: g.axis }),
+    state.t('fire.caption', { models: names }));
+  if (f.loading.length) $('wx-caption').textContent = state.t('fire.loading');
+  $('wx-air-credit').hidden = !air;
+  $('wx-ipma-credit').hidden = !shown.includes(IPMA_FIRE_ID);
   $('wx-ipma-credit').firstElementChild.textContent = state.t('fire.ipma_credit');
 }
 
@@ -586,25 +633,27 @@ function showHour(i) {
   const nf = (dp) => new Intl.NumberFormat(formatLocale(state.lang), { minimumFractionDigits: dp, maximumFractionDigits: dp });
   const when = new Intl.DateTimeFormat(formatLocale(state.lang), { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' });
   const when1 = `${when.format(new Date(state.wxTime[i]))} UTC`;
-  if (state.wxNs === 'cmp') {
-    // A table: a row per variable, a column per model (coloured like its lines).
-    const models = state.wxCharts[0].c.groups.map((g) => g.model);
+  // Charts that have one line per source (Meteograms, Fire) are read as a table: a row per variable, a column per source,
+  // coloured like its lines. The others (ensembles, convection, air quality) are read as a list.
+  const byModel = state.wxCharts.filter(({ c }) => c.groups[0].model !== undefined);
+  const parts = [el('div', when1, 'when')];
+  if (byModel.length) {
+    const models = byModel[0].c.groups.map((g) => g.model);
     const table = el('div', undefined, `grid cmp cols${models.length}`);
-    table.append(el('span', ''), ...models.map((m) => el('strong', state.t(`cmp.model_${m}`), `c${ALL_MODELS.indexOf(m)}`)));
-    for (const { c, shape, svg } of state.wxCharts) {
+    table.append(el('span', ''), ...models.map((m) => el('strong', state.t(`${state.wxNs}.model_${m}`), `c${fireColour(m)}`)));
+    for (const { c, shape, svg } of byModel) {
       setCursor(svg, shape, i);
       const f = nf(c.groups[0].dp);
-      table.append(el('span', state.t(`cmp.${c.short}`), 'muted'), ...readAt(shape, i).map((r, k) => {
+      table.append(el('span', state.t(`${state.wxNs}.${c.short}`), 'muted'), ...readAt(shape, i).map((r, k) => {
         const cell = el('span', Number.isFinite(r.p50) ? f.format(r.p50) : '–', `c${c.groups[k].colour}`);
-        if (c.v === 'wind_speed_10m' && Number.isFinite(r.p50)) addWindDirection(cell, state.cmp.data.values.wind_direction_10m?.[c.groups[k].model]?.[i]);
+        if (state.wxNs === 'cmp' && c.v === 'wind_speed_10m' && Number.isFinite(r.p50)) addWindDirection(cell, state.cmp.data.values.wind_direction_10m?.[c.groups[k].model]?.[i]);
         return cell;
       }));
     }
-    $('wx-readout').replaceChildren(el('div', when1, 'when'), table);
-    return;
+    parts.push(table);
   }
-  const grid = el('div', undefined, 'grid');
-  for (const { c, shape, svg } of state.wxCharts) {
+  const grid = el('div', undefined, state.wxNs === 'fire' ? 'grid row' : 'grid'); // the air quality values of the Fire tab share one line
+  for (const { c, shape, svg } of state.wxCharts.filter(({ c: x }) => x.groups[0].model === undefined)) {
     setCursor(svg, shape, i);
     readAt(shape, i).forEach((r, k) => {
       const f = nf(c.groups[k].dp);
@@ -615,7 +664,8 @@ function showHour(i) {
       grid.append(item);
     });
   }
-  $('wx-readout').replaceChildren(el('div', when1, 'when'), grid);
+  if (grid.children.length) parts.push(grid);
+  $('wx-readout').replaceChildren(...parts);
 }
 
 // The way the wind blows, as an arrow after the speed (the arrow points downwind); the wide dock also gets the compass letters.
@@ -957,7 +1007,7 @@ async function startFwi(r) {
   const mine = { result: r, status: 'loading', run: null };
   state.fwi = mine;
   try {
-    const { rows } = await getFireWeather(r.origin.lat, r.origin.lon);
+    const { rows } = await getFireWeather(r.origin.lat, r.origin.lon, { model: state.weatherModel });
     mine.run = fwiOfRun(state.fwiClasses.classes, rows, r.start, r.hours);
     mine.status = 'ok';
   } catch (err) {
