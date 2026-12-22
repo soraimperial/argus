@@ -145,6 +145,8 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .wx-readout .item strong { color: var(--text); }
 .wx-chart { margin-top: 12px; }
 .wx-chart h3 { font-size: 13px; margin: 0 0 2px; }
+.wx-close.wx-pill { width: auto; padding: 0 9px; border-radius: 14px; font-size: 12px; }
+.wx-close:disabled { opacity: 0.5; cursor: progress; }
 .wx-pir { margin-top: 12px; }
 .wx-pir h3 { font-size: 13px; margin: 0 0 2px; }
 .wx-pir p { margin: 2px 0 6px; }
@@ -213,3 +215,24 @@ table.compact .sw { display: inline-block; width: 10px; height: 10px; border-rad
 .results table.compact td { font-size: 12px; }
 .results .fold-line { font-size: 12px; }
 .results .strip .figure strong { font-size: 15px; }
+
+/* The report page (built by the CSV/PDF buttons): never on screen, and the only thing printed while body.printing is set. */
+.report { display: none; }
+@media print {
+  @page { margin: 12mm; }
+  html, body { background: #fff !important; height: auto; }
+  body.printing { display: block; overflow: visible; }
+  body.printing > *:not(#report) { display: none !important; }
+  body.printing .report { display: block; color: #111; font: 11px/1.4 system-ui, sans-serif;
+    --text: #111; --muted: #555d66; --line: #d5d9de; --panel: #fff; --accent: #d9480f; --cyan: #0a7c86; --magenta: #b3189a; }
+  .report h1 { font-size: 18px; margin: 0 0 2px; }
+  .report h2 { font-size: 14px; margin: 14px 0 4px; border-bottom: 1px solid var(--line); }
+  .report .report-meta { margin: 0; }
+  .report .wx-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 6mm; }
+  .report .wx-chart, .report .wx-pir, .report .report-credits { break-inside: avoid; }
+  .report .report-tab { break-inside: auto; }
+  .report .pir-day, .report .swatch { -webkit-print-color-adjust: exact; print-color-adjust: exact; } /* backgrounds are dropped in print unless asked for: the chips and the legend colours */
+  .report .meteogram { cursor: auto; }
+  .report .muted { color: var(--muted); }
+  .report a { color: inherit; }
+}

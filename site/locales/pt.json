@@ -581,5 +581,17 @@
     "item_waf_argus": "Fator de ajuste do vento: o fator publicado do próprio modelo de combustível, quando existe; caso contrário, a regra do BehavePlus.",
     "item_head_cap": "A velocidade de propagação da frente é limitada à velocidade efetiva do vento à altura da chama.",
     "item_weather_hourly": "Tempo: usa-se o vento de cada hora da previsão."
+  },
+  "report": {
+    "csv_label": "CSV",
+    "csv_title": "Descarregar os valores de todos os separadores num ficheiro CSV",
+    "print_label": "PDF",
+    "print_title": "Criar uma página para imprimir (na janela de impressão, escolher «Guardar como PDF»)",
+    "title": "Relatório meteorológico do Argus",
+    "point": "Ponto: {lat}, {lon}",
+    "made": "Feito a {time} UTC. Todas as horas são UTC.",
+    "note": "Previsões de modelos para um ponto de uma grelha, não medições.",
+    "nothing": "Ainda não há nada para pôr no relatório.",
+    "error": "Não foi possível criar o relatório."
   }
 }

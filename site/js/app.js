@@ -12,6 +12,7 @@ import { getArome, addArome, getFire, alignFire } from './mf2.js';
 import { getConvection, convClass } from './convection.js';
 import { getHdw, alignHdw, hdwSources } from './hdw-series.js';
 import { getPir, loadConcelhos, concelhoAt, pirFor, pirClassKey } from './pir.js';
+import { ensembleBlock, modelsBlock, fireBlock, convectionBlock, pirBlock, mergeBlocks, trimFrom, forecastStart, toCsv, csvFileName } from './report.js';
 import { cHainesClass } from './chaines.js';
 import { chartShape, drawChart, drawLegend, hourAt, readAt, setCursor } from './meteogram.js';
 import { gridAround } from './geo.js';
@@ -551,6 +552,124 @@ function renderConvection() {
   }
   const names = COMPARE_MODELS.filter((m) => Object.keys(d.series).some((k) => k.endsWith(`_${m}`))).map((m) => state.t(`cmp.model_${m}`)).join(' · ');
   renderCharts(specs, 'cnv', d.time, (g) => ({ values: d.series[g.v], colour: g.colour, axis: g.axis }), state.t('cnv.caption', { models: names }));
+}
+
+// ---------- report: the values as a CSV file and a page to print ----------
+
+const waitFor = (done, ms = 30000) => new Promise((resolve) => {
+  const t0 = Date.now();
+  const tick = () => (done() || Date.now() - t0 > ms ? resolve() : setTimeout(tick, 200));
+  tick();
+});
+
+// A tab loads only when opened, so the report loads the ones not yet opened for this point (and waits for those loading now).
+async function loadAllTabs() {
+  const p = state.wxPoint, signal = state.ensCtrl.signal;
+  const tabs = { ensembles: [() => state.ens, loadEnsemble], meteograms: [() => state.cmp, loadCompare], fire: [() => state.fire, loadFire], convection: [() => state.cnv, loadConvection] };
+  const jobs = [];
+  for (const [tab, [have, load]] of Object.entries(tabs)) {
+    if (state.wxBusy[tab]) jobs.push(waitFor(() => !state.wxBusy[tab]));
+    else if (!have()) { state.wxBusy[tab] = true; jobs.push(load(p, signal, state.wxBusy)); }
+  }
+  await Promise.all(jobs);
+}
+
+// Every loaded source of every tab on one table of hours (what was downloaded, not only what is switched on).
+function reportTable() {
+  const fs = state.fire ? fireSeries() : null;
+  const air = fs && state.fire.air ? alignAir(state.fire.air, fs.time) : null;
+  const forecast = [
+    state.ens ? ensembleBlock(state.ens.data) : null,
+    state.cmp ? modelsBlock(state.cmp.data) : null,
+    state.cnv ? convectionBlock(state.cnv.data, COMPARE_MODELS) : null,
+  ];
+  const all = mergeBlocks([forecast[0], forecast[1], fireBlock(fs, air), forecast[2]]);
+  if (!all) return null;
+  // Rows start at the first hour of the forecast tabs: the past hours of the Fire tab would leave a block of empty cells.
+  const start = forecastStart(forecast);
+  const merged = start === null ? all : trimFrom(all, start);
+  if (!merged) return null;
+  const pir = state.fire && state.fire.pir;
+  const block = pir && pir.concelho ? pirBlock(merged.time, pirFor(pir.pir, pir.concelho.dtmn)) : null;
+  return block ? mergeBlocks([merged, block]) : merged;
+}
+
+async function whileMakingReport(work) {
+  if (!state.wxPoint || state.reportBusy) return;
+  state.reportBusy = true;
+  const buttons = [$('wx-csv'), $('wx-print')];
+  for (const b of buttons) b.disabled = true;
+  try { await work(); } catch (err) {
+    console.warn(err);
+    $('wx-caption').textContent = state.t('report.error');
+  } finally {
+    state.reportBusy = false;
+    for (const b of buttons) b.disabled = false;
+  }
+}
+
+function downloadCsv() {
+  return whileMakingReport(async () => {
+    await loadAllTabs();
+    const table = reportTable();
+    if (!table) { $('wx-caption').textContent = state.t('report.nothing'); return; }
+    const url = URL.createObjectURL(new Blob([toCsv(table)], { type: 'text/csv;charset=utf-8' }));
+    const a = el('a');
+    a.href = url;
+    a.download = csvFileName(state.wxPoint.lat, state.wxPoint.lon, Date.now());
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  });
+}
+
+// The page to print: the charts of every tab as they are drawn now (sources switched on), the rural fire danger of the
+// municipality first, then the credits. It is built in #report, shown only while printing.
+function printReport() {
+  return whileMakingReport(async () => {
+    await loadAllTabs();
+    const keep = state.wxTab;
+    const root = $('report');
+    root.replaceChildren();
+    const p = state.wxPoint;
+    root.append(el('h1', state.t('report.title')), el('p', state.t('report.point', { lat: p.lat.toFixed(4), lon: p.lon.toFixed(4) }), 'report-meta'),
+      el('p', state.t('report.made', { time: new Date().toISOString().slice(0, 16).replace('T', ' ') }), 'report-meta'));
+    const sections = [], credits = new Map();
+    const tabs = [['meteograms', 'cmp', renderCompare, state.cmp], ['ensembles', 'ens', renderEnsemble, state.ens],
+      ['fire', 'fire', renderFire, state.fire && fireSeries()], ['convection', 'cnv', renderConvection, state.cnv]];
+    let pirSection = null;
+    for (const [tab, ns, render, have] of tabs) {
+      if (!have) continue;
+      state.wxTab = tab;
+      render();
+      const box = $('wx-charts').cloneNode(true);
+      box.removeAttribute('id');
+      const pir = box.querySelector('.wx-pir');
+      if (pir) { pirSection = pir; pir.remove(); }
+      const sec = el('section', undefined, 'report-tab');
+      sec.append(el('h2', state.t(`${ns}.title`)), box, el('p', $('wx-caption').textContent, 'muted small'));
+      sections.push(sec);
+      for (const id of ['wx-air-credit', 'wx-pir-credit', 'wx-ipma-credit']) {
+        if (!$(id).hidden) { const c = $(id).cloneNode(true); c.removeAttribute('id'); c.hidden = false; credits.set(id, c); }
+      }
+    }
+    state.wxTab = keep;
+    loadTab();
+    if (!sections.length) { $('wx-caption').textContent = state.t('report.nothing'); return; }
+    if (pirSection) root.append(pirSection);
+    root.append(...sections);
+    const open = $('wx-dock').querySelector('[data-i18n="weather.credit"]').parentElement.cloneNode(true);
+    const credit = el('div', undefined, 'report-credits');
+    credit.append(open, ...credits.values(), el('p', state.t('report.note'), 'muted small'),
+      el('p', `${state.t('app.simulation_warning')} · ${state.t('app.independent')}`, 'muted small'));
+    root.append(credit);
+    const done = () => { document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(done, 120000); // if a browser never says the printing is over, the page comes back anyway
+    document.body.classList.add('printing');
+    window.print();
+  });
 }
 
 function renderEnsemble() {
@@ -1379,6 +1498,8 @@ async function init() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.tool !== DEFAULT_TOOL) setTool(DEFAULT_TOOL); });
   $('wx-close').addEventListener('click', closeWeather);
   $('wx-wide').addEventListener('click', toggleWide);
+  $('wx-csv').addEventListener('click', downloadCsv);
+  $('wx-print').addEventListener('click', printReport);
   applyWide();
   for (const b of document.querySelectorAll('[data-wx-tab]')) b.addEventListener('click', () => setWxTab(b.dataset.wxTab));
   for (const b of $('wx-models').querySelectorAll('[data-model]')) b.addEventListener('click', () => clickModel(b.dataset.model));

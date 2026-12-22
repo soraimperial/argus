@@ -17,6 +17,7 @@ they do not tell you.**
 > | Convection tab: CAPE, CIN, clouds, lifted index, boundary layer, C-Haines (5) | Built |
 > | Fire tab: Hot-Dry-Windy index, hourly, three models (4.5) | Built |
 > | Fire tab: IPMA's rural fire danger (PIR) of the point's municipality (4.6) | Built |
+> | Report: CSV of the hourly values and a print page (1.1) | Built |
 
 > **How to read this document.** Each section opens with a short **In plain words** note. The equations after it
 > are there so that every number can be checked against its source. How the weather drives a simulated fire is
@@ -36,6 +37,29 @@ they do not tell you.**
 - Every chart is a forecast for the point, not an average over an area.
 - Each tab loads only when opened. If a source fails, that tab says so and the rest keep working.
 - Optional sources (AROME-PT, air quality) never stop a tab: when they fail, the tab shows what it has.
+
+### 1.1 Report: CSV and print page
+
+> **In plain words.** Two small buttons at the top of the panel save what the panel shows for the picked point. **CSV**
+> gives the hourly values of every tab in one table (for a spreadsheet or QGIS). **PDF** opens the print window with
+> a tidy page of all the charts; choosing "Save as PDF" there makes the file.
+
+**CSV.** One file for the point, named `argus_<latitude>_<longitude>_<date>.csv`. The first column is `time_utc`
+(for example `2026-12-22T21:00Z`); each other column is one series, named
+`<tab>_<variable>_<source>[_<statistic>]_<unit>`: `ensemble_` (median, 10th and 90th percentile of the 51 members;
+the members themselves are not written), `models_` (Meteograms: one column per model), `fire_` (the indices of each
+source, and HDW), `air_`, `convection_`, and `pir_class` (the class from 1 to 5 of the point's municipality on every hour
+of its day; section 4.6). Units are written as plain letters at the end of the name (`C`, `kmh`, `hPa`, `mm`, `pct`,
+`Jkg`, `ugm3`, `hPams`; `idx` for an index). The rows are the hours of all tabs from the first hour of the forecast tabs on (the day or more of the past
+that the Fire tab shows is not in the file); a series has an empty cell for an hour it does not cover. Numbers are rounded to three decimals. The file holds every source that was
+downloaded: in the Fire tab ICON only until another model is switched on, so a model is in the file only after its
+button has been used.
+
+**Print page.** Built from the same charts as the panel, with the sources that are switched on: the municipality's rural
+fire danger first, then the charts of each tab, then the credits of every source shown and a reminder that the
+values are model forecasts for a point on a grid. The page is laid out for paper (light colours, two charts per row)
+and is shown only while printing. A tab not yet opened for the point is loaded when either button is pressed, which can
+take a few seconds. The PDF is made by the browser's own print function.
 
 ## 2. Sources and models
 

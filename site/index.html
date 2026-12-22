@@ -84,6 +84,8 @@
       <div class="wx-head">
         <strong id="wx-title">Ensemble forecast</strong>
         <span class="wx-btns">
+          <button id="wx-csv" type="button" class="wx-close wx-pill" data-i18n="report.csv_label" data-i18n-title="report.csv_title" data-i18n-aria-label="report.csv_title">CSV</button>
+          <button id="wx-print" type="button" class="wx-close wx-pill" data-i18n="report.print_label" data-i18n-title="report.print_title" data-i18n-aria-label="report.print_title">PDF</button>
           <button id="wx-wide" type="button" class="wx-close" aria-pressed="false">&harr;</button>
           <button id="wx-close" type="button" class="wx-close" data-i18n-title="ens.close" data-i18n-aria-label="ens.close">&times;</button>
         </span>
@@ -151,6 +153,7 @@
   <div id="results" class="results" hidden></div>
   <p id="map-hint" class="map-hint" role="status" data-i18n="ui.hint_3d" hidden>Ctrl + drag to turn and tilt</p>
 </main>
+<div id="report" class="report" aria-hidden="true"></div>
 <script src="vendor/maplibre/maplibre-gl-csp.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>

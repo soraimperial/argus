@@ -581,5 +581,17 @@
     "item_waf_argus": "Wind adjustment factor: the fuel model's own published factor where it has one, otherwise the BehavePlus rule.",
     "item_head_cap": "The head rate of spread is capped at the effective midflame wind speed.",
     "item_weather_hourly": "Weather: the wind of every forecast hour is used."
+  },
+  "report": {
+    "csv_label": "CSV",
+    "csv_title": "Download the values of every tab as a CSV file",
+    "print_label": "PDF",
+    "print_title": "Make a page to print (choose Save as PDF in the print window)",
+    "title": "Argus weather report",
+    "point": "Point: {lat}, {lon}",
+    "made": "Made {time} UTC. All times are UTC.",
+    "note": "Model forecasts for one point on a grid, not measurements.",
+    "nothing": "Nothing to put in the report yet.",
+    "error": "Could not make the report."
   }
 }
