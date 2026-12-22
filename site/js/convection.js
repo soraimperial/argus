@@ -30,7 +30,7 @@ const CLAMP_AT_ZERO = new Set(['cape', 'convective_inhibition']);
 /**
  * A plain word for a value, after the National Weather Service Louisville page "Env Parameters and Indices"
  * (weather.gov/lmk/indices, read 2026-12-22). The page gives limits for CAPE and the lifted index and none for CIN,
- * so CIN is only "no cap" (0) or "cap". A value on a limit goes to the more stable class, 0 CAPE is stable.
+ * so CIN is only "no cap" (0) or "cap". A value exactly on a limit goes to the less stable class (CAPE 1000 is "moderate", lifted index -3 is "moderate"); 0 CAPE is stable.
  * Returns the end of a locale key (stable, marginal, moderate, very, extreme, nocap, cap) or null for a variable
  * or value that has no word.
  */

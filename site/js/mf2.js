@@ -1,4 +1,4 @@
-// IPMA's AROME model (AROME-PT, 2.5 km, 48 hours, runs at 00 and 12 UTC) at one point, from IPMA's MF2 map service
+// IPMA's AROME model (AROME-PT, 48 hours, runs at 00 and 12 UTC) at one point, from IPMA's MF2 map service
 // (mf2.ipma.pt): a WMS "GetFeatureInfo" request for the six variables of the model comparison.
 // The service is IPMA's and may change or go away: every caller must treat a failure as "no AROME-PT", not as an error.
 import { fetchJson } from './net.js';

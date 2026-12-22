@@ -89,7 +89,7 @@ test('bad answers are refused', () => {
   assert.throws(() => parseConvection({ hourly: { time: [Infinity] } }), /bad time/);
 });
 
-test('CAPE words follow the Louisville limits, 0 is stable, a limit goes to the more stable class', () => {
+test('CAPE words follow the Louisville limits, 0 is stable, a value on a limit goes to the less stable class', () => {
   const w = (x) => convClass('cape', x);
   assert.deepEqual([0, 0.5, 999, 1000, 2499, 2500, 3499, 3500, 9000].map(w),
     ['stable', 'marginal', 'marginal', 'moderate', 'moderate', 'very', 'very', 'extreme', 'extreme']);
