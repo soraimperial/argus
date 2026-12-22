@@ -1,0 +1,8 @@
+[
+  { "id": "Evora", "name": "Évora", "lat": 38.57, "lon": -7.91 },
+  { "id": "Faro", "name": "Faro", "lat": 37.02, "lon": -7.93 },
+  { "id": "CasteloBranco", "name": "Castelo Branco", "lat": 39.82, "lon": -7.49 },
+  { "id": "Viseu", "name": "Viseu", "lat": 40.66, "lon": -7.91 },
+  { "id": "Braganca", "name": "Bragança", "lat": 41.80, "lon": -6.76 },
+  { "id": "VianaCastelo", "name": "Viana do Castelo", "lat": 41.69, "lon": -8.83 }
+]

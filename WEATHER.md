@@ -302,7 +302,8 @@ difference), not at 12 UTC. Table 4.4-4 and Figure 4.4-7 give the pooled bias at
 because Argus starts at 15 while IPMA carries its own value from 2025 (Évora, 15 January: 159 against 15 to 20); the
 difference disappears after the wet late winter. Neither series was compared with observed fuel moisture or gauge
 rain, so a model that appears wrong may be right. IPMA gives no value at some pixels (the centres of Lisbon and Porto),
-which were not tested. The comparison was run once and the scripts are not part of the repository.
+which were not tested. The comparison was run on 23 and 24 December 2026 and reproduces with the scripts in
+`tools/comparison` (see the README there); a rerun covers a later period.
 
 What this concludes is that there is not one "best" model, as expected, and so all models are given as possibilities for FWI runs.
 
