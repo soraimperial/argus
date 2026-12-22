@@ -56,6 +56,32 @@
     "compass": "N NNE NE ENE E ESE SE SSE S SSO SO OSO O ONO NO NNO",
     "arrow_note": "Letras: de onde vem o vento. Seta: para onde sopra."
   },
+  "tools": {
+    "title": "Ferramentas do mapa",
+    "weather": "Ferramenta Meteorologia: clique num ponto para ver os gráficos da previsão",
+    "ignition": "Ferramenta Ignição: clique onde o fogo começa e execute a simulação",
+    "hint_weather": "Meteorologia: clique num ponto. Esc volta aqui.",
+    "hint_ignition": "Ignição: clique onde o fogo começa. Esc para Meteorologia."
+  },
+  "ens": {
+    "leg_rain_short": "Chuva",
+    "title": "Previsão por conjunto",
+    "close": "Fechar",
+    "tab_meteograms": "Meteogramas",
+    "tab_ensembles": "Conjuntos",
+    "chart_temp": "Temperatura e ponto de orvalho a 2 m, °C",
+    "chart_wind": "Vento a 10 m, km/h",
+    "chart_pressure": "Pressão ao nível do mar, hPa",
+    "chart_rain": "Precipitação, mm por hora",
+    "leg_temp": "Temperatura",
+    "leg_dew": "Ponto de orvalho",
+    "leg_wind": "Velocidade do vento",
+    "leg_gust": "Rajadas",
+    "leg_pressure": "Pressão",
+    "caption": "Conjunto ECMWF · {n} membros · UTC",
+    "loading": "A obter a previsão por conjunto…",
+    "error": "Não foi possível obter a previsão por conjunto deste ponto."
+  },
   "results": {
     "picture_title": "O incêndio",
     "north_up": "Norte para cima.",

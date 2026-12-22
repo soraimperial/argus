@@ -4,6 +4,8 @@ import { loadRegion, toRasterSource, toReliefSource, toDatedSource, isDated } fr
 import { findPictureDay, shiftDate } from './pictures.js';
 import { placeAt } from './countries.js';
 import { getForecast, currentHourIndex } from './weather.js';
+import { getEnsemble, ENSEMBLE_MODELS } from './ensemble.js';
+import { chartShape, drawChart, drawLegend, hourAt, readAt, setCursor } from './meteogram.js';
 import { gridAround } from './geo.js';
 import { zoomFor, MAX_ZOOM } from './elevation.js';
 import { gridElevation } from './elevation-load.js';
@@ -42,6 +44,7 @@ const ml = globalThis.maplibregl;
 
 const state = {
   view: 'map',
+  tool: 'weather', // what a click on the map does
   box: { open: true, minimised: false, docked: true }, // the box of fire numbers over the map
   mapLayer: 'hour', mapValues: false, mapPaths: false, fireOpacity: 0.85, contourMarkers: [], thumbnail: null, // what the map shows of a run
   dicts: {}, lang: 'en', t: (k) => k, theme: 'dark',
@@ -83,6 +86,8 @@ function setLang(lang) {
   renderThemeButton();
   renderPointInfo();
   if (state.weather) renderWeather();
+  if (state.ens) renderEnsemble();
+  renderTool();
   renderChoiceNotes();
   if (state.result) renderResult();
   store.save('lang', state.lang);
@@ -270,6 +275,121 @@ async function pickPoint(lngLat) {
     console.warn(err);
     setStatus(state.t('weather.error'), true);
   }
+}
+
+// ---------- map tools: what a click on the map does ----------
+
+const DEFAULT_TOOL = 'weather';
+
+function setTool(tool) {
+  state.tool = tool;
+  renderTool();
+}
+
+function renderTool() {
+  for (const b of document.querySelectorAll('#map-tools .tool')) b.setAttribute('aria-pressed', String(b.dataset.tool === state.tool));
+  $('tool-hint').textContent = state.t('tools.hint_' + state.tool);
+  $('map').dataset.tool = state.tool;
+}
+
+// Weather tool: charts for the clicked point only; the simulation's point is not touched.
+function pickWeather(lngLat) {
+  const { lng: lon, lat } = lngLat;
+  if (state.ensCtrl) state.ensCtrl.abort();
+  const ctrl = new AbortController();
+  state.ensCtrl = ctrl;
+  state.ens = null;
+  if (!state.wxMarker) state.wxMarker = new ml.Marker({ color: '#2bd4e0' });
+  state.wxMarker.setLngLat([lon, lat]).addTo(state.map);
+  $('wx-where').textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+  showEnsemble(lat, lon, ctrl.signal);
+}
+
+// Ensemble meteogram of the clicked point (a failure here never stops the point weather or the simulation).
+async function showEnsemble(lat, lon, signal) {
+  $('wx-charts').replaceChildren();
+  $('wx-caption').textContent = state.t('ens.loading');
+  $('wx-dock').hidden = false;
+  try {
+    const data = await getEnsemble(lat, lon, { signal });
+    if (signal.aborted) return;
+    state.ens = { data, model: ENSEMBLE_MODELS[0] };
+    renderEnsemble();
+  } catch (err) {
+    if (signal.aborted) return;
+    console.warn(err);
+    $('wx-caption').textContent = state.t('ens.error');
+  }
+}
+
+// The charts of the dock, one under the other. v = variable of the answer; colour index 0 orange, 1 cyan; dp = decimals shown.
+const WX_CHARTS = [
+  { title: 'chart_temp', legend: ['leg_temp', 'leg_dew'], groups: [{ v: 'temperature_2m', unit: '°C', dp: 1 }, { v: 'dew_point_2m', unit: '°C', dp: 1 }] },
+  { title: 'chart_wind', zero: true, legend: ['leg_wind', 'leg_gust'], groups: [{ v: 'wind_speed_10m', unit: 'km/h', dp: 0 }, { v: 'wind_gusts_10m', unit: 'km/h', dp: 0 }] },
+  { title: 'chart_pressure', legend: ['leg_pressure'], groups: [{ v: 'pressure_msl', unit: 'hPa', dp: 0 }] },
+  { title: 'chart_rain', legend: ['leg_rain_short'], groups: [{ v: 'precipitation', bars: true, colour: 1, unit: 'mm/h', dp: 1 }] },
+];
+
+function renderEnsemble() {
+  const { data } = state.ens;
+  const box = $('wx-charts');
+  box.replaceChildren();
+  state.wxCharts = [];
+  for (const c of WX_CHARTS) {
+    const title = state.t('ens.' + c.title);
+    const shape = chartShape(data.time, c.groups.map((g) => ({ members: data.members[g.v], bars: g.bars, colour: g.colour })), { zero: c.zero, now: Date.now() });
+    const svg = drawChart(document, shape, title);
+    const sec = el('section', undefined, 'wx-chart');
+    sec.append(el('h3', title), svg,
+      drawLegend(document, c.legend.map((k, i) => ({ group: c.groups[i].colour ?? i, label: state.t('ens.' + k) }))));
+    box.append(sec);
+    const chart = { c, shape, svg };
+    state.wxCharts.push(chart);
+    const move = (ev) => {
+      const r = svg.getBoundingClientRect();
+      if (r.width > 0) showHour(hourAt(shape, (ev.clientX - r.left) / r.width * shape.width));
+    };
+    svg.addEventListener('pointermove', move);
+    svg.addEventListener('pointerdown', move);
+    svg.addEventListener('pointerleave', () => showHour(idleHour()));
+  }
+  $('wx-caption').textContent = state.t('ens.caption', { n: data.count });
+  showHour(idleHour());
+}
+
+// The hour shown when the pointer is away: the one we are in now, or the first one.
+function idleHour() {
+  const time = state.ens.data.time;
+  let best = 0;
+  for (let i = 1; i < time.length; i++) if (Math.abs(time[i] - Date.now()) < Math.abs(time[best] - Date.now())) best = i;
+  return best;
+}
+
+// Cursor line on every chart and the values of that hour in the readout above them.
+function showHour(i) {
+  if (!state.ens || !state.wxCharts) return;
+  const nf = (dp) => new Intl.NumberFormat(formatLocale(state.lang), { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  const when = new Intl.DateTimeFormat(formatLocale(state.lang), { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' });
+  const grid = el('div', undefined, 'grid');
+  for (const { c, shape, svg } of state.wxCharts) {
+    setCursor(svg, shape, i);
+    readAt(shape, i).forEach((r, k) => {
+      const g = c.groups[k], f = nf(g.dp);
+      const item = el('div', undefined, 'item');
+      item.append(el('span', state.t('ens.' + c.legend[k]), 'muted'), el('strong', f.format(r.p50)),
+        el('span', `(${f.format(r.p10)}–${f.format(r.p90)})`, 'muted'));
+      grid.append(item);
+    });
+  }
+  $('wx-readout').replaceChildren(el('div', `${when.format(new Date(state.ens.data.time[i]))} UTC`, 'when'), grid);
+}
+
+function closeWeather() {
+  if (state.ensCtrl) state.ensCtrl.abort();
+  state.ens = null;
+  state.wxCharts = null;
+  $('wx-dock').hidden = true;
+  if (state.wxMarker) state.wxMarker.remove();
 }
 
 function renderPointInfo() {
@@ -866,7 +986,10 @@ async function init() {
   });
   state.map.addControl(new ml.NavigationControl({ visualizePitch: true }), 'top-right');
   state.map.addControl(new ml.ScaleControl({ unit: 'metric' }), 'bottom-left');
-  state.map.on('click', (ev) => pickPoint(ev.lngLat));
+  state.map.on('click', (ev) => (state.tool === 'weather' ? pickWeather(ev.lngLat) : pickPoint(ev.lngLat)));
+  for (const b of document.querySelectorAll('#map-tools .tool')) b.addEventListener('click', () => setTool(b.dataset.tool));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.tool !== DEFAULT_TOOL) setTool(DEFAULT_TOOL); });
+  $('wx-close').addEventListener('click', closeWeather);
   state.map.on('error', (ev) => console.warn('Map:', ev && ev.error && ev.error.message));
   state.map.once('load', () => {
     $('view3d').disabled = !state.terrain;

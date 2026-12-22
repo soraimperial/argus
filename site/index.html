@@ -71,6 +71,31 @@
   </aside>
   <div class="map-area">
     <div id="map" class="map" aria-label="Map"></div>
+    <div id="map-tools" class="map-tools" role="toolbar" data-i18n-aria-label="tools.title" aria-label="Map tools">
+      <button type="button" class="tool" data-tool="weather" aria-pressed="true" data-i18n-title="tools.weather">&#9729;</button>
+      <button type="button" class="tool" data-tool="ignition" aria-pressed="false" data-i18n-title="tools.ignition">&#9650;</button>
+    </div>
+    <p id="tool-hint" class="tool-hint" role="status"></p>
+    <aside id="wx-dock" class="wx-dock" hidden aria-labelledby="wx-title">
+      <div class="wx-head">
+        <strong id="wx-title" data-i18n="ens.title">Ensemble forecast</strong>
+        <button id="wx-close" type="button" class="wx-close" data-i18n-title="ens.close" data-i18n-aria-label="ens.close">&times;</button>
+      </div>
+      <p id="wx-where" class="muted small"></p>
+      <div class="wx-tabs">
+        <button type="button" disabled data-i18n="ens.tab_meteograms">Meteograms</button>
+        <button type="button" aria-pressed="true" data-i18n="ens.tab_ensembles">Ensembles</button>
+      </div>
+      <div class="wx-models">
+        <button type="button" aria-pressed="true">ECMWF</button>
+        <button type="button" disabled>GFS</button>
+        <button type="button" disabled>ICON</button>
+      </div>
+      <div id="wx-readout" class="wx-readout" aria-live="off"></div>
+      <div id="wx-charts" class="wx-charts"></div>
+      <p id="wx-caption" class="muted small" role="status"></p>
+      <p class="muted small" data-i18n="weather.credit">Weather data by Open-Meteo.com</p>
+    </aside>
     <section id="fire-box" class="fire-box docked" aria-labelledby="behaviour-title" hidden>
       <div id="box-head" class="box-head">
         <strong id="behaviour-title"></strong>

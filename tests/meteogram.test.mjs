@@ -1,0 +1,152 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { niceTicks, chartShape, drawChart, drawLegend, hourAt, xOfHour, readAt, setCursor } from '../site/js/meteogram.js';
+
+const H = 3600000;
+const T0 = Date.UTC(2026, 11, 22, 0);
+const time = Array.from({ length: 49 }, (_, i) => T0 + i * H);
+const members = Array.from({ length: 5 }, (_, m) => time.map((_, i) => 10 + m + i * 0.1));
+const dew = members.map((m) => m.map((v) => v - 6));
+const rain = Array.from({ length: 5 }, (_, m) => time.map((_, i) => (i % 6 === 0 ? m * 0.5 : 0)));
+
+test('niceTicks gives round steps covering the range', () => {
+  assert.deepEqual(niceTicks(0, 10, 5), [0, 2, 4, 6, 8, 10]);
+  assert.deepEqual(niceTicks(-3, 3, 6), [-3, -2, -1, 0, 1, 2, 3]);
+  assert.deepEqual(niceTicks(0.1, 0.5, 4), [0.1, 0.2, 0.3, 0.4, 0.5]);
+  assert.ok(niceTicks(5, 5).length >= 2);
+  assert.throws(() => niceTicks(2, 1), RangeError);
+  assert.throws(() => niceTicks(NaN, 1), RangeError);
+});
+
+test('a line group has one line per member, two bands, a median; day ticks and now', () => {
+  const s = chartShape(time, [{ members }], { now: T0 + 5 * H });
+  const g = s.groups[0];
+  assert.equal(g.members.length, 5);
+  assert.equal(g.bands.length, 2);
+  assert.match(g.median, /^M[\d.]+,[\d.]+L/);
+  assert.deepEqual(s.xTicks.map((t) => t.label), ['22/12', '23/12', '24/12']);
+  assert.ok(s.nowX > s.plot.x0 && s.nowX < s.plot.x1);
+  assert.ok(s.yTicks.length >= 3);
+});
+
+test('two groups share one axis; the colder one sits lower', () => {
+  const s = chartShape(time, [{ members }, { members: dew }]);
+  assert.equal(s.groups.length, 2);
+  const first = (d) => Number(d.match(/^M[\d.]+,([\d.]+)/)[1]);
+  assert.ok(first(s.groups[1].median) > first(s.groups[0].median));
+});
+
+test('points stay inside the plot area and higher values sit higher', () => {
+  const s = chartShape(time, [{ members }]);
+  const ys = [...s.groups[0].members.join('').matchAll(/,(-?[\d.]+)/g)].map((m) => Number(m[1]));
+  assert.ok(ys.every((y) => y >= s.plot.y0 && y <= s.plot.y1));
+  const first = (d) => Number(d.match(/^M[\d.]+,([\d.]+)/)[1]);
+  assert.ok(first(s.groups[0].members[4]) < first(s.groups[0].members[0]));
+});
+
+test('a bar group draws bars from the bottom, starts the axis at zero, skips empty hours', () => {
+  const s = chartShape(time, [{ members: rain, bars: true }]);
+  assert.equal(s.range[0], 0);
+  const bars = s.groups[0].bars;
+  assert.ok(bars.length > 0 && bars.length < 2 * time.length);
+  for (const b of bars) {
+    assert.ok(b.y >= s.plot.y0 && Math.abs(b.y + b.h - s.plot.y1) < 0.2);
+    assert.ok(b.h > 0);
+  }
+  assert.ok(bars.some((b) => b.cls === 'p90') && bars.some((b) => b.cls === 'p50'));
+});
+
+test('all-dry rain still draws an axis and no bars', () => {
+  const dry = [time.map(() => 0), time.map(() => 0)];
+  const s = chartShape(time, [{ members: dry, bars: true }]);
+  assert.equal(s.groups[0].bars.length, 0);
+  assert.ok(s.yTicks.length >= 2);
+});
+
+test('zero axis starts at zero; "now" outside the forecast is dropped', () => {
+  const s = chartShape(time, [{ members: rain }], { zero: true, now: T0 - H });
+  assert.equal(s.range[0], 0);
+  assert.equal(s.nowX, null);
+});
+
+test('flat data does not divide by zero', () => {
+  const flat = [time.map(() => 5), time.map(() => 5)];
+  const s = chartShape(time, [{ members: flat }]);
+  assert.ok(!s.groups[0].median.includes('NaN') && !s.groups[0].median.includes('Infinity'));
+});
+
+test('bad input is refused', () => {
+  assert.throws(() => chartShape([T0], [{ members }]), RangeError);
+  assert.throws(() => chartShape(time, []), RangeError);
+  assert.throws(() => chartShape(time, null), RangeError);
+  assert.throws(() => chartShape(time, [{ members: [members[0]] }]), RangeError);
+  assert.throws(() => chartShape(time, [{ members: [members[0], [1, 2]] }]), RangeError);
+  assert.throws(() => chartShape(null, [{ members }]), RangeError);
+});
+
+// A tiny stand-in for the browser document: records elements, attributes and text.
+function fakeDoc() {
+  const make = (name) => ({ name, attrs: {}, kids: [], className: '', textContent: '',
+    setAttribute(k, v) { this.attrs[k] = v; }, append(...c) { this.kids.push(...c); } });
+  return { createElementNS: (ns, name) => { assert.equal(ns, 'http://www.w3.org/2000/svg'); return make(name); }, createElement: make };
+}
+
+test('drawChart builds svg nodes with the title as text, never markup', () => {
+  const svg = drawChart(fakeDoc(), chartShape(time, [{ members }, { members: dew }], { now: T0 + H }), 'Temperature <b>x</b>');
+  assert.equal(svg.name, 'svg');
+  assert.equal(svg.attrs['aria-label'], 'Temperature <b>x</b>');
+  assert.ok(!svg.kids.some((k) => k.name === 'title'));
+  const paths = svg.kids.filter((k) => k.name === 'path');
+  assert.equal(paths.filter((p) => p.attrs.class === 'member g0').length, 5);
+  assert.equal(paths.filter((p) => p.attrs.class === 'median g1').length, 1);
+  assert.ok(svg.kids.some((k) => k.attrs.class === 'now'));
+});
+
+test('drawChart draws bars as rect nodes', () => {
+  const svg = drawChart(fakeDoc(), chartShape(time, [{ members: rain, bars: true }]), 'Rain');
+  assert.ok(svg.kids.some((k) => k.name === 'rect' && k.attrs.class.startsWith('bar p50')));
+});
+
+test('hourAt finds the nearest hour and clamps outside the plot', () => {
+  const s = chartShape(time, [{ members }]);
+  assert.equal(hourAt(s, s.plot.x0 - 50), 0);
+  assert.equal(hourAt(s, s.plot.x1 + 50), time.length - 1);
+  const mid = (s.plot.x0 + s.plot.x1) / 2;
+  assert.equal(hourAt(s, mid), 24);
+  for (const i of [0, 7, 30, 48]) assert.equal(hourAt(s, xOfHour(s, i)), i);
+});
+
+test('xOfHour refuses hours outside the forecast', () => {
+  const s = chartShape(time, [{ members }]);
+  assert.throws(() => xOfHour(s, -1), RangeError);
+  assert.throws(() => xOfHour(s, 49), RangeError);
+  assert.throws(() => xOfHour(s, 1.5), RangeError);
+});
+
+test('readAt gives the spread of every group at that hour', () => {
+  const s = chartShape(time, [{ members }, { members: dew }]);
+  const r = readAt(s, 10);
+  assert.equal(r.length, 2);
+  assert.ok(r[0].min <= r[0].p10 && r[0].p10 <= r[0].p50 && r[0].p50 <= r[0].p90 && r[0].p90 <= r[0].max);
+  assert.ok(Math.abs(r[0].p50 - r[1].p50 - 6) < 1e-9);
+  assert.throws(() => readAt(s, 99), RangeError);
+});
+
+test('the cursor line moves and hides', () => {
+  const s = chartShape(time, [{ members }]);
+  const svg = drawChart(fakeDoc(), s, 'T');
+  svg.querySelector = (sel) => svg.kids.find((k) => k.attrs.class === sel.slice(1));
+  setCursor(svg, s, 12);
+  const line = svg.querySelector('.cursor');
+  assert.equal(line.attrs.visibility, 'visible');
+  assert.equal(Number(line.attrs.x1), xOfHour(s, 12));
+  setCursor(svg, s, null);
+  assert.equal(line.attrs.visibility, 'hidden');
+});
+
+test('legend is made of text nodes with a colour class per group', () => {
+  const row = drawLegend(fakeDoc(), [{ group: 0, label: 'Temp <i>' }, { group: 1, label: 'Dew' }]);
+  assert.equal(row.kids.length, 2);
+  assert.equal(row.kids[0].kids[0].className, 'swatch g0');
+  assert.equal(row.kids[0].kids[1].textContent, 'Temp <i>');
+});

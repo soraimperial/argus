@@ -56,6 +56,32 @@
     "compass": "N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW",
     "arrow_note": "Letters: where the wind comes from. Arrow: where it blows to."
   },
+  "tools": {
+    "title": "Map tools",
+    "weather": "Weather tool: click a point for its forecast charts",
+    "ignition": "Ignition tool: click where a fire starts, then run the simulation",
+    "hint_weather": "Weather: click a point. Esc returns here.",
+    "hint_ignition": "Ignition: click where the fire starts. Esc for Weather."
+  },
+  "ens": {
+    "leg_rain_short": "Rain",
+    "title": "Ensemble forecast",
+    "close": "Close",
+    "tab_meteograms": "Meteograms",
+    "tab_ensembles": "Ensembles",
+    "chart_temp": "Temperature and dew point at 2 m, °C",
+    "chart_wind": "Wind at 10 m, km/h",
+    "chart_pressure": "Pressure at sea level, hPa",
+    "chart_rain": "Precipitation, mm per hour",
+    "leg_temp": "Temperature",
+    "leg_dew": "Dew point",
+    "leg_wind": "Wind speed",
+    "leg_gust": "Gusts",
+    "leg_pressure": "Pressure",
+    "caption": "ECMWF ensemble · {n} members · UTC",
+    "loading": "Getting the ensemble forecast…",
+    "error": "Could not get the ensemble forecast for this point."
+  },
   "results": {
     "picture_title": "The fire",
     "north_up": "North is up.",
