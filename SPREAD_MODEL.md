@@ -913,7 +913,8 @@ since a date when the ground was wet. Argus starts on the most recent 1 January 
 equator) with the start-up values of the official code, FFMC 85, DMC 6 and DC 15. The date is a choice
 of Argus for temperate climates, not a published rule; the report asks only that the deeper codes
 start once the ground is no longer frozen (Appendix C). Hourly temperature, humidity, 10 m wind and
-rain come from the Open-Meteo Historical Forecast API, which is model output, not station
+rain come from the Open-Meteo Historical Forecast API (the last weeks of a later visit from its
+Forecast API; see WEATHER.md 4.1), which is model output, not station
 observations (always one named model per calculation, ICON by default; the Fire tab can show the three side by
 side, see "Sensitivity to the rain" below). All points within a square of about 0.1° share one series. The browser saves the state
 of the moisture codes at the end of the last finished days and downloads only later days; a

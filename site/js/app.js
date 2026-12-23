@@ -5,12 +5,12 @@ import { findPictureDay, shiftDate } from './pictures.js';
 import { placeAt } from './countries.js';
 import { getForecast, currentHourIndex, cleanWeatherModel } from './weather.js';
 import { getEnsemble } from './ensemble.js';
-import { fwiWindow, FWI_NAMES } from './fwi-series.js';
+import { fwiWindow, fireHours, fireSources, withValues } from './fwi-series.js';
 import { getAir, alignAir } from './air.js';
 import { getModels, COMPARE_MODELS, ALL_MODELS, AROME_ID, cleanSelection, toggleModel, IPMA_FIRE_ID, FIRE_SOURCES, cleanFireSelection, toggleFireSource } from './models.js';
 import { getArome, addArome, getFire, alignFire } from './mf2.js';
 import { getConvection, convClass } from './convection.js';
-import { getHdw, alignHdw, hdwSources } from './hdw-series.js';
+import { getHdw, alignHdw } from './hdw-series.js';
 import { getPir, loadConcelhos, concelhoAt, pirFor, pirClassKey } from './pir.js';
 import { ensembleBlock, modelsBlock, fireBlock, convectionBlock, pirBlock, mergeBlocks, trimFrom, forecastStart, toCsv, csvFileName } from './report.js';
 import { cHainesClass } from './chaines.js';
@@ -21,7 +21,7 @@ import { gridElevation } from './elevation-load.js';
 import { gridLandcover } from './landcover.js';
 import { withIrrigated } from './irrigation.js';
 import { checkCrosswalk, checkCountries, checkFwiClasses } from './validate.js';
-import { getFireWeather } from './fwi-history.js';
+import { askFireWeather } from './fwi-history.js';
 import { fwiOfRun } from './fwi-class.js';
 import { MAP_LAYERS, layerPicture, fillKey, drawContours, drawPaths, fireThumbnail, PATH_COLOUR } from './mapview.js';
 import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
@@ -384,9 +384,10 @@ function loadTab() {
   ({ ensembles: loadEnsemble, fire: loadFire, meteograms: loadCompare, convection: loadConvection })[tab](state.wxPoint, state.ensCtrl.signal, state.wxBusy);
 }
 
-// The Fire tab object exists as soon as its loading starts; the tab is ready only when a model's weather has come.
+// The Fire tab object exists as soon as its loading starts; the tab is ready when any part of it has come.
 function fireReady() {
-  return state.fire && fireSeries() ? state.fire : null;
+  const f = state.fire;
+  return f && (f.pir || f.air || Object.keys(fireSeries().series).length) ? f : null;
 }
 
 // A failure in a tab never stops the point weather or the simulation.
@@ -437,19 +438,26 @@ async function loadConvection(p, signal, busy) {
 function fireAvailable() {
   const f = state.fire;
   if (!f) return COMPARE_MODELS;
-  const fs = fireSeries();
-  return [...COMPARE_MODELS.filter((m) => !f.failed.includes(m)), ...(fs && fs.series[IPMA_FIRE_ID] ? [IPMA_FIRE_ID] : [])];
+  return [...COMPARE_MODELS, ...(fireSeries().series[IPMA_FIRE_ID] ? [IPMA_FIRE_ID] : [])]; // a model that failed stays: a click asks again
 }
 
 async function fetchFireModel(f, m, signal) {
   if (f.windows[m] || f.loading.includes(m) || f.failed.includes(m)) return;
   f.loading.push(m);
   try {
-    const { rows } = await getFireWeather(f.p.lat, f.p.lon, { signal, model: m });
+    const { rows } = await askFireWeather(f.p.lat, f.p.lon, { signal, model: m });
     f.windows[m] = fwiWindow(rows, Date.now());
   } catch (err) {
     if (!signal.aborted) { console.warn(`fire weather from ${m} not available:`, err); f.failed.push(m); }
   } finally { f.loading = f.loading.filter((x) => x !== m); }
+  refreshFire(f, signal);
+}
+
+// Draws the Fire tab again with what has come so far: called after each download, so that nothing waits for the rest.
+function refreshFire(f, signal) {
+  if (signal.aborted || state.fire !== f || state.wxTab !== 'fire' || !fireReady()) return;
+  renderModelButtons();
+  renderFire();
 }
 
 async function loadFire(p, signal, busy) {
@@ -457,19 +465,19 @@ async function loadFire(p, signal, busy) {
   state.fire = f;
   try {
     // The air quality and IPMA's indices are extras: if they fail or do not cover the hours, the model lines still show.
-    const airAsk = getAir(p.lat, p.lon, { signal }).catch((err) => { if (!signal.aborted) console.warn('air quality not available:', err); return null; });
-    const ipmaAsk = getFire(p.lat, p.lon, { signal }).catch((err) => { if (!signal.aborted) console.warn('IPMA fire indices not available:', err); return null; });
-    const hdwAsk = getHdw(p.lat, p.lon, { signal }).catch((err) => { if (!signal.aborted) console.warn('HDW not available:', err); return null; });
-    const pirAsk = loadPir(p, signal);
+    const extra = (name, label, ask) => ask.then((v) => { f[name] = v; if (v) refreshFire(f, signal); })
+      .catch((err) => { if (!signal.aborted) console.warn(`${label} not available:`, err); });
+    const extras = [
+      extra('air', 'air quality', getAir(p.lat, p.lon, { signal })),
+      extra('ipmaRaw', 'IPMA fire indices', getFire(p.lat, p.lon, { signal })),
+      extra('hdwRaw', 'HDW', getHdw(p.lat, p.lon, { signal })),
+      extra('pir', 'rural fire danger', loadPir(p, signal)),
+    ];
     const want = state.fireOn.filter((m) => m !== IPMA_FIRE_ID);
     await Promise.all((want.length ? want : [COMPARE_MODELS[2]]).map((m) => fetchFireModel(f, m, signal)));
     if (signal.aborted) return;
-    if (!Object.keys(f.windows).length) throw new Error('no weather model gave the fire weather');
-    f.air = await airAsk;
-    f.ipmaRaw = await ipmaAsk;
-    f.hdwRaw = await hdwAsk;
-    f.pir = await pirAsk;
-    if (!signal.aborted && state.wxTab === 'fire') { renderModelButtons(); renderFire(); }
+    await Promise.all(extras); // each has drawn itself; the report waits for all
+    if (!signal.aborted && !fireReady()) throw new Error('nothing came for the Fire tab');
   } catch (err) {
     if (signal.aborted) return;
     console.warn(err);
@@ -481,17 +489,17 @@ async function loadFire(p, signal, busy) {
 function clickFireSource(id) {
   const f = state.fire;
   if (!f || state.wxTab !== 'fire') return;
-  state.fireOn = toggleFireSource(state.fireOn, id, fireAvailable());
+  if (f.failed.includes(id)) { // ask again, and leave (or switch) it on
+    f.failed = f.failed.filter((m) => m !== id);
+    if (!state.fireOn.includes(id)) state.fireOn = toggleFireSource(state.fireOn, id, fireAvailable());
+  } else state.fireOn = toggleFireSource(state.fireOn, id, fireAvailable());
   store.save('fireModels', state.fireOn);
   const signal = state.ensCtrl.signal;
   const missing = state.fireOn.filter((m) => m !== IPMA_FIRE_ID && !f.windows[m] && !f.failed.includes(m));
   renderModelButtons();
   renderFire();
-  if (missing.length) {
-    Promise.all(missing.map((m) => fetchFireModel(f, m, signal))).then(() => {
-      if (state.fire === f && state.wxTab === 'fire' && !signal.aborted) { renderModelButtons(); renderFire(); }
-    });
-  }
+  for (const m of missing) fetchFireModel(f, m, signal); // each draws itself when it comes
+  if (missing.length) fireCaption(f);
 }
 
 // The charts of each tab, one under the other. v = variable; colour index 0 orange, 1 cyan, 2 green; dp = decimals shown.
@@ -693,20 +701,20 @@ function renderEnsemble() {
 // when they came and every index has at least one value.
 function fireSeries() {
   const f = state.fire;
-  const have = [COMPARE_MODELS[2], COMPARE_MODELS[0], COMPARE_MODELS[1]].filter((m) => f.windows[m]);
-  if (!have.length) return null;
-  const time = f.windows[have[0]].time;
-  const series = {};
-  for (const m of have) {
-    const w = f.windows[m], at = new Map(w.time.map((t, i) => [t, i]));
-    series[m] = Object.fromEntries(FWI_NAMES.map((n) => [n, time.map((t) => (at.has(t) ? w[n][at.get(t)] : null))]));
-  }
-  const ip = f.ipmaRaw ? alignFire(f.ipmaRaw, time) : null;
-  if (ip && FWI_NAMES.every((n) => ip[n].some(Number.isFinite))) series[IPMA_FIRE_ID] = ip;
-  // HDW: an extra of the models only (IPMA's indices have none). A source without it has a line of gaps.
-  const hdw = f.hdwRaw ? alignHdw(f.hdwRaw, time) : null;
-  for (const m of Object.keys(series)) series[m].hdw = (hdw && hdw[m]) || time.map(() => null);
+  const models = [COMPARE_MODELS[2], COMPARE_MODELS[0], COMPARE_MODELS[1]]; // ICON first
+  const first = models.find((m) => f.windows[m]);
+  const time = first ? f.windows[first].time : fireHours(Date.now());
+  const series = fireSources({ time, models, windows: f.windows, ipmaId: IPMA_FIRE_ID,
+    ipma: f.ipmaRaw ? alignFire(f.ipmaRaw, time) : null, hdw: f.hdwRaw ? alignHdw(f.hdwRaw, time) : null });
   return { time, series };
+}
+
+// The line under the charts: which models still load or did not answer; otherwise the sources shown.
+function fireCaption(f, shown = []) {
+  const names = (list) => list.map((m) => state.t(`fire.model_${m}`)).join(' · ');
+  const failed = f.failed.filter((m) => state.fireOn.includes(m));
+  $('wx-caption').textContent = f.loading.length ? state.t('fire.loading_fwi', { models: names(f.loading) })
+    : failed.length ? state.t('fire.busy', { models: names(failed) }) : shown.length ? state.t('fire.caption', { models: names(shown) }) : '';
 }
 
 const fireColour = (m) => ALL_MODELS.indexOf(m === IPMA_FIRE_ID ? AROME_ID : m); // IPMA shares the magenta of its AROME-PT line
@@ -753,24 +761,17 @@ function renderPir() {
 
 function renderFire() {
   const f = state.fire, fs = fireSeries();
-  if (!fs) return;
   let shown = FIRE_SOURCES.filter((m) => state.fireOn.includes(m) && fs.series[m]);
-  if (!shown.length) shown = [Object.keys(fs.series)[0]]; // the one chosen is still downloading: keep what is here
-  const specs = FIRE_VARS.map((c) => ({ title: `chart_${c.v}`, short: `short_${c.v}`, zero: true, v: c.v, legend: shown.map((m) => `model_${m}`),
-    groups: shown.map((m) => ({ v: c.v, model: m, dp: c.dp, colour: fireColour(m), dashed: m === IPMA_FIRE_ID })) }));
-  // The HDW chart only when a shown source has at least one value.
-  // A source without any value (IPMA, or a model that failed) has no line there; the readout shows a dash in its column.
-  const hdwShown = hdwSources(shown, fs.series);
-  if (hdwShown.length) {
-    specs.push({ title: 'chart_hdw', short: 'short_hdw', zero: true, v: 'hdw', legend: hdwShown.map((m) => `model_${m}`),
-      groups: hdwShown.map((m) => ({ v: 'hdw', model: m, dp: 0, colour: fireColour(m) })) });
-  }
+  if (!shown.length) shown = Object.keys(fs.series).slice(0, 1); // the one chosen is still downloading: keep what is here
+  // One chart per index and one for the HDW, each with the sources that have a value for it (IPMA has no HDW; a model's FWI may still be on its way).
+  const specs = [...FIRE_VARS, { v: 'hdw', dp: 0 }].map((c) => [c, withValues(shown, fs.series, c.v)]).filter(([, on]) => on.length)
+    .map(([c, on]) => ({ title: `chart_${c.v}`, short: `short_${c.v}`, zero: true, v: c.v, legend: on.map((m) => `model_${m}`),
+      groups: on.map((m) => ({ v: c.v, model: m, dp: c.dp, colour: fireColour(m), dashed: m === IPMA_FIRE_ID })) }));
   const air = f.air ? alignAir(f.air, fs.time) : null;
-  const names = shown.map((m) => state.t(`fire.model_${m}`)).join(' · ');
   renderCharts(air ? [...specs, AIR_CHART] : specs, 'fire', fs.time,
-    (g) => (g.model ? { values: fs.series[g.model][g.v], colour: g.colour, dashed: g.dashed } : { values: air[g.v], colour: g.colour, axis: g.axis }),
-    state.t('fire.caption', { models: names }));
-  if (f.loading.length) $('wx-caption').textContent = state.t('fire.loading');
+    (g) => (g.model ? { values: fs.series[g.model][g.v], colour: g.colour, dashed: g.dashed } : { values: air[g.v], colour: g.colour, axis: g.axis }), '');
+  if (!specs.length && !air) $('wx-readout').replaceChildren(); // only the danger class so far: no hour to read
+  fireCaption(f, withValues(shown, fs.series, 'fwi'));
   $('wx-air-credit').hidden = !air;
   renderPir();
   $('wx-ipma-credit').hidden = !shown.includes(IPMA_FIRE_ID);
@@ -827,7 +828,7 @@ function showHour(i) {
   const byModel = state.wxCharts.filter(({ c }) => c.groups[0].model !== undefined);
   const parts = [el('div', when1, 'when')];
   if (byModel.length) {
-    const models = byModel[0].c.groups.map((g) => g.model);
+    const models = [...new Set(byModel.flatMap(({ c }) => c.groups.map((g) => g.model)))]; // a source may be missing from some charts
     const table = el('div', undefined, `grid cmp cols${models.length}`);
     table.append(el('span', ''), ...models.map((m) => el('strong', state.t(`${state.wxNs}.model_${m}`), `c${fireColour(m)}`)));
     for (const { c, shape, svg } of byModel) {
@@ -1200,7 +1201,7 @@ async function startFwi(r) {
   const mine = { result: r, status: 'loading', run: null };
   state.fwi = mine;
   try {
-    const { rows } = await getFireWeather(r.origin.lat, r.origin.lon, { model: state.weatherModel });
+    const { rows } = await askFireWeather(r.origin.lat, r.origin.lon, { model: state.weatherModel });
     mine.run = fwiOfRun(state.fwiClasses.classes, rows, r.start, r.hours);
     mine.status = 'ok';
   } catch (err) {

@@ -217,6 +217,18 @@ test('fits: number of hotspots and size on the ground', () => {
   assert.equal(valid(s).length, 1);
 });
 
+test('known heat sites: hotspots all on a site neither start nor feed a fire; one outside keeps the whole group', () => {
+  const sites = [{ id: 'a', lon: LON0, lat: LAT0, radiusM: 500, place: '' }];
+  const run = (...steps) => valid(steps.reduce((s, spots, k) => trackStep(s, spots.map(([x, y]) => hs(x, y, k)), step(k), { sites }), newState()));
+  assert.equal(run([[0, 0], [300, 0]]).length, 0);
+  assert.equal(valid(trackStep(newState(), [hs(0, 0)], step(0))).length, 1, 'without the list it is a fire');
+  assert.equal(run([[0, 0], [900, 0]])[0].pixels.length, 2, 'a wildfire beside the site is followed');
+  const near = run([[900, 0]], [[0, 0]]);
+  assert.equal(near[0].pixels.length, 1, 'the site alone does not keep an old fire alive');
+  assert.equal(near[0].tEnd, step(0));
+  assert.equal(valid(trackAll([hs(0, 0)], newState(), { sites })).length, 0);
+});
+
 test('bad calls are refused', () => {
   assert.throws(() => trackStep(null, [], 0), TypeError);
   assert.throws(() => trackStep({ fires: [], nextId: 0 }, [], 0), TypeError);

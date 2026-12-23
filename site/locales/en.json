@@ -146,6 +146,8 @@
     "air_credit": "Air quality:",
     "air_provider": "CAMS ENSEMBLE data provider",
     "loading": "Getting the fire weather…",
+    "loading_fwi": "FWI still loading: {models}. The first visit to a place can take a minute.",
+    "busy": "No FWI from {models}: Open-Meteo is busy or did not answer. Click the model to try again.",
     "error": "Could not get the fire weather for this point.",
     "caption": "FWI2025 · {models} · UTC",
     "chart_fwi": "FWI",

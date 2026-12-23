@@ -68,7 +68,7 @@ take a few seconds. The PDF is made by the browser's own print function.
 | Ensembles | Open-Meteo Ensemble API | ECMWF IFS ensemble, 51 members | Up to 7 days |
 | Meteograms, Convection, run weather | Open-Meteo Forecast API | ECMWF IFS 0.25°, NCEP GFS, DWD ICON | Hourly, up to 7 days |
 | Meteograms (fourth model) | IPMA MF2 map service | AROME-PT (IPMA's AROME over Portugal) | Hourly, 48 hours, runs at 00 and 12 UTC |
-| Fire weather | Open-Meteo Historical Forecast API | ICON, ECMWF IFS 0.25° or GFS, one named model per line (4.1) | Hourly, from the season start |
+| Fire weather | Open-Meteo Historical Forecast API; Forecast API for the last 85 days (4.1) | ICON, ECMWF IFS 0.25° or GFS, one named model per line (4.1) | Hourly, from the season start |
 | Hot-Dry-Windy index | Open-Meteo Forecast API | ECMWF IFS 0.25°, NCEP GFS, DWD ICON | Hourly, up to 7 days; surface values and six pressure levels (4.5) |
 | Rural fire danger (PIR) | IPMA open data (api.ipma.pt) and CAOP 2025 outlines (DGT) | IPMA's classes; outlines simplified from the CAOP | One class per municipality, three days (4.6) |
 | Air quality | Open-Meteo Air Quality API | Copernicus CAMS | PM10, PM2.5, carbon monoxide |
@@ -116,6 +116,17 @@ choice to the service, and the state of the moisture codes is kept separately fo
 index and one line per source, coloured as in the Meteograms tab, and a table of the values at the hour under the
 pointer. The tab opens with ICON alone; the buttons above the charts add ECMWF, GFS and IPMA's own values (4.1b). A
 model is downloaded, and its codes counted from the season start, only when its button is first switched on. The
+tab is drawn as soon as any part of it arrives (rural fire danger, HDW, air quality, IPMA's values or a model's FWI) and
+drawn again as each further part comes; the line under the charts names the models still loading or not answering.
+
+**Downloads.** The first visit to a square of 0.1° needs the hourly weather since the season start, from the Historical
+Forecast API. The free service processes one request at a time for each internet address, keeps at most five, waiting
+ones included, and refuses more with status 429 ("Too many concurrent requests"); a request given up by the browser keeps
+its place until the server has answered it (Open-Meteo, *API rate limiting*, and the source code of its queue). The
+season-long downloads are therefore asked strictly one after another, one that has started is always left to finish and
+its result saved, and a refused one is asked again after 5, 15 and 40 s. On later visits only the days after the saved
+state are downloaded; when these lie within the last 85 days they come from the Forecast API, a different server.
+The
 results page of a simulated fire uses the model chosen for the run (SPREAD_MODEL.md section 9.4).
 
 ### 4.1b IPMA's daily indices beside ours
@@ -535,6 +546,7 @@ formula and the classes are taken from Bugalho (2018) and from IPMA's guide.
 - DGT, Direção-Geral do Território. Carta Administrativa Oficial de Portugal, CAOP 2025 (Continente), open data;
   dgterritorio.gov.pt/cartografia/cartografia-tematica/caop (terms: dgterritorio.gov.pt/dados-abertos, read 22 December 2026).
 - IPMA. MF2 map service, mf2.ipma.pt: LSA SAF fire weather products and AROME-PT (point queries read December 2026).
+- Open-Meteo. *API rate limiting*. github.com/open-meteo/open-meteo, docs/api-rate-limiting.md (read 23 December 2026).
 - Mills and McCaw (2010), CAWCR Technical Report 20, as cited by IPMA (2021) and Bugalho (2018). (Not read.)
 - National Weather Service Louisville. *Env Parameters and Indices*. weather.gov/lmk/indices (read 22 December 2026).
 - Srock et al. (2018). The Hot-Dry-Windy Index: a new fire weather index. *Atmosphere* 9(7), 279.

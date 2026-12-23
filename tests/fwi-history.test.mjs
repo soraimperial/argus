@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runFwi } from '../site/js/fwi.js';
-import { getFireWeather, historyUrl, parseHistory, seasonStart, squareOf } from '../site/js/fwi-history.js';
+import { askFireWeather, getFireWeather, historyUrl, parseHistory, seasonStart, squareOf } from '../site/js/fwi-history.js';
 
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
@@ -108,4 +108,45 @@ test('an entry saved in the older form (no model in the key) is removed when the
   assert.equal(store.map.has('fwi.39.8,-8.1'), false);
   assert.equal(store.map.has('fwi.38.7,-9.1'), true);
   assert.equal(store.map.has('fwi.dwd_icon_seamless.39.8,-8.1'), true);
+});
+
+test('the season comes from the history server, the days after a saved state from the quick one', async () => {
+  const asked = [], store = memory();
+  for (const now of [Date.UTC(2026, 6, 1, 15), Date.UTC(2026, 6, 9, 15), Date.UTC(2026, 11, 1, 15)]) await getFireWeather(39.8, -8.1, { now, fetchImpl: server(asked), store });
+  assert.deepEqual(asked.map((u) => new URL(u).host), ['historical-forecast-api.open-meteo.com', 'api.open-meteo.com', 'historical-forecast-api.open-meteo.com']);
+  const limit = Date.UTC(2026, 11, 23), DAYS = 86400000, host = (days) => new URL(historyUrl({ lat: 39.8, lon: -8.1 }, limit - days * DAYS, limit, undefined, limit)).host;
+  assert.equal(host(85), 'api.open-meteo.com');
+  assert.equal(host(86), 'historical-forecast-api.open-meteo.com');
+});
+
+test('the page never has two downloads of the season at once, and never gives up one that has started', async () => {
+  const store = memory(), now = Date.UTC(2026, 6, 1, 15), ctrl = new AbortController();
+  let together = 0, most = 0, stopped = 0;
+  const asked = [];
+  const slow = async (url, { signal }) => {
+    asked.push(url); together += 1; most = Math.max(most, together);
+    signal.addEventListener('abort', () => { stopped += 1; });
+    await new Promise((r) => { setTimeout(r, 15); });
+    together -= 1;
+    return new Response(JSON.stringify(answer(url)));
+  };
+  const o = { now, store, fetchImpl: slow };
+  const first = askFireWeather(39.8, -8.1, { ...o, signal: ctrl.signal });
+  const waiting = askFireWeather(39.8, -8.1, { ...o, signal: ctrl.signal, model: 'ecmwf_ifs025' });
+  setTimeout(() => ctrl.abort(), 5); // another place is clicked
+  const elsewhere = [askFireWeather(41, -8, o), askFireWeather(41.02, -7.99, o)]; // two points of one square
+  await assert.rejects(waiting);
+  await first;
+  const [a, b] = await Promise.all(elsewhere);
+  assert.deepEqual(a.rows, b.rows);
+  assert.deepEqual([most, stopped, asked.length], [1, 0, 2]);
+  assert.equal(store.map.has('fwi.dwd_icon_seamless.39.8,-8.1'), true, 'the place left behind is saved for a return');
+});
+
+test('a refusal (429) is asked again until the server answers', async () => {
+  const now = Date.UTC(2026, 6, 1, 15);
+  let n = 0;
+  const busy = async (url) => { n += 1; return n < 3 ? new Response('{}', { status: 429 }) : new Response(JSON.stringify(answer(url))); };
+  assert.ok((await askFireWeather(39.8, -8.1, { now, store: memory(), fetchImpl: busy, waits: [1, 1] })).rows.length);
+  assert.equal(n, 3);
 });

@@ -107,3 +107,13 @@ simplified (about 500 m for Portugal and Spain, 2 km elsewhere).
 A crosswalk class may carry `"irrigable": true` (only a class that burns): the class mixes irrigated and rainfed land.
 A region may name a layer in its `fuel` entry, `"irrigated": "<layer id>"`: a WMS layer of a GeoServer whose
 `params.filter` (CQL) leaves only irrigated land drawn. Cells of an irrigable class under a drawn pixel do not burn.
+
+## Permanent heat sources: `regions/<id>/static-sites.json` (optional)
+
+Read by `site/js/static-sites.js`; a file with any problem is refused as a whole. Made by `tools/static-sites/build.mjs`. Fields:
+- `format` `"argus-static-sites"`, `version` 1, `name`, `source`, `period` (first and last day of the hotspots used).
+- `sites`: list of `{id, lon, lat, radiusM, days, months, kind, place}`. `radiusM` (up to 2000 m) is the circle that holds 95 % of the
+  site's hotspots, plus half a pixel; `days` and `months` count the different days and months on which it was seen; `kind` says what the site is, or is
+  `null` where that is not known; `place` is the municipality.
+
+The fire tracker leaves out a group of hotspots only when all of them lie on listed sites.

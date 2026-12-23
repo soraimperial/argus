@@ -146,6 +146,8 @@
     "air_credit": "Qualidade do ar:",
     "air_provider": "Fornecedor de dados CAMS ENSEMBLE",
     "loading": "A obter o índice meteorológico de incêndio…",
+    "loading_fwi": "FWI ainda a carregar: {models}. A primeira visita a um local pode demorar um minuto.",
+    "busy": "Sem FWI de {models}: o Open-Meteo está ocupado ou não respondeu. Clique no modelo para tentar de novo.",
     "error": "Não foi possível obter o índice meteorológico de incêndio deste ponto.",
     "caption": "FWI2025 · {models} · UTC",
     "chart_fwi": "FWI",

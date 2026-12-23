@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hdwUrl, parseHdw, alignHdw, hdwSources, HDW_MODELS, HDW_LEVELS } from '../site/js/hdw-series.js';
+import { hdwUrl, parseHdw, alignHdw, HDW_MODELS, HDW_LEVELS } from '../site/js/hdw-series.js';
+import { withValues } from '../site/js/fwi-series.js';
 import { hdw } from '../site/js/hdw.js';
 import { chartShape } from '../site/js/meteogram.js';
 
@@ -131,10 +132,8 @@ test('only sources with an HDW value go into the chart: a line with no value at 
   const time = Array.from({ length: 4 }, (_, i) => i * 3600000);
   const series = { dwd_icon_seamless: { hdw: [1, null, 3, 4] }, ecmwf_ifs025: { hdw: [null, null, null, null] }, ipma: { fwi: [1, 2, 3, 4], hdw: [null, null, null, null] }, gone: {} };
   const shown = ['dwd_icon_seamless', 'ecmwf_ifs025', 'ipma', 'gone', 'missing'];
-  assert.deepEqual(hdwSources(shown, series), ['dwd_icon_seamless']);
+  assert.deepEqual(withValues(shown, series, 'hdw'), ['dwd_icon_seamless']);
   // the chart refuses a line of nothing but gaps (this is why the sources are filtered) and draws one with some values
   assert.throws(() => chartShape(time, [{ values: series.ipma.hdw }], { zero: true }), RangeError);
-  assert.doesNotThrow(() => chartShape(time, hdwSources(shown, series).map((m) => ({ values: series[m].hdw })), { zero: true }));
-  assert.deepEqual(hdwSources(null, series), []);
-  assert.deepEqual(hdwSources(['a'], null), []);
+  assert.doesNotThrow(() => chartShape(time, withValues(shown, series, 'hdw').map((m) => ({ values: series[m].hdw })), { zero: true }));
 });

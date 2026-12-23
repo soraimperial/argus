@@ -12,6 +12,7 @@
 import { metresPerDegree } from './geo.js';
 import { alphaRegion, pointInPolygon, pointInRing, ringArea, ringLength, CELL_M, MAX_CELLS, PIXEL_HALF_M } from './alpha-shape.js';
 import { MAX_POINTS } from './delaunay.js';
+import { siteAt } from './static-sites.js';
 
 export const TRACK = Object.freeze({
   joinM: 1000, // a cluster within this distance of a fire's outline joins it; two fires this close merge
@@ -186,8 +187,10 @@ function makeFire(id, pixels, step) {
 /**
  * One time step (a 12 h window; `step` = its start in ms). hotspots: [{ lon, lat, time, frp?, confidence? }] of that window.
  * Returns a new state (the old one is not changed). Steps must be given in time order. `limits` can only be used to tighten `fits`.
+ * `sites` (from parseStaticSites): a group of hotspots that ALL lie on known permanent heat sources neither starts nor feeds a fire;
+ * one hotspot of the group outside them is enough to keep the whole group, so that a wildfire next to a factory is followed.
  */
-export function trackStep(state, hotspots, step, limits = {}) {
+export function trackStep(state, hotspots, step, { sites = [], ...limits } = {}) {
   const room = (px) => fits(px) && fits(px, limits);
   checkState(state);
   if (!Number.isFinite(step)) throw new TypeError('step must be a time in ms');
@@ -198,6 +201,7 @@ export function trackStep(state, hotspots, step, limits = {}) {
   let nextId = state.nextId;
   const touched = new Set();
   for (const group of clusters(pixels, TRACK.joinM)) {
+    if (sites.length && group.every((i) => siteAt(sites, pixels[i]))) continue;
     const cluster = makeFire(0, group.map((i) => pixels[i]), step);
     if (!room(cluster.pixels)) { // one step alone is past the limit: kept in the list with its reason, not outlined
       fires.push({ ...makeFire(nextId, cluster.pixels, step), valid: false, reason: 'too-large' });
@@ -248,7 +252,7 @@ export function trackStep(state, hotspots, step, limits = {}) {
 }
 
 /** Groups hotspots into 12 h steps (06 and 18 UTC) and runs them in time order from an empty state. Returns the final state. */
-export function trackAll(hotspots, state = newState()) {
+export function trackAll(hotspots, state = newState(), options = {}) {
   if (!Array.isArray(hotspots)) throw new TypeError('hotspots must be a list');
   const windows = new Map();
   for (const h of hotspots) {
@@ -257,7 +261,7 @@ export function trackAll(hotspots, state = newState()) {
     if (windows.has(key)) windows.get(key).push(h); else windows.set(key, [h]);
   }
   let s = state;
-  for (const key of [...windows.keys()].sort((a, b) => a - b)) s = trackStep(s, windows.get(key), key);
+  for (const key of [...windows.keys()].sort((a, b) => a - b)) s = trackStep(s, windows.get(key), key, options);
   return s;
 }
 

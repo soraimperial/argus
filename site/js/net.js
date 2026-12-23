@@ -17,7 +17,7 @@ export async function fetchJson(url, { timeoutMs = 15000, maxBytes = 5_000_000, 
       if (ctrl.signal.aborted) throw ctrl.signal.reason instanceof Error ? ctrl.signal.reason : new NetError('ABORTED', 'cancelled');
       throw new NetError('NETWORK', String((err && err.message) || err));
     }
-    if (!res.ok) throw new NetError('HTTP', `server answered ${res.status}`);
+    if (!res.ok) throw Object.assign(new NetError('HTTP', `server answered ${res.status}`), { status: res.status });
     const len = Number(res.headers.get('content-length'));
     if (len && len > maxBytes) throw new NetError('TOO_LARGE', `${len} bytes`);
     const text = await res.text();
