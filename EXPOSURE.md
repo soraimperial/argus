@@ -13,9 +13,10 @@ sources are joined, and what is still not known.**
 > |---|---|
 > | Joining the outlines of OpenStreetMap and Microsoft without duplicates (3.1) | Built as a tool (`tools/buildings/`); tried in three areas, checked against photographs in one |
 > | Joining the LiDAR building map of Portugal (3.2) | Built in the same tool; tried in three areas, not yet checked against photographs |
-> | Use and name of each building (3.3) | Planned; sources read (2.2, 2.3) |
+> | Use, name and capacity of each building (3.3) | Built as a tool for schools, tourism and OpenStreetMap; tried in three areas. Transport and the other sources of Table 3: planned |
+> | Energy sites: outlines of COS 2025 with the names of DGEG (3.8) | Built as a tool, for all mainland Portugal |
 > | Settlements: name, kind, extent, people (3.4) | Planned; sources read (2.4) |
-> | Building heights (3.5) | Planned; one source tested and rejected (4.4) |
+> | Building heights (3.5) | Planned; one source tested and rejected (4.6) |
 > | Buildings in three dimensions on the web page | Built with OpenStreetMap alone |
 > | Buildings and settlements reached by a simulated fire, by hour (3.6) | Planned |
 > | Roads that lead out of a settlement, and when a simulated fire cuts them (3.7) | Planned; sources listed (2.5) |
@@ -109,6 +110,11 @@ DGT's base map of buildings from the same survey (BDNC) is not published yet. It
 | Electricity: transformer stations | [E-REDES](https://e-redes.opendatasoft.com/explore/dataset/postos-transformacao-distribuicao/) | 72 434 | Point | Power, number of customers; direct | CC BY 4.0 |
 | Electricity: high-voltage network | DGT, [collection](https://ogcapi.dgterritorio.gov.pt/collections/srup_rede_eletrica) `srup_rede_eletrica` | 2 456 | Polygon | Voltage class, municipality; direct | Not confirmed |
 | Airports and aerodromes | [DGT](https://dados.gov.pt/pt/datasets/srup-aeroportos-e-aerodromos) | 36 | Polygon | Name. It is the area with building restrictions, not the runway | CC BY |
+| Solar plants; substations; hydroelectric; fossil fuel plants, as outlines | [COS 2025](https://dados.gov.pt/pt/datasets/carta-de-uso-e-ocupacao-do-solo-cos-serie-2-2018v4-2025v1), DGT land cover map, classes 1.4.1.2; 1.4.3.1; 1.4.1.1; 1.4.2.1 ([collection](https://ogcapi.dgterritorio.gov.pt/collections/cos2025v1)) | 622; 342; 96; 26 | Polygon | Class and area, no name; direct | CC BY |
+| Gas and oil pipelines | [DGT](https://dados.gov.pt/pt/datasets/srup-gasodutos-e-oleodutos) | Not counted | Area and line | Not checked | CC BY |
+| Places with explosives | [DGT](https://dados.gov.pt/pt/datasets/srup-instalacoes-com-produtos-explosivos) | Not counted | Not checked | Not checked | CC BY |
+| Telecommunications | [DGT](https://dados.gov.pt/pt/datasets/srup-telecomunicacoes) | Not counted | Point, line and area | Not checked | CC BY |
+| Listed monuments; buildings of public interest | DGT ([monuments](https://dados.gov.pt/pt/datasets/srup-imoveis-classificados), [buildings](https://dados.gov.pt/pt/datasets/srup-edificios-de-interesse-publico)) | Not counted | Point, line and area | Not checked | CC BY |
 | Prisons and juvenile centres | [DGT](https://dados.gov.pt/pt/datasets/srup-estabelecimentos-prisionais-e-tutelares-de-menores) | Not counted | Not checked | Not checked | CC BY |
 | Hospitals with an emergency service | [SNS Transparência](https://transparencia.sns.gov.pt/explore/dataset/caracterizacao-das-valencias-de-urgencia/) | 1 077 rows, several for each hospital | Point | Hospital, address, type of emergency service; direct | Not stated |
 | Waste water plants | [Agência Portuguesa do Ambiente](https://dados.gov.pt/pt/datasets/etars-da-diretiva-das-aguas-residuais-urbanas) | Not counted | Not checked | Location, capacity | Not stated |
@@ -185,6 +191,9 @@ The roads that leave a small village are mostly municipal. OpenStreetMap is ther
 
 ### 2.6 Sources examined and not used
 
+- [mapasPT](https://mapaspt.dgterritorio.gov.pt/mapa/mapaspt) (DGT): a viewer that shows most of DGT's layers together, useful to look at them. Its own server refuses requests from other sites. The same layers are open as
+  separate data sets, which are the ones listed in Table 3.
+
 - [Edifícios da Carta Militar Itinerária 1:500 000](https://dados.gov.pt/pt/datasets/edificios-da-carta-militar-itineraria-de-portugal-continental-a-escala-1-500-000) (Army, 2020): CC BY-NC, which
   forbids commercial use and cannot be combined with the ODbL; the scale is too small for single buildings; the service answered with an error.
 - [Rede de Distribuição Elétrica](https://dados.gov.pt/pt/datasets/tracado-e-georeferenciacao-da-rede-de-distribuicao-eletrica) (EDP, high voltage and substations): published through the city of Lisbon's
@@ -237,11 +246,22 @@ records some as buildings. They stay on the map with the use *parking*, and are 
 Microsoft with less than half of it seen by LiDAR) and at least half of it lies on a cemetery, a green area, water, a car park or a road of OpenStreetMap. Roads are lines there, so a half width of 2 to 5 m is assumed by class. Shapes in
 doubt are kept, and are to be counted apart.
 
-### 3.3 Use, name and capacity (planned)
+### 3.3 Use, name and capacity (built for schools, tourism and OpenStreetMap)
 
-A value is taken from the first of these that applies: the building's own OpenStreetMap value; an official polygon or point (Table 3) on the building;
-an OpenStreetMap point on the building; a plot (school, fire station) that contains the building. A point that falls on no building is attached to the
-nearest one only within a set distance, still to be chosen and tested, and is then marked as such. Official points carry their own statement of positional reliability where the
+This is a join by location. Each place (a school, a hotel) is compared with the outlines and attached by the first rule that fits; the rule is recorded with the value:
+
+| Rule | When |
+|---|---|
+| Outline | The place has an outline, and it is that building |
+| Plot | The place has an outline of land: every building with at least half of its area inside |
+| Inside | The place is a point inside the building |
+| Nearest | The place is a point at most 10 m from the building |
+| None | Nothing fits: it stays a point |
+| Unreliable | Several places with different postcodes share exactly the same point, so the position cannot be theirs; not attached |
+
+When a building holds several places, the one where people need most time comes first: care home, hospital, kindergarten, school, health centre, camp site, lodging, and then the others. An official name is preferred to that of
+OpenStreetMap when both are attached in the same way. Capacity is the sum over the places of the chosen use, and is given to a building only when the place is not a whole plot. A school or a hospital with several buildings appears in each, so places are counted from the
+list of places, not from the buildings. An outline smaller than 10 m² is a symbol, and is treated as a point. Official points carry their own statement of positional reliability where the
 source gives one. Large sites such as airports, quarries and solar plants stay as areas and are not turned into buildings.
 
 **From points to shapes.** Many sources give only a point. It is turned into a shape automatically, in this order:
@@ -273,6 +293,18 @@ It inherits every limit of the simulation (see [SPREAD_MODEL.md](SPREAD_MODEL.md
 
 The roads of OpenStreetMap form a network. For each settlement, the ways out are the roads that cross its edge and reach the main network. Two things are then read: whether there is more than one independent
 way out, and the earliest hour at which the simulated fire reaches each. Travel time, traffic, smoke and closed roads are not modelled, so the result shows roads that *could be cut*, never a road that is safe.
+
+### 3.8 Energy sites (built)
+
+COS 2025 has outlines without names; DGEG has names, power and licences, on outlines or on circles drawn around a point (2.2). They are joined by location, separately for each kind of plant:
+
+1. A DGEG shape belongs to every COS outline of the same kind that it touches; if it touches none, to the nearest one within 100 m. The limit was read from the data: 124 of the 166 solar plants with an operating licence lie within 100 m of a COS outline,
+   and only five more within 1 km.
+2. The COS outline stays, and receives the names. The installed power is given only when one plant with one value lies on it, because DGEG repeats or splits the value between the shapes of a plant.
+3. A DGEG outline that matches no COS outline is added, with its licence state. A circle is never used as an outline: without a match it stays a point.
+4. Wind turbines are points.
+
+No OpenStreetMap data is used, so this file is free of the share-alike condition of the ODbL.
 
 ## 4. Results so far
 
@@ -341,7 +373,41 @@ find such places only where OpenStreetMap has drawn them.
 In the centre of Loriga (7.70 to 7.68° W, 40.317 to 40.332° N) Overture's release of 16 December 2026 has 423 buildings: 405 from Microsoft and 18 from OpenStreetMap. Microsoft's own
 file of 12 November 2026 has 570, of which 150 have no counterpart in Overture; their median area is 128 m². The reason is not known.
 
-### 4.4 A height source that was rejected
+### 4.4 Uses attached
+
+**Table 10. Places attached to buildings, and buildings with a known use.**
+
+| | Loriga | Covilhã | Cova da Beira |
+|---|---|---|---|
+| Schools attached | 2 of 2 | 16 of 20 | 2 of 2 |
+| Hotels, rural tourism and camp sites attached | 8 of 8 | 11 of 11 | 4 of 4 |
+| Local accommodation attached | 28 of 34 | 87 of 146 | 6 of 10 |
+| Local accommodation with an unreliable position | 0 | 52 | 0 |
+| **Shapes with a known use** | **127 of 2 507 (5 %)** | **1 038 of 7 020 (15 %)** | **114 of 6 328 (2 %)** |
+
+The use of most buildings stays unknown, because OpenStreetMap marks them only as "building". Attached places have not been checked on the ground.
+
+**Table 11. Energy sites of mainland Portugal.**
+
+| Kind | COS outlines | with a DGEG name | DGEG outlines added | of which licensed to operate | Points |
+|---|---|---|---|---|---|
+| Solar | 622 | 240 | 372 | 46 | 37 |
+| Hydroelectric | 96 | 49 | 0 | — | 139 |
+| Thermal and cogeneration | 26 | 0 | 40 | 26 | 1 |
+| Wind | 4 | 3 | 0 | — | 2 886 |
+| Substations | 342 | — | — | — | — |
+
+The 240 solar plants with a name hold 6 637 of the 8 477 ha of solar plants in COS: the large ones are named, the small ones often are not. The 372 solar outlines that only DGEG has cover 9 727 ha, but only 57 ha of them are licensed to operate. Most are therefore
+probably plants not yet built, and they must not be shown as existing ones. The licence is not proof in the other direction: 96 of the 240 named plants have no operating licence recorded and yet are mapped as solar plants in COS.
+The outlines exist already, so no new classification of satellite images is needed for the plants in COS.
+
+### 4.5 Weight of the national map
+
+The three areas of Table 9 were cut into map squares (vector tiles, zoom 13). A shape takes 33 bytes, or 15 when packed. There are 1.72 shapes in the result for each LiDAR shape; scaled to the 4 166 655 LiDAR shapes of the country, this gives about
+7.2 million shapes, and a national map of about 230 MB, or 110 MB packed. The three areas are inland, so the figure is an estimate. A browser loads only the squares in view; the heaviest of the three areas has 58 KB packed. GitHub Pages allows
+[1 GB for a site and about 100 GB of traffic a month](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits).
+
+### 4.6 A height source that was rejected
 
 [Microsoft's global building density and height data](https://github.com/microsoft/buildings) (fourth quarter of 2023) give one mean height for each cell of 76 m on the Web Mercator grid (about 58 m on the ground at this latitude). In Loriga the median is 2.5 m and the highest value
 8.6 m; in the centre of Viseu 6 and 17 m; in Baixa, Lisbon, 8.6 and 19.5 m. The cells mix roofs, yards and streets, so the values are not heights of buildings and are not used.
@@ -350,7 +416,7 @@ file of 12 November 2026 has 570, of which 150 have no counterpart in Overture; 
 
 > **In plain words.** This is the shopping list. The first lines matter most, because they are places where people need more time to leave.
 
-**Table 10. Information without a sufficient open source, by priority.** "Needed" means a national list with positions and a licence that allows reuse.
+**Table 12. Information without a sufficient open source, by priority.** "Needed" means a national list with positions and a licence that allows reuse.
 
 | No. | Missing | Why it matters | What exists | Where it might be |
 |---|---|---|---|---|
@@ -361,12 +427,12 @@ file of 12 November 2026 has 570, of which 150 have no counterpart in Overture; 
 | M5 | **Shelters and meeting points** of village safety programmes | Where people are told to go | None found | ANEPC, municipalities |
 | M6 | Fire stations, police and civil protection | Services that must keep working | OpenStreetMap | ANEPC, GNR, PSP |
 | M7 | Whether a dwelling is lived in all year, in summer or not at all | Village population changes several times over in August | None found by building | INE (by area) |
-| M8 | Industry with dangerous substances, gas and fuel storage | Explosion, toxic smoke | Fuel stations only | Agência Portuguesa do Ambiente; DGEG |
+| M8 | Industry with dangerous substances | Explosion, toxic smoke | Fuel stations, places with explosives, pipelines (Table 3) | Agência Portuguesa do Ambiente |
 | M9 | Farms with animals | Animals cannot leave by themselves | None found | DGAV; IFAP |
-| M10 | Telecommunication masts | Loss of telephone and emergency networks | OpenStreetMap, not counted | ANACOM |
+| M10 | Telecommunication masts, all operators | Loss of telephone and emergency networks | DGT easements (Table 3), not yet read; OpenStreetMap, not counted | ANACOM |
 | M11 | Water supply: reservoirs, pumping, treatment | Water for people and for fire fighting | Waste water plants; water points | ERSAR; municipalities |
 | M12 | Heliports and aircraft bases | Fire fighting | Aerodromes | ANAC; ANEPC |
-| M13 | Listed monuments and museums | Heritage | OpenStreetMap | Património Cultural, I.P. |
+| M13 | Museums and archives | Heritage | Listed monuments (Table 3); OpenStreetMap | Património Cultural, I.P. |
 | M14 | Building material, roof and age | How a building resists | None found by building | INE (by area) |
 | M15 | Height of each building | Three dimensions; floors | LiDAR models (3.5), not processed | DGT |
 | M16 | Roads that can be used to leave: width, surface, dead ends, weight limits | Time to leave | OpenStreetMap, in part; national roads (Table 6) | Municipalities |
@@ -388,7 +454,7 @@ The last column names the body likely to hold the information. It does not mean 
 ## 7. Next steps
 
 1. Check the added LiDAR shapes against photographs, add the coast and a large city, and decide which kept parts belong to a neighbouring building (3.2).
-2. Attach uses, names and capacity (3.3), schools and tourism first, and count how many buildings stay unknown.
+2. Add transport and the other sources of Table 3, then build the whole country, one file for each theme, so that each can be used alone and keeps its own licence; as files for geographic information systems and as map squares for the web page.
 3. Build the settlements (3.4).
 4. Show the map on the web page, at world and regional level, and join it to the simulated fire (3.6).
 5. Process heights area by area (3.5).

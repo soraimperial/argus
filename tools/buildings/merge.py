@@ -282,7 +282,7 @@ def write_layer(ds, name, buildings, fields):
             value = round(b['plane'].area, 1) if field == 'area_m2' else b.get(field)
             if value is not None:
                 f.SetField(field, value)
-        f.SetGeometry(ogr.ForceToMultiPolygon(ogr.CreateGeometryFromWkb(shapely.to_wkb(b['geom']))))
+        f.SetGeometry(ogr.ForceToMultiPolygon(ogr.CreateGeometryFromWkb(shapely.to_wkb(clean(b['geom']) or b['geom']))))
         layer.CreateFeature(f)
     layer.CommitTransaction()
 

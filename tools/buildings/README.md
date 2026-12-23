@@ -33,10 +33,55 @@ The result is `loriga.gpkg`:
 
 The rules are in `merge.py`. The limit of 30 % is a choice of this tool; the counts for 10, 20 and 50 % are printed with the result.
 
+## Uses, names and capacity
+
+```
+python tools/buildings/fetch_uses.py sources/buildings loriga -7.73 40.28 -7.64 40.36
+python tools/buildings/uses.py sources/buildings loriga loriga
+python tools/buildings/test_uses.py
+```
+
+`fetch_uses.py` reads the lists of schools and tourist lodging for a box into `loriga-places.json`. `uses.py` attaches them, and the places of OpenStreetMap, to the buildings of `loriga.gpkg` and writes
+`loriga-uses.gpkg`; the last word is the name of the list, so one national list can serve every area. The first run takes some minutes, to take the places of the whole OpenStreetMap file out once (`osm-places.gpkg`).
+
+| Layer | Field | Meaning |
+|---|---|---|
+| `buildings` | `use`, `name` | empty = unknown |
+| | `capacity` | beds or guests |
+| | `use_src`, `use_how` | the source, and the rule by which it was attached (EXPOSURE.md 3.3) |
+| | `places` | number of places in the building |
+| `places` | `how`, `buildings` | the rule, and to how many buildings it was attached |
+
+## Energy sites, whole country
+
+```
+python tools/buildings/fetch_sites.py sources/buildings
+python tools/buildings/sites.py sources/buildings
+python tools/buildings/test_sites.py
+```
+
+The result is `energy-sites.gpkg` (method and numbers: EXPOSURE.md 3.8 and 4.4):
+
+| Layer | Content |
+|---|---|
+| `areas` | outlines of COS 2025 (`src` = `cos`) with the plants of DGEG on them, then the outlines that only DGEG has (`dgeg`) |
+| `points` | every wind turbine, and plants without an outline |
+| `dgeg` | the outlines of DGEG as published |
+
+`operating` is 1 when DGEG records an operating licence and 0 when it does not; empty = no DGEG plant there. A shape with `src` = `dgeg` and `operating` = 0 is probably not built. `plants` counts the plants on an outline, and
+`parts` the outlines that share a plant, whose `power_kva` is that of the whole plant.
+
+## Sources
+
 | Source | Licence | Credit |
 |---|---|---|
 | [Microsoft GlobalMLBuildingFootprints](https://github.com/microsoft/GlobalMLBuildingFootprints), index of 12 November 2026 | CDLA Permissive 2.0, as stated in its repository | Microsoft |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright), daily file of Portugal by [Geofabrik](https://download.geofabrik.de/europe/portugal.html) | ODbL 1.0 | © OpenStreetMap contributors |
 | [Mapa de Construções LiDAR 2024](https://dados.gov.pt/pt/datasets/mapa-de-construcoes-lidar-2024) | CC BY | Direção-Geral do Território |
+| Schools, `RedeEscolar_mapa` | not stated: not to be published until it is known | `agse.esri` |
+| [Hotels](https://dados.gov.pt/pt/datasets/empreendimentos-turisticos-existentes-6) | CC BY | Turismo de Portugal |
+| Local accommodation | not confirmed: not to be published until it is known | Turismo de Portugal |
+| [COS 2025](https://dados.gov.pt/pt/datasets/carta-de-uso-e-ocupacao-do-solo-cos-serie-2-2018v4-2025v1) | CC BY | Direção-Geral do Território |
+| Energy plants, DGEG | CC BY for wind; the others not confirmed | Direção-Geral de Energia e Geologia |
 
 A file that contains OpenStreetMap data is shared under the ODbL.
