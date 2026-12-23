@@ -22,6 +22,7 @@ import { gridLandcover } from './landcover.js';
 import { withIrrigated } from './irrigation.js';
 import { checkCrosswalk, checkCountries, checkFwiClasses } from './validate.js';
 import { askFireWeather } from './fwi-history.js';
+import { createWeatherMaps } from './synoptic-view.js';
 import { fwiOfRun } from './fwi-class.js';
 import { MAP_LAYERS, layerPicture, fillKey, drawContours, drawPaths, fireThumbnail, PATH_COLOUR } from './mapview.js';
 import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
@@ -109,6 +110,7 @@ function setLang(lang) {
   renderPointInfo();
   if (state.weather) renderWeather();
   if (state.wxPoint) loadTab();
+  if (state.weatherMaps) state.weatherMaps.render();
   renderTool();
   renderChoiceNotes();
   if (state.result) renderResult();
@@ -1542,6 +1544,10 @@ async function init() {
     $('view3d').disabled = !state.terrain;
     setTimeout(() => foldCredits(), CREDITS_MS);
     renderLayerList();
+    const dom = Object.fromEntries(Object.entries({ button: 'button', picker: 'picker', bar: 'bar', title: 'title', time: 'when', slider: 'slider', play: 'play',
+      back: 'back', next: 'next', key: 'key', status: 'status', close: 'close' }).map(([k, id]) => [k, $(`syn-${id}`)]));
+    state.weatherMaps = createWeatherMaps({ map: state.map, ml, dom, t: (...a) => state.t(...a), lang: () => state.lang });
+    state.weatherMaps.render();
     // A dated layer left switched on opens on its newest picture.
     for (const l of mapLayers()) {
       if (isDated(l) && state.map.getLayoutProperty(l.id, 'visibility') !== 'none') seekPicture(l, daysAgo(0), -1);

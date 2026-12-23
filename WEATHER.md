@@ -17,6 +17,7 @@ they do not tell you.**
 > | Convection tab: CAPE, CIN, clouds, lifted index, boundary layer, C-Haines (5) | Built |
 > | Fire tab: Hot-Dry-Windy index, hourly, three models (4.5) | Built |
 > | Fire tab: IPMA's rural fire danger (PIR) of the point's municipality (4.6) | Built |
+> | Weather maps: eleven map layers with a time slider (6) | Built |
 > | Report: CSV of the hourly values and a print page (1.1) | Built |
 
 > **How to read this document.** Each section opens with a short **In plain words** note. The equations after it
@@ -422,7 +423,7 @@ the sources read, and Argus values have not been compared with it.
 
 **4.5.5 Limitations.** No classes: the paper gives none, and a percentile climatology for Portugal is not available
 here. The product of two maxima is a screening number, not a physical rate; the authors state that it has no
-established physical meaning. Values are for a model grid cell, not a ridge or valley (section 6). The model of each
+established physical meaning. Values are for a model grid cell, not a ridge or valley (section 7). The model of each
 line is named on the chart, and ICON is shown first.
 
 
@@ -543,7 +544,74 @@ the maximum between 11.8 and 13.8.
 Argus does not compute it. The originals (Haines 1988; Mills and McCaw 2010) were not read for this document: the
 formula and the classes are taken from Bugalho (2018) and from IPMA's guide.
 
-## 6. Known limits of the weather panel
+## 6. Weather maps
+
+> **In plain words.** The button with the wavy lines opens a list of weather maps. One at a time is laid over the map, with
+> a slider for the hour and a play button that moves it forward, so that a front or a dry air mass can be followed as it
+> travels. Nothing is downloaded until a map is chosen.
+
+### 6.1 Data
+
+The maps are drawn from the ECMWF open data: IFS high-resolution forecast on a global 0.25° grid (about 25 km), and for the CAPE + CIN map from
+NCEP's GFS on a grid of the same size, because the ECMWF open data hold no CIN. Runs of 00 and 12 UTC are used, every 6 hours to 240 hours. The newest run whose last hour is published is used; the bar names it. The page reads the
+index of a forecast hour, which states the place of each field in the file, and asks only for those bytes. A field
+is 0.2 to 0.8 MB, so an hour of one map takes about 0.3 to 3 MB (run of 22 December 2026, 12 UTC). What was downloaded is kept
+in memory, up to 80 MB, so going back in time asks for nothing again.
+
+At most two downloads run together. When ECMWF's server fails or refuses, the official copy on Google Cloud is asked, and both once more after
+a pause; GFS is read from NOAA's bucket on Amazon Web Services. The browser's own store is not used for these requests, because Chrome
+serves one request for an address at a time from it.
+
+The files are GRIB2, with CCSDS 121.0-B packing at ECMWF and grouped second differences (template 5.3) at NCEP. They are unpacked in the browser by `site/js/grib2.js`. For seven fields of
+that run (500 hPa height, sea level pressure, 10 m wind component, CAPE, specific humidity at 850 hPa, precipitation and relative humidity at
+700 hPa) each of the 1 038 240 values was compared with the reading of GDAL (QGIS 4.4.0), and so were the CAPE and CIN of GFS (22 December 2026, 12 UTC, 30 hours): no value differs.
+
+### 6.2 Maps
+
+| Map | Colours | Lines and arrows |
+|---|---|---|
+| 500 hPa + pressure | Height of 500 hPa, dam | Sea level pressure every 4 hPa; highs and lows |
+| 850 hPa temperature | Temperature, °C | Wind at 850 hPa |
+| 700 and 850 hPa humidity | Relative humidity as ECMWF gives it, % | |
+| Jet stream | Wind speed at 300 hPa from 100 km/h | Wind at 300 hPa |
+| 10 m wind | Wind speed from 10 km/h | Wind at 10 m |
+| 2 m humidity | Relative humidity over water, %, equation 1 | |
+| CAPE | ECMWF's most unstable CAPE (`mucape`) from 25 J/kg, with the limits of IPMA's maps | |
+| CAPE + CIN | GFS CAPE of the most unstable air (layer "255-0 mb above ground"), same limits | GFS CIN of the same air in J/kg, as numbers: the strongest value of each square where CAPE is 25 J/kg or more and CIN is -25 J/kg or stronger |
+| Bulk shear | Equation 2, from 20 kt | Height of 500 hPa every 4 dam; wind at 10 m (black) and 500 hPa (white) |
+| C-Haines | Index of 5.3 in its four classes | |
+
+Relative humidity at 2 m uses the saturation vapour pressure e_w of the WMO guide (4.5), with temperature T and dew point T_d:
+
+    RH = 100 e_w(T_d) / e_w(T)                                                    (1)
+
+Bulk shear is the size of the difference between the wind vectors at 500 hPa and at 10 m, in knots:
+
+    S = 1.943844 sqrt((u500 - u10)^2 + (v500 - v10)^2)                            (2)
+
+C-Haines needs the dew point at 850 hPa, which the files do not hold. It is found from the specific humidity q and the
+pressure p = 850 hPa through the vapour pressure e, and the WMO formula solved for the temperature:
+
+    e = q p / (0.622 + 0.378 q),   x = ln(e / 6.112),   T_d = 243.12 x / (17.62 - x)    (3)
+
+### 6.3 Drawing
+
+Colours are bands with fixed limits, blended between the four nearest grid points. Contour lines come from marching squares on the grid points of the
+area on screen; when that area is large the points are thinned and each is the mean of those around it. Highs and lows are
+points above or below every other within 5 degrees. Arrows show the direction only and all have one length; colours give the speed.
+
+### 6.4 Limits of the maps
+
+- The grid is about 25 km: valleys, ridges and sea breezes are not resolved.
+- Over high ground the 850 hPa level lies below the surface, and ECMWF's values there are extrapolated.
+- CAPE and CIN describe moist rising air (thunderstorms). In hot, dry and well mixed air CAPE can be near zero although a fire's
+  column can grow; C-Haines (temperature fall and dryness between 850 and 700 hPa) is the map for that case.
+- The two CAPE maps come from different models and can disagree.
+- One forecast is shown, not an ensemble; beyond a few days its details are uncertain (2.1).
+- The Convection tab takes its CAPE from Open-Meteo; the most unstable CAPE of the maps is another definition and can be higher.
+- The meaning of each band is given by its limits. Only the C-Haines classes come from a published table (5.3).
+
+## 7. Known limits of the weather panel
 
 - **Point, not area.** Models run on grids of kilometres; a point on a ridge, in a valley or on the coast is
   represented by a grid cell, with its own height.
@@ -563,6 +631,8 @@ formula and the classes are taken from Bugalho (2018) and from IPMA's guide.
 - Bugalho, L. (2018). Temporal variability of the Haines index and its relationship with forest fire in Portugal.
   In: Viegas, D.X. (ed.), *Advances in Forest Fire Research 2018*, pp. 127–137. Imprensa da Universidade de
   Coimbra. doi:10.14195/978-989-26-16-506_12.
+- CCSDS. *Lossless Data Compression*, Recommended Standard 121.0-B (the packing of the ECMWF files).
+- ECMWF. *Open data*. ecmwf.int/en/forecasts/datasets/open-data (read 23 December 2026).
 - IPMA (2021). *Documentação produtos fogos IPMA, Multisites*, version 2021-12-03, section 3.5 and table 2-5.
 - IPMA. *Perigo de Incêndio Rural (PIR) Continente*. ipma.pt/pt/riscoincendio/ (class names read 22 December 2026).
 - DGT, Direção-Geral do Território. Carta Administrativa Oficial de Portugal, CAOP 2025 (Continente), open data;

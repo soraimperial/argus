@@ -78,7 +78,24 @@
     <div id="map-tools" class="map-tools" role="toolbar" data-i18n-aria-label="tools.title" aria-label="Map tools">
       <button type="button" class="tool" data-tool="weather" aria-pressed="true" data-i18n-title="tools.weather">&#9729;</button>
       <button type="button" class="tool" data-tool="ignition" aria-pressed="false" data-i18n-title="tools.ignition">&#9650;</button>
+      <button id="syn-button" type="button" class="map-button" aria-pressed="false" aria-expanded="false" aria-controls="syn-picker" data-i18n-title="syn.button" data-i18n-aria-label="syn.button">&#8779;</button>
     </div>
+    <div id="syn-picker" class="syn-picker" hidden></div>
+    <section id="syn-bar" class="syn-bar" aria-labelledby="syn-title" hidden>
+      <div class="syn-row">
+        <strong id="syn-title"></strong>
+        <span id="syn-status" class="muted" role="status"></span>
+        <button id="syn-close" type="button" data-i18n-title="syn.close" data-i18n-aria-label="syn.close">&times;</button>
+      </div>
+      <div class="syn-row">
+        <button id="syn-back" type="button" data-i18n-title="syn.back" data-i18n-aria-label="syn.back">&lsaquo;</button>
+        <button id="syn-play" type="button">&#9654;</button>
+        <button id="syn-next" type="button" data-i18n-title="syn.next" data-i18n-aria-label="syn.next">&rsaquo;</button>
+        <input id="syn-slider" type="range" value="0" data-i18n-aria-label="syn.time">
+        <span id="syn-when"></span>
+      </div>
+      <div id="syn-key" class="syn-key"></div>
+    </section>
     <p id="tool-hint" class="tool-hint" role="status"></p>
     <aside id="wx-dock" class="wx-dock" hidden aria-labelledby="wx-title">
       <div class="wx-head">
