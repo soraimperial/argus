@@ -2,7 +2,8 @@
   "app": {
     "name": "Argus",
     "simulation_warning": "SIMULATION ≠ REALITY",
-    "independent": "Independent project, not affiliated with any agency. For learning and exploration only."
+    "independent": "Independent project, not affiliated with any agency. For learning and exploration only.",
+    "emergency": "In an emergency call 112."
   },
   "engine": {
     "error": {
@@ -58,11 +59,53 @@
     "arrow_note": "Letters: where the wind comes from. Arrow: where it blows to."
   },
   "tools": {
-    "title": "Map tools",
-    "weather": "Weather tool: click a point for its forecast charts",
-    "ignition": "Ignition tool: click where a fire starts, then run the simulation",
-    "hint_weather": "Weather: click a point. Esc returns here.",
-    "hint_ignition": "Ignition: click where the fire starts. Esc for Weather."
+    "title": "Map tools"
+  },
+  "tabs": {
+    "title": "Sections",
+    "subtitle": "Parts of this section",
+    "off": "Not built yet",
+    "unbuilt": "{name}: not built yet.",
+    "vigil": "Vigil",
+    "vigil_about": "Follow real fires",
+    "ignis": "Ignis",
+    "ignis_about": "Simulate fires",
+    "ignis_ignition": "Ignition",
+    "ignis_suppression": "Suppression",
+    "ignis_evacuation": "Evacuation",
+    "ignis_hazard": "Hazard",
+    "panorama": "Panorama",
+    "panorama_about": "Manage fuel",
+    "panorama_burn": "Prescribed fire",
+    "panorama_treatment": "Fuel treatment",
+    "indicia": "Indicia",
+    "indicia_about": "Read what a fire left behind",
+    "indicia_origin": "Origin",
+    "indicia_reconstruction": "Reconstruction",
+    "probatio": "Probatio",
+    "probatio_about": "How far to trust Argus",
+    "eyes": "Hundred Eyes",
+    "eyes_about": "Read the fire, a game",
+    "eyes_read": "Read",
+    "eyes_treat": "Treat",
+    "eyes_suppress": "Suppress"
+  },
+  "vigil": {
+    "title": "Fires",
+    "no_fires": "Live fires are not on the page yet.",
+    "weather": "Right-click the map for the weather of a point. On a touch screen, tap."
+  },
+  "credits": {
+    "title": "Credits",
+    "close": "Close",
+    "maps": "Maps and land",
+    "weather": "Weather",
+    "weather_text": "Open-Meteo.com (models of ECMWF, NOAA and DWD), ECMWF open data, NOAA/NCEP, IPMA, CAMS.",
+    "data_link": "Every source and its terms",
+    "program": "Program",
+    "program_text": "Argus, © 2026 Soraya Imperial. GNU Affero General Public License, version 3 or later.",
+    "code_link": "Source code",
+    "font": "Font: IBM Plex Mono, © 2017 IBM Corp., SIL Open Font License 1.1."
   },
   "syn": {
     "button": "Weather maps",

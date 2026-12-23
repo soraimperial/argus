@@ -34,10 +34,10 @@ const lineFeature = (coordinates, properties = {}) => ({ type: 'Feature', proper
 
 /**
  * dom: { button, picker, bar, title, time, slider, play, back, next, key, status, close }. t(key, values) and lang() give the words.
- * Returns { render } to be called when the language changes.
+ * Returns { render, setActive }: render is called when the language changes, setActive(false) takes the weather off the map until setActive(true).
  */
 export function createWeatherMaps({ map, ml, dom, t, lang, source = createSource(), radar = createRadar() }) {
-  const s = { id: null, run: null, step: 0, drawn: null, playing: false, ctrl: null, status: '', url: null, picture: 0, markers: [], timer: null, flat: true };
+  const s = { id: null, run: null, step: 0, drawn: null, playing: false, ctrl: null, status: '', url: null, picture: 0, markers: [], timer: null, flat: true, active: true };
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
   const when = (ms) => `${new Intl.DateTimeFormat(formatLocale(lang()), { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }).format(new Date(ms))} UTC`;
 
@@ -248,7 +248,7 @@ export function createWeatherMaps({ map, ml, dom, t, lang, source = createSource
 
   /** While the newest radar picture is on screen, looks for a newer one. */
   async function refreshRadar() {
-    const idle = () => s.id === RADAR && !s.playing && s.status !== 'syn.loading' && (s.run === null || s.step >= WINDOW);
+    const idle = () => s.active && s.id === RADAR && !s.playing && s.status !== 'syn.loading' && (s.run === null || s.step >= WINDOW);
     if (!idle() || document.hidden) return;
     const time = await radar.newest().catch(() => null);
     if (!idle()) return;
@@ -302,5 +302,19 @@ export function createWeatherMaps({ map, ml, dom, t, lang, source = createSource
   map.on('moveend', draw); // the picture is made for the area on screen, so it stays sharp when zoomed
 
   function render() { renderPicker(); renderBar(); if (s.drawn) draw(); }
-  return { render };
+
+  /** Another tab opened or closed over the weather: the chosen map and hour are kept and come back. */
+  function setActive(on) {
+    if (on === s.active) return;
+    s.active = on;
+    if (on) { if (s.id) { watch(s.id); show(); } return; }
+    s.playing = false;
+    if (s.ctrl) s.ctrl.abort();
+    clearInterval(s.timer);
+    clear();
+    dom.picker.hidden = true;
+    dom.button.setAttribute('aria-expanded', 'false');
+  }
+
+  return { render, setActive };
 }

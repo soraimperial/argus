@@ -230,3 +230,37 @@ test('on a tilted map the radar is hidden and the bar says so', async () => {
   assert.equal(p.dom.status.textContent, 'syn.radar_status');
   p.press('radar');
 });
+
+test('another tab: the weather leaves the map and comes back with the same map and hour', async () => {
+  const p = page();
+  p.press('z500');
+  await settle();
+  p.dom.next.fire('click');
+  await settle();
+  const [last] = p.loads.slice(-1), layers = p.map.layers.length;
+  assert.ok(layers > 0);
+  p.view.setActive(false);
+  assert.equal(p.map.layers.length, 0);
+  assert.equal(p.map.markers.size, 0);
+  assert.equal(p.dom.picker.hidden, true);
+  p.map.on_moveend();
+  p.view.render();
+  await settle();
+  assert.equal(p.map.layers.length, 0, 'moving the map or changing the language draws nothing');
+  p.view.setActive(true);
+  await settle();
+  assert.equal(p.map.layers.length, layers);
+  assert.deepEqual(p.loads.slice(-1)[0], last);
+});
+
+test('another tab while a map is loading or when none is chosen: nothing is drawn', async () => {
+  const p = page();
+  p.view.setActive(false);
+  p.view.setActive(true);
+  await settle();
+  assert.equal(p.loads.length, 0);
+  p.press('t850');
+  p.view.setActive(false);
+  await settle();
+  assert.equal(p.map.layers.length, 0);
+});

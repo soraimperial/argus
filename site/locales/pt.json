@@ -2,7 +2,8 @@
   "app": {
     "name": "Argus",
     "simulation_warning": "SIMULAÇÃO ≠ REALIDADE",
-    "independent": "Projeto independente, sem ligação a qualquer entidade. Apenas para aprendizagem e exploração."
+    "independent": "Projeto independente, sem ligação a qualquer entidade. Apenas para aprendizagem e exploração.",
+    "emergency": "Em caso de emergência, ligue 112."
   },
   "engine": {
     "error": {
@@ -58,11 +59,53 @@
     "arrow_note": "Letras: de onde vem o vento. Seta: para onde sopra."
   },
   "tools": {
-    "title": "Ferramentas do mapa",
-    "weather": "Ferramenta Meteorologia: clique num ponto para ver os gráficos da previsão",
-    "ignition": "Ferramenta Ignição: clique onde o fogo começa e execute a simulação",
-    "hint_weather": "Meteorologia: clique num ponto. Esc volta aqui.",
-    "hint_ignition": "Ignição: clique onde o fogo começa. Esc para Meteorologia."
+    "title": "Ferramentas do mapa"
+  },
+  "tabs": {
+    "title": "Secções",
+    "subtitle": "Partes desta secção",
+    "off": "Ainda por construir",
+    "unbuilt": "{name}: ainda por construir.",
+    "vigil": "Vigil",
+    "vigil_about": "Acompanhar fogos reais",
+    "ignis": "Ignis",
+    "ignis_about": "Simular fogos",
+    "ignis_ignition": "Ignição",
+    "ignis_suppression": "Supressão",
+    "ignis_evacuation": "Evacuação",
+    "ignis_hazard": "Perigosidade",
+    "panorama": "Panorama",
+    "panorama_about": "Gerir combustível",
+    "panorama_burn": "Fogo controlado",
+    "panorama_treatment": "Gestão de combustível",
+    "indicia": "Indicia",
+    "indicia_about": "Ler o que o fogo deixou",
+    "indicia_origin": "Origem",
+    "indicia_reconstruction": "Reconstituição",
+    "probatio": "Probatio",
+    "probatio_about": "Até onde confiar no Argus",
+    "eyes": "Cem Olhos",
+    "eyes_about": "Ler o fogo, um jogo",
+    "eyes_read": "Ler",
+    "eyes_treat": "Tratar",
+    "eyes_suppress": "Suprimir"
+  },
+  "vigil": {
+    "title": "Fogos",
+    "no_fires": "Os fogos reais ainda não estão na página.",
+    "weather": "Clique com o botão direito no mapa para ver a meteorologia de um ponto. Num ecrã tátil, toque."
+  },
+  "credits": {
+    "title": "Créditos",
+    "close": "Fechar",
+    "maps": "Mapas e território",
+    "weather": "Meteorologia",
+    "weather_text": "Open-Meteo.com (modelos do ECMWF, da NOAA e do DWD), dados abertos do ECMWF, NOAA/NCEP, IPMA, CAMS.",
+    "data_link": "Todas as fontes e as suas condições",
+    "program": "Programa",
+    "program_text": "Argus, © 2026 Soraya Imperial. GNU Affero General Public License, versão 3 ou posterior.",
+    "code_link": "Código-fonte",
+    "font": "Letra: IBM Plex Mono, © 2017 IBM Corp., SIL Open Font License 1.1."
   },
   "syn": {
     "button": "Mapas meteorológicos",

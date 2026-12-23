@@ -31,6 +31,7 @@ import { MAP_LAYERS, layerPicture, fillKey, drawContours, drawPaths, fireThumbna
 import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
 import { renderResults, CLASS_COLOURS } from './results.js';
 import { fetchJson } from './net.js';
+import { TABS, isBuilt, placeOf, toolFor } from './tabs.js';
 import * as store from './storage.js';
 
 const REGION = 'portugal';
@@ -62,8 +63,8 @@ function cleanOff(raw) {
 }
 
 const state = {
+  ...placeOf(store.load('tab', null), store.load('subtab', null)), // tab, sub (open subtab or null) and built
   view: 'map',
-  tool: 'weather', // what a click on the map does
   ensModel: cleanEnsembleModel(store.load('ensModel', null)), // the model shown in the Ensembles tab (one at a time)
   cmpOn: cleanSelection(store.load('cmpModels', null)), // models shown in the Meteograms tab
   fireOn: cleanFireSelection(store.load('fireModels', null)), // sources shown in the Fire tab (ICON alone at first)
@@ -115,7 +116,7 @@ function setLang(lang) {
   if (state.weather) renderWeather();
   if (state.wxPoint) loadTab();
   if (state.weatherMaps) state.weatherMaps.render();
-  renderTool();
+  renderTabs();
   renderChoiceNotes();
   if (state.result) renderResult();
   store.save('lang', state.lang);
@@ -130,6 +131,64 @@ function setTheme(theme) {
 
 function renderThemeButton() {
   $('theme').textContent = state.t(state.theme === 'dark' ? 'ui.theme_light' : 'ui.theme_dark');
+}
+
+// ---------- tabs ----------
+
+/** Opens a tab. The map is the same in all of them; what belongs to another tab leaves it (data-in in index.html, the layers here). */
+function showTab(tab, sub) {
+  Object.assign(state, placeOf(tab, sub));
+  store.save('tab', state.tab);
+  store.save('subtab', state.sub);
+  document.body.dataset.tab = state.tab;
+  document.body.dataset.built = String(state.built);
+  renderTabs();
+  if (!state.map) return;
+  state.map.resize();
+  if (state.weatherMaps) state.weatherMaps.setActive(state.tab === 'vigil');
+  showFire();
+  if (state.tab !== 'ignis') { removeThumbnail(); return; }
+  if (state.view === 'results') showResults();
+  if (state.zoomLater) zoomToFire();
+}
+
+function renderTabs() {
+  const focus = document.activeElement?.dataset.place; // the buttons are made anew: the keyboard stays where it was
+  const button = (tab, sub) => {
+    const b = el('button', state.t(sub ? `tabs.${tab}_${sub}` : `tabs.${tab}`)), here = tab === state.tab && (!sub || sub === state.sub);
+    b.type = 'button';
+    b.dataset.place = sub ? `${tab}/${sub}` : tab;
+    if (here) b.setAttribute('aria-current', 'page');
+    if (!isBuilt(tab, sub)) { b.className = 'off'; b.title = state.t('tabs.off'); }
+    b.addEventListener('click', () => { if (!here) showTab(tab, sub); });
+    return b;
+  };
+  $('tabs').replaceChildren(...Object.keys(TABS).map((tab) => button(tab)));
+  $('subtabs').replaceChildren(...TABS[state.tab].map((sub) => button(state.tab, sub)));
+  $('subtabs').hidden = !TABS[state.tab].length;
+  $('tab-about').textContent = state.t(`tabs.${state.tab}_about`);
+  $('unbuilt').hidden = state.built;
+  $('unbuilt').textContent = state.built ? '' : state.t('tabs.unbuilt', { name: [state.t(`tabs.${state.tab}`), state.sub && state.t(`tabs.${state.tab}_${state.sub}`)].filter(Boolean).join(' / ') });
+  if (focus) document.querySelector(`[data-place="${focus}"]`)?.focus();
+  $('map').classList.toggle('pointing', toolFor(state.tab) !== null); // the pointer is a cross where a plain click does something
+}
+
+function clickMap(ev, right) {
+  const tool = toolFor(state.tab, { right, touch: ev.originalEvent?.pointerType === 'touch' });
+  if (tool === 'weather') pickWeather(ev.lngLat);
+  else if (tool === 'ignition') pickPoint(ev.lngLat);
+}
+
+/** The sources of the data, the font and the program, in one place. */
+function openCredits() {
+  const used = state.layers.filter((l) => l.status === 'checked');
+  const lines = [...new Set(used.map((l) => l.licence.attribution))].map((text) => el('p', text));
+  const link = (key, href) => { const p = el('p'), a = el('a', state.t(key)); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; p.append(a); return p; };
+  $('credits-body').replaceChildren(
+    el('h3', state.t('credits.maps')), ...lines,
+    el('h3', state.t('credits.weather')), el('p', state.t('credits.weather_text')), link('credits.data_link', 'https://github.com/soraimperial/argus/blob/main/DATA.md'),
+    el('h3', state.t('credits.program')), el('p', state.t('credits.program_text')), link('credits.code_link', 'https://github.com/soraimperial/argus'), el('p', state.t('credits.font')));
+  $('credits').showModal();
 }
 
 // ---------- map and layers ----------
@@ -270,6 +329,13 @@ async function seekPicture(layer, from, step) {
 
 // ---------- point and weather ----------
 
+/** A map marker that is seen in one tab only. */
+function markerOf(tab, options) {
+  const marker = new ml.Marker(options);
+  marker.getElement().dataset.in = tab;
+  return marker;
+}
+
 async function pickPoint(lngLat) {
   if (state.running) return;
   const lon = lngLat.lng, lat = lngLat.lat;
@@ -278,7 +344,7 @@ async function pickPoint(lngLat) {
   state.run = null;
   $('sim-run').disabled = true;
   $('weather-box').hidden = true;
-  if (!state.marker) state.marker = new ml.Marker({ color: '#ff4d4d' });
+  if (!state.marker) state.marker = markerOf('ignis', { color: '#ff4d4d' });
   state.marker.setLngLat([lon, lat]).addTo(state.map);
   state.height = null;
   state.slope = null;
@@ -305,20 +371,7 @@ async function pickPoint(lngLat) {
   }
 }
 
-// ---------- map tools: what a click on the map does ----------
-
-const DEFAULT_TOOL = 'weather';
-
-function setTool(tool) {
-  state.tool = tool;
-  renderTool();
-}
-
-function renderTool() {
-  for (const b of document.querySelectorAll('#map-tools .tool')) b.setAttribute('aria-pressed', String(b.dataset.tool === state.tool));
-  $('tool-hint').textContent = state.t('tools.hint_' + state.tool);
-  $('map').dataset.tool = state.tool;
-}
+// ---------- weather of a point ----------
 
 // Weather tool: charts for the clicked point only; the simulation's point is not touched.
 function pickWeather(lngLat) {
@@ -328,7 +381,7 @@ function pickWeather(lngLat) {
   state.ensCtrl = ctrl;
   state.ens = null; state.fire = null; state.cmp = null; state.cnv = null; state.snd = null; state.wxBusy = {};
   state.wxPoint = { lat, lon };
-  if (!state.wxMarker) state.wxMarker = new ml.Marker({ color: '#2bd4e0' });
+  if (!state.wxMarker) state.wxMarker = markerOf('vigil', { color: '#2bd4e0' });
   state.wxMarker.setLngLat([lon, lat]).addTo(state.map);
   $('wx-where').textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
   $('wx-dock').hidden = false;
@@ -1273,7 +1326,7 @@ async function startFwi(r) {
 /** A blue marker where the shown fire started; it stays while other points are clicked. */
 function markStart() {
   const { lon, lat } = state.result.origin;
-  if (!state.startMarker) state.startMarker = new ml.Marker({ color: '#2563eb', opacityWhenCovered: '1' });
+  if (!state.startMarker) state.startMarker = markerOf('ignis', { color: '#2563eb', opacityWhenCovered: '1' });
   state.startMarker.setLngLat([lon, lat]).addTo(state.map);
 }
 
@@ -1289,6 +1342,8 @@ function fireBounds(r) {
 
 /** Zooms the map to the burnt area, with some room around it. */
 function zoomToFire() {
+  state.zoomLater = state.tab !== 'ignis'; // the run ended while another tab was open: the map stays put until Ignis opens
+  if (state.zoomLater) return;
   const bounds = fireBounds(state.result);
   if (!bounds) return;
   state.map.fitBounds(bounds, { padding: { top: 60, right: 60, bottom: 60, left: 60 + boxCover() }, maxZoom: 15, duration: 600, bearing: state.map.getBearing() });
@@ -1349,6 +1404,13 @@ function drawMapValues() {
   drawPaths(state.map, state.result, state.mapPaths);
   drawContours({ map: state.map, ml, markers: state.contourMarkers }, state.result, state.mapLayer, state.mapValues,
     { t: state.t, lang: state.lang });
+  showFire();
+}
+
+/** The simulated fire is on the map in Ignis only. */
+function showFire() {
+  const visibility = state.tab === 'ignis' ? 'visible' : 'none';
+  for (const id of ['sim', 'sim-contours', 'sim-paths-edge', 'sim-paths']) if (state.map.getLayer(id)) state.map.setLayoutProperty(id, 'visibility', visibility);
 }
 
 /** Switches between the map and the results of the last run. */
@@ -1369,6 +1431,7 @@ function removeThumbnail() {
 /** The results view, with a small map of the fire so that it is clear which run the numbers belong to. */
 function showResults() {
   const r = state.result;
+  if (state.tab !== 'ignis') return; // drawn when the tab opens
   removeThumbnail();
   const picture = el('div'), where = el('div', undefined, 'fire-crop'), key = el('div', undefined, 'legend');
   picture.append(where, el('p', `${state.t('map.shows')}: ${state.t('map.layer_' + state.mapLayer)}. ${state.t('results.north_up')}`, 'muted small'), key);
@@ -1564,10 +1627,9 @@ async function init() {
     attributionControl: { compact: true }, maxZoom: 17, maxPitch: 65,
   });
   state.map.addControl(new ml.NavigationControl({ visualizePitch: true }), 'top-right');
-  state.map.addControl(new ml.ScaleControl({ unit: 'metric' }), 'bottom-left');
-  state.map.on('click', (ev) => (state.tool === 'weather' ? pickWeather(ev.lngLat) : pickPoint(ev.lngLat)));
-  for (const b of document.querySelectorAll('#map-tools .tool')) b.addEventListener('click', () => setTool(b.dataset.tool));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.tool !== DEFAULT_TOOL) setTool(DEFAULT_TOOL); });
+  state.map.addControl(new ml.ScaleControl({ unit: 'metric' }), 'bottom-right');
+  state.map.on('click', (ev) => clickMap(ev, false));
+  state.map.on('contextmenu', (ev) => clickMap(ev, true)); // not sent after the map was turned with the right button
   $('wx-close').addEventListener('click', closeWeather);
   $('wx-wide').addEventListener('click', toggleWide);
   $('wx-csv').addEventListener('click', downloadCsv);
@@ -1583,6 +1645,7 @@ async function init() {
     const dom = Object.fromEntries(Object.entries({ button: 'button', picker: 'picker', bar: 'bar', title: 'title', time: 'when', slider: 'slider', play: 'play',
       back: 'back', next: 'next', key: 'key', status: 'status', close: 'close' }).map(([k, id]) => [k, $(`syn-${id}`)]));
     state.weatherMaps = createWeatherMaps({ map: state.map, ml, dom, t: (...a) => state.t(...a), lang: () => state.lang });
+    state.weatherMaps.setActive(state.tab === 'vigil');
     state.weatherMaps.render();
     // A dated layer left switched on opens on its newest picture.
     for (const l of mapLayers()) {
@@ -1591,6 +1654,9 @@ async function init() {
   });
 
   setLang(store.load('lang', state.region.defaultLanguage));
+  showTab(state.tab, state.sub);
+  $('credits-open').addEventListener('click', openCredits);
+  $('credits-close').addEventListener('click', () => $('credits').close());
   $('lang').addEventListener('click', () => setLang(state.lang === 'en' ? 'pt' : 'en'));
   $('theme').addEventListener('click', () => setTheme(state.theme === 'dark' ? 'light' : 'dark'));
   $('view3d').addEventListener('click', toggle3d);
@@ -1637,5 +1703,6 @@ async function init() {
 
 init().catch((err) => {
   console.error(err);
-  setStatus('Argus could not start: ' + String((err && err.message) || err), true);
+  $('start-error').textContent = 'Argus could not start: ' + String((err && err.message) || err);
+  $('start-error').hidden = false;
 });

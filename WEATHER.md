@@ -29,7 +29,7 @@ they do not tell you.**
 
 ## 1. The weather panel
 
-> **In plain words.** Pick a point on the map with the Weather tool and a panel opens at the right with five tabs
+> **In plain words.** Right-click a point on the map in the Vigil tab (tap it on a touch screen) and a panel opens at the right with five tabs
 > of charts for that point. Moving the pointer (or a finger) over a chart reads the values of that hour from every
 > chart at once. All times are UTC.
 
