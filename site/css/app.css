@@ -128,6 +128,8 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .syn-band { flex: 1; min-width: 0; white-space: nowrap; }
 .syn-swatch { display: block; height: 7px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .syn-unit { padding: 6px 0 0 6px; white-space: nowrap; }
+.syn-radar { position: absolute; top: 0; left: 0; max-width: none; transform-origin: 0 0; opacity: .8; pointer-events: none; }
+.syn-radar[hidden] { display: none; }
 .syn-number { color: #1230d8; font: 700 12px/1.2 system-ui, sans-serif; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; pointer-events: none; }
 .syn-label { padding: 0 2px; color: #fff; font: 600 11px/1.2 system-ui, sans-serif; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
 .syn-centre { color: #fff; font: 700 15px/1.2 system-ui, sans-serif; text-shadow: 0 0 4px #000, 0 0 4px #000; pointer-events: none; white-space: nowrap; }
@@ -238,6 +240,24 @@ table.compact .sw { display: inline-block; width: 10px; height: 10px; border-rad
 
 /* The report page (built by the CSV/PDF buttons): never on screen, and the only thing printed while body.printing is set. */
 .report { display: none; }
+.wx-tabs { flex-wrap: wrap; } .wx-tabs button { padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+.snd-kinds, .snd-controls { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+.snd-kinds button { flex: 1; padding: 3px 8px; } .snd-controls button { padding: 1px 9px; } .snd-controls input { flex: 1; min-width: 0; }
+.snd-level { margin-top: 4px; font-variant-numeric: tabular-nums; }
+.snd-reading { margin: 0; padding-left: 18px; font-size: 13px; } .snd-reading li { margin: 3px 0; }
+.sounding { --temp: #ff5a4d; --dew: #35b34a; --dry: #c98a3c; --moist: #3fa27a; --mix: #7f8ea0; touch-action: none; overflow: visible; }
+.sounding path { fill: none; }
+.sounding .isobar, .sounding .isotherm { stroke: var(--line); stroke-width: 1; } .sounding .isotherm.zero { stroke: var(--muted); stroke-width: 1.4; }
+.sounding .dry { stroke: var(--dry); stroke-width: 0.7; opacity: 0.6; }
+.sounding .moist { stroke: var(--moist); stroke-width: 0.7; opacity: 0.7; }
+.sounding .mixing { stroke: var(--mix); stroke-width: 0.8; stroke-dasharray: 2 4; }
+.sounding .temp { stroke: var(--temp); stroke-width: 2.4; } .sounding .dew { stroke: var(--dew); stroke-width: 2.4; }
+.sounding .parcel { stroke: var(--text); stroke-width: 1.6; stroke-dasharray: 5 3; }
+.sounding .dot { fill: var(--panel); } .sounding .frame { fill: none; stroke: var(--muted); }
+.sounding .barb { stroke: var(--text); stroke-width: 1.2; fill: none; }
+.snd-swatch { display: inline-block; width: 16px; margin-right: 5px; border-top: 3px solid; vertical-align: middle; }
+.snd-swatch.temp { border-color: #ff5a4d; } .snd-swatch.dew { border-color: #35b34a; } .snd-swatch.parcel { border-top: 2px dashed var(--text); }
+.snd-swatch.dry { border-top: 1px solid #c98a3c; } .snd-swatch.moist { border-top: 1px solid #3fa27a; } .snd-swatch.mixing { border-top: 1px dashed #7f8ea0; }
 @media print {
   @page { margin: 12mm; }
   html, body { background: #fff !important; height: auto; }

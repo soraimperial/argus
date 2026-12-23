@@ -29,7 +29,7 @@ they do not tell you.**
 
 ## 1. The weather panel
 
-> **In plain words.** Pick a point on the map with the Weather tool and a panel opens at the right with four tabs
+> **In plain words.** Pick a point on the map with the Weather tool and a panel opens at the right with five tabs
 > of charts for that point. Moving the pointer (or a finger) over a chart reads the values of that hour from every
 > chart at once. All times are UTC.
 
@@ -54,13 +54,13 @@ of its day, counted in Lisbon time; section 4.6). Units are written as plain let
 `Jkg`, `ugm3`, `hPams`; `idx` for an index). The rows are the hours of all tabs from the first hour of the forecast tabs on (the day or more of the past
 that the Fire tab shows is not in the file); a series has an empty cell for an hour it does not cover. Numbers are rounded to three decimals. The file holds every source that was
 downloaded: in the Fire tab ICON only, and in the Ensembles tab the chosen model only, until another model is switched
-on, so a model is in the file only after its button has been used.
+on, so a model is in the file only after its button has been used. The Sounding tab is not in the file.
 
 **Print page.** Built from the same charts as the panel, with the sources that are switched on: the municipality's rural
 fire danger first, then the charts of each tab, then the credits of every source shown and a reminder that the
 values are model forecasts for a point on a grid. The page is laid out for paper (light colours, two charts per row)
 and is shown only while printing. A tab not yet opened for the point is loaded when either button is pressed, which can
-take a few seconds. The PDF is made by the browser's own print function.
+take a few seconds; the sounding is printed only when it was opened, at the hour last shown. The PDF is made by the browser's own print function.
 
 ## 2. Sources and models
 
@@ -71,6 +71,7 @@ take a few seconds. The PDF is made by the browser's own print function.
 | Meteograms (fourth model) | IPMA MF2 map service | AROME-PT (IPMA's AROME over Portugal) | Hourly, 48 hours, runs at 00 and 12 UTC |
 | Fire weather | Open-Meteo Historical Forecast API; Forecast API for the last 85 days (4.1) | ICON, ECMWF IFS 0.25° or GFS, one named model per line (4.1) | Hourly, from the season start |
 | Hot-Dry-Windy index | Open-Meteo Forecast API | ECMWF IFS 0.25°, NCEP GFS, DWD ICON | Hourly, up to 7 days; surface values and six pressure levels (4.5) |
+| Sounding | Open-Meteo Forecast API | DWD ICON or NCEP GFS, one at a time (ICON first) | Hourly, 7 days; surface values and up to 21 pressure levels (5.4) |
 | Rural fire danger (PIR) | IPMA open data (api.ipma.pt) and CAOP 2025 outlines (DGT) | IPMA's classes; outlines simplified from the CAOP | One class per municipality, three days (4.6) |
 | Air quality | Open-Meteo Air Quality API | Copernicus CAMS | PM10, PM2.5, carbon monoxide |
 
@@ -544,11 +545,84 @@ the maximum between 11.8 and 13.8.
 Argus does not compute it. The originals (Haines 1988; Mills and McCaw 2010) were not read for this document: the
 formula and the classes are taken from Bugalho (2018) and from IPMA's guide.
 
+### 5.4 Sounding: tephigram and skew-T
+
+> **In plain words.** The Sounding tab shows the air above the point, from the ground to about 16 km: temperature (red), dew
+> point (green) and wind. Where the two lines are close the air is moist; where they are far apart it is dry. The dashed line is air lifted from
+> the ground: where it lies to the right of the red line, that air is lighter than its surroundings and rises by itself. A slider changes
+> the hour, a button changes between the two diagrams, and a list below says in words what the lines show.
+
+**Data.** Temperature, dew point, wind and height at the pressure levels a model offers, and at the ground the 2 m temperature and dew point,
+the 10 m wind and the surface pressure, all from one named model, ICON or GFS. ECMWF is not offered: its free data have too few levels near the ground (see the limits). Levels below the ground are left out. Between points, values follow straight lines in ln p.
+
+**Diagrams.** The tephigram has temperature T and the logarithm of potential temperature as perpendicular axes, turned by 45°. One unit of the
+logarithm is drawn as long as 273.15 °C, which makes the pressure lines level at 0 °C. The skew-T has ln p as its height and temperature lines at 45°. Both show the same data.
+Wind barbs: a short feather is 5 kt, a long one 10 kt, a triangle 50 kt; the staff points to where the wind comes from.
+
+**Lifted air.** Potential temperature is θ = T (1000/p)^0.2854. Air at T, with dew point T_d (both in K), becomes saturated at (Bolton 1980, eq. 15)
+
+    T_L = 1 / (1/(T_d - 56) + ln(T/T_d)/800) + 56,   p_L = p (T_L/T)^(1/0.2854)                      (4)
+
+and then cools along the pseudoadiabat (Bakhshaii and Stull 2013), solved by a fourth-order Runge-Kutta scheme in ln p:
+
+    p dT/dp = (R_d T + L_v r_s) / (c_p + L_v^2 r_s ε / (R_d T^2))                                      (5)
+
+with r_s = ε e_w/(p - e_w), the WMO formula for e_w (4.5), ε = 0.622, R_d = 287.05 and c_p = 1004.7 J/(kg K), L_v = 2.501 10^6 J/kg. The WMO formula is stated for -45 to
+60 °C; it is used below -45 °C too, where the vapour is too little to change the result noticeably.
+
+CAPE and CIN are areas between the virtual temperature T_v = T (1 + r/ε)/(1 + r) of the lifted air and of its surroundings:
+
+    CAPE = R_d ∫ max(0, T_v,air - T_v,env) d ln p  from free convection to equilibrium,
+    CIN  = R_d ∫ min(0, T_v,air - T_v,env) d ln p  from the start to free convection                    (6)
+
+The level of free convection is the lowest one, at or above saturation, where the difference is positive; the equilibrium level is the highest where it stops being positive.
+"CAPE, highest" lifts the air with the highest equivalent potential temperature (Bolton 1980) in the lowest 300 hPa.
+
+**Plain reading.** Each line is a fixed rule:
+
+| Line | Rule |
+|---|---|
+| Mixing | Parcel method (Holzworth 1964, as described by Seidel et al. 2010): the height where the virtual potential temperature first equals that at the ground |
+| Inversion | Temperature rises with height by 0.5 °C or more, starting in the lowest 3000 m |
+| Driest air, strongest wind | Extremes among the levels of the lowest 3000 m |
+| Low-level jet | At least 12 m/s in the lowest 3000 m and at least 6 m/s more than the weakest wind between it and 3000 m (Bonner 1968, first category, as restated by later studies) |
+| Stable, conditional, unstable | Cooling with height below that of rising saturated air, between it and that of dry air (9.76 °C/km), or above that of dry air |
+
+**Checks.** Against the values published in the tests of the MetPy library: condensation level within 1.5 hPa and 0.15 °C, pseudoadiabat within 0.15 °C down to
+400 hPa, equivalent potential temperature within 0.1 K, CIN within 8 J/kg. Added up on MetPy's few points, CAPE is 233 against 224 J/kg. A second calculation that conserves equivalent
+potential temperature gives CAPE within 5 %.
+
+Table 5.4a compares two soundings with IPMA's tephigrams (ECMWF, run of 22 December 2026, 00 UTC). For this check the calculation was given the ECMWF values of Open-Meteo for the same hours; the page does not offer that model.
+
+| | Lisbon 00 UTC, IPMA | Argus | Castelo Branco 09 UTC, IPMA | Argus |
+|---|---|---|---|---|
+| Condensation level, m above sea | 463 | 479 | 852 | 802 |
+| Lifted index, °C | 9 | 9.8 | 16 | 15.3 |
+| CAPE | none | none | none | none |
+
+Table 5.4b compares the mean CAPE of 72 hours with the one GFS itself gives (J/kg, GFS profiles, December 2026).
+
+| Place | GFS | Argus, air of 2 m | Argus, air of the first level above the ground |
+|---|---|---|---|
+| Darwin | 382 | 548 | 404 |
+| Manaus | 434 | 851 | 406 |
+| Kinshasa | 485 | 952 | 642 |
+
+The 2 m air is warmer and moister than the layer above it, so CAPE from the ground is higher than that of models that lift a deeper layer.
+
+**Limits.**
+
+- Few levels: in the lowest 3000 m over Lisbon ICON gave 7 and GFS 8 (ECMWF 3, which is why it is left out). IPMA's tephigram for Lisbon showed a thin inversion near 750 hPa that
+  none of the three gave as a rise of 0.5 °C or more. The reading therefore states the number of levels when it finds no inversion.
+- It is a forecast for a grid cell, not a balloon measurement, and it does not contain the heat or moisture of a fire.
+- The parcel method depends strongly on the 2 m temperature and gives zero on a stable night even when wind mixes the air.
+- Dew points off the left edge of the diagram are cut; the pointer still reads them.
+
 ## 6. Weather maps
 
 > **In plain words.** The button with the wavy lines opens a list of weather maps. One at a time is laid over the map, with
 > a slider for the hour and a play button that moves it forward, so that a front or a dry air mass can be followed as it
-> travels. Nothing is downloaded until a map is chosen.
+> travels. Nothing is downloaded until a map is chosen. The same list has IPMA's rain radar, which shows what was observed in the last 3 hours.
 
 ### 6.1 Data
 
@@ -611,6 +685,26 @@ points above or below every other within 5 degrees. Arrows show the direction on
 - The Convection tab takes its CAPE from Open-Meteo; the most unstable CAPE of the maps is another definition and can be higher.
 - The meaning of each band is given by its limits. Only the C-Haines classes come from a published table (5.3).
 
+### 6.5 Rain radar
+
+The radar shows the rain rate observed over mainland Portugal by IPMA's radars (mm/h), one picture every 5 minutes for the last 3 hours.
+The pictures are those of IPMA's dynamic radar page. The newest is found by its name, which carries the time in UTC, going back at most one hour; on
+23 December 2026 pictures were published about 3 minutes after their time. While the newest picture is on screen, a newer one is looked for every minute.
+
+The pictures are 1500 by 2331 points in Web Mercator, with corners at 34.0115 and 43.7929° N, 12.4548 and 4.3455° W. Two capes of the coastline drawn in
+the pictures (Cape St Vincent and Cabo Raso) fall within 2 points, about 1 km, of their coordinates. The colour key repeats the 16 bands of IPMA's legend;
+each colour is the one in the middle of the band, while the legend changes gradually within some bands.
+
+Limits:
+
+- IPMA's server allows a page to show the pictures but not to read their values, so no rain rate is given under the pointer, and the picture lies
+  over all other layers, a simulated fire included.
+- The pictures are not shown on the tilted 3D map, because they cannot follow the relief.
+- When a picture is missing nothing is drawn for that time, and the bar says so. When the newest is over 20 minutes old the bar says that too.
+- Radar measures echoes aloft: rain can evaporate before the ground, high ground blocks the beam, and echoes that are not rain can appear.
+  No echo does not prove that no rain fell.
+- The addresses are not part of IPMA's open data service and can change without notice.
+
 ## 7. Known limits of the weather panel
 
 - **Point, not area.** Models run on grids of kilometres; a point on a ridge, in a valley or on the coast is
@@ -626,18 +720,24 @@ points above or below every other within 5 degrees. Arrows show the direction on
 
 ## References
 
+- Bakhshaii, A., Stull, R. (2013). Saturated pseudoadiabats: a noniterative approximation. *Journal of Applied Meteorology and Climatology* 52, 5–15.
+  Equation as given in the documentation of MetPy; the article was not read.
 - Bolton, D. (1980). The computation of equivalent potential temperature. *Monthly Weather Review* 108, 1046–1053.
   doi:10.1175/1520-0493(1980)108<1046:TCOEPT>2.0.CO;2.
+- Bonner, W.D. (1968). Climatology of the low level jet. *Monthly Weather Review* 96, 833–850. Not read; criteria as restated by later studies.
 - Bugalho, L. (2018). Temporal variability of the Haines index and its relationship with forest fire in Portugal.
   In: Viegas, D.X. (ed.), *Advances in Forest Fire Research 2018*, pp. 127–137. Imprensa da Universidade de
   Coimbra. doi:10.14195/978-989-26-16-506_12.
 - CCSDS. *Lossless Data Compression*, Recommended Standard 121.0-B (the packing of the ECMWF files).
 - ECMWF. *Open data*. ecmwf.int/en/forecasts/datasets/open-data (read 23 December 2026).
+- Holzworth, G.C. (1964). Estimates of mean maximum mixing depths in the contiguous United States. *Monthly Weather Review* 92, 235–242.
+  Not read; method as described by Seidel, D.J., Ao, C.O., Li, K. (2010), *Journal of Geophysical Research* 115, D16113, doi:10.1029/2009JD013680.
 - IPMA (2021). *Documentação produtos fogos IPMA, Multisites*, version 2021-12-03, section 3.5 and table 2-5.
 - IPMA. *Perigo de Incêndio Rural (PIR) Continente*. ipma.pt/pt/riscoincendio/ (class names read 22 December 2026).
 - DGT, Direção-Geral do Território. Carta Administrativa Oficial de Portugal, CAOP 2025 (Continente), open data;
   dgterritorio.gov.pt/cartografia/cartografia-tematica/caop (terms: dgterritorio.gov.pt/dados-abertos, read 22 December 2026).
 - IPMA. MF2 map service, mf2.ipma.pt: LSA SAF fire weather products and AROME-PT (point queries read December 2026).
+- MetPy, Unidata: source and tests of the thermodynamic calculations, github.com/Unidata/MetPy (read 23 December 2026).
 - Open-Meteo. *Ensemble API*. open-meteo.com/en/docs/ensemble-api (read 23 December 2026).
 - Open-Meteo. *API rate limiting*. github.com/open-meteo/open-meteo, docs/api-rate-limiting.md (read 23 December 2026).
 - Mills and McCaw (2010), CAWCR Technical Report 20, as cited by IPMA (2021) and Bugalho (2018). (Not read.)

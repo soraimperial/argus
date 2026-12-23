@@ -8,6 +8,8 @@ class Node {
   constructor(tag) { this.tag = tag; this.kids = []; this.style = {}; this.attrs = {}; this.on = {}; this.hidden = false; this.textContent = ''; }
   append(...x) { this.kids.push(...x); }
   replaceChildren(...x) { this.kids = x; }
+  after(x) { this.kids.push(x); x.parent = this; }
+  remove() { this.parent.kids = this.parent.kids.filter((k) => k !== this); }
   setAttribute(k, v) { this.attrs[k] = v; }
   addEventListener(k, f) { this.on[k] = f; }
   fire(k) { assert.ok(!this.disabled, 'a disabled control cannot be used'); return this.on[k](); }
@@ -17,6 +19,12 @@ class Node {
 class Marker { constructor({ element }) { this.element = element; } setLngLat(p) { this.at = p; return this; } addTo(m) { m.markers.add(this); this.map = m; return this; } remove() { this.map.markers.delete(this); } }
 class FakeMap {
   constructor() { this.sources = {}; this.layers = []; this.markers = new Set(); this.on = (k, f) => { this[`on_${k}`] = f; }; }
+  canvas = new Node('canvas');
+  pitch = 0;
+  getCanvas() { return this.canvas; }
+  getTerrain() { return null; }
+  getPitch() { return this.pitch; }
+  project([x, y]) { return { x: x * 10, y: -y * 10 }; }
   getBounds() { return { getWest: () => -30, getSouth: () => 33, getEast: () => 10, getNorth: () => 55 }; }
   getLayer(id) { return this.layers.find((l) => l.id === id); }
   getSource(id) { return this.sources[id]; }
@@ -28,7 +36,7 @@ class FakeMap {
 const RUN = Math.floor(Date.now() / 43200000) * 43200000;
 const field = () => { const values = new Float32Array(72 * 37); values.forEach((_, i) => { values[i] = 270 + 15 * Math.sin(i / 9); }); return { nx: 72, ny: 37, west: -180, north: 90, dx: 5, dy: 5, values }; };
 
-function page({ fail = () => false } = {}) {
+function page({ fail = () => false, radar } = {}) {
   globalThis.document = { createElement: (t) => new Node(t) };
   globalThis.ImageData = class {};
   URL.createObjectURL = () => 'blob:x'; URL.revokeObjectURL = () => {};
@@ -36,7 +44,7 @@ function page({ fail = () => false } = {}) {
   const source = { newestRun: async () => RUN, load: async (id, run, step) => { loads.push([id, step]); if (fail()) throw new Error('no'); return Object.fromEntries(fieldsOf(id).map((n) => [n, field()])); } };
   const dom = Object.fromEntries(['button', 'picker', 'bar', 'title', 'time', 'slider', 'play', 'back', 'next', 'key', 'status', 'close'].map((k) => [k, new Node(k)]));
   dom.picker.hidden = dom.bar.hidden = true;
-  const map = new FakeMap(), view = createWeatherMaps({ map, ml: { Marker }, dom, t: (k) => k, lang: () => 'en', source });
+  const map = new FakeMap(), view = createWeatherMaps({ map, ml: { Marker }, dom, t: (k) => k, lang: () => 'en', source, radar });
   view.render();
   const press = (id) => dom.picker.kids.flatMap((g) => g.kids).find((b) => b.textContent === `syn.map_${id}`).fire('click');
   return { dom, map, view, loads, press };
@@ -140,4 +148,85 @@ test('the colour key ends with the unit, or with the top of a scale without one'
   p.press('rh700');
   await settle();
   assert.equal(end(), '%');
+});
+
+const NEWEST = Math.floor(Date.now() / 300000) * 300000;
+function radarOf(missing = () => false) {
+  const asked = [], r = { time: NEWEST, asked, newest: async () => r.time, picture: async (t) => { asked.push(t); if (missing(t)) throw Object.assign(new Error('no'), { code: 'MISSING' }); return new Node(`img ${t}`); } };
+  return r;
+}
+
+test('the radar opens on its newest picture, steps by 5 minutes and leaves nothing behind', async () => {
+  const radar = radarOf(), p = page({ radar });
+  p.press('radar');
+  await settle();
+  assert.deepEqual(radar.asked, [NEWEST]);
+  assert.deepEqual([p.dom.slider.max, p.dom.slider.step, p.dom.slider.value, p.dom.next.disabled], ['180', '5', '180', true]);
+  assert.equal(p.map.canvas.kids.length, 1);
+  assert.match(p.map.canvas.kids[0].style.transform, /^matrix\(/);
+  assert.match(p.map.sources.radar.attribution, /ipma\.pt/);
+  assert.equal(p.dom.status.textContent, 'syn.radar_status');
+  p.dom.back.fire('click');
+  await settle();
+  assert.equal(radar.asked.at(-1), NEWEST - 300000);
+  assert.equal(p.map.canvas.kids.length, 1); // the old picture is gone
+  p.press('radar');
+  assert.deepEqual([p.map.canvas.kids.length, p.map.layers.length, Object.keys(p.map.sources).length, p.dom.bar.hidden], [0, 0, 0, true]);
+});
+
+test('the radar and a weather map take each other\'s place, each with its own times', async () => {
+  const p = page({ radar: radarOf() });
+  p.press('t850');
+  await settle();
+  p.press('radar');
+  await settle();
+  assert.deepEqual(p.map.layers.map((l) => l.id), ['radar']);
+  p.press('t850');
+  await settle();
+  assert.equal(p.map.canvas.kids.length, 0);
+  assert.equal(p.map.layers.length, 5);
+  assert.deepEqual([p.dom.slider.max, p.dom.slider.step], [String(LAST_STEP), '6']);
+  assert.ok(p.loads.at(-1)[1] <= 12); // back at the present hour
+  p.press('t850');
+});
+
+test('a missing radar picture is said, not replaced by one of another time', async () => {
+  const p = page({ radar: radarOf((t) => t !== NEWEST) });
+  p.press('radar');
+  await settle();
+  p.dom.back.fire('click');
+  await settle();
+  assert.equal(p.dom.status.textContent, 'syn.radar_missing');
+  assert.equal(p.map.canvas.kids.length, 0);
+  p.dom.next.fire('click');
+  await settle();
+  assert.equal(p.map.canvas.kids.length, 1);
+  p.press('radar');
+});
+
+test('a radar that cannot be reached leaves the weather map that was there', async () => {
+  const warn = console.warn, p = page({ radar: { newest: async () => { throw Object.assign(new Error('no'), { code: 'MISSING' }); } } });
+  p.press('t850');
+  await settle();
+  console.warn = () => {};
+  try { p.press('radar'); await settle(); } finally { console.warn = warn; }
+  assert.match(p.dom.status.textContent, /syn.radar_error/);
+  assert.equal(p.dom.title.textContent, 'syn.title_t850');
+  assert.equal(p.map.layers.length, 5);
+  p.press('t850');
+});
+
+test('on a tilted map the radar is hidden and the bar says so', async () => {
+  const p = page({ radar: radarOf() });
+  p.press('radar');
+  await settle();
+  p.map.pitch = 60;
+  p.map.on_move();
+  assert.equal(p.map.canvas.kids[0].hidden, true);
+  assert.equal(p.dom.status.textContent, 'syn.radar_flat');
+  p.map.pitch = 0;
+  p.map.on_move();
+  assert.equal(p.map.canvas.kids[0].hidden, false);
+  assert.equal(p.dom.status.textContent, 'syn.radar_status');
+  p.press('radar');
 });

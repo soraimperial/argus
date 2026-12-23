@@ -23,6 +23,9 @@ import { withIrrigated } from './irrigation.js';
 import { checkCrosswalk, checkCountries, checkFwiClasses } from './validate.js';
 import { askFireWeather } from './fwi-history.js';
 import { createWeatherMaps } from './synoptic-view.js';
+import { cleanSoundingModel, getSounding, SOUNDING_MODELS } from './sounding.js';
+import { cleanKind } from './sounding-chart.js';
+import { createSounding } from './sounding-view.js';
 import { fwiOfRun } from './fwi-class.js';
 import { MAP_LAYERS, layerPicture, fillKey, drawContours, drawPaths, fireThumbnail, PATH_COLOUR } from './mapview.js';
 import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
@@ -65,6 +68,7 @@ const state = {
   cmpOn: cleanSelection(store.load('cmpModels', null)), // models shown in the Meteograms tab
   fireOn: cleanFireSelection(store.load('fireModels', null)), // sources shown in the Fire tab (ICON alone at first)
   cnvOff: cleanOff(store.load('cnvOff', [])), // Convection lines switched off by a click on the legend
+  sndModel: cleanSoundingModel(store.load('sndModel', null)), sndKind: cleanKind(store.load('sndKind', null)), // the Sounding tab: model and diagram
   wxWide: store.load('wxWide', false) === true, // the weather dock is widened
   weatherModel: cleanWeatherModel(store.load('sim.wmodel', null)), // the model whose weather drives a run
   wxTab: 'ensembles', wxPoint: null, // the weather dock: open tab ('ensembles' or 'fire') and the clicked point
@@ -322,7 +326,7 @@ function pickWeather(lngLat) {
   if (state.ensCtrl) state.ensCtrl.abort();
   const ctrl = new AbortController();
   state.ensCtrl = ctrl;
-  state.ens = null; state.fire = null; state.cmp = null; state.cnv = null; state.wxBusy = {};
+  state.ens = null; state.fire = null; state.cmp = null; state.cnv = null; state.snd = null; state.wxBusy = {};
   state.wxPoint = { lat, lon };
   if (!state.wxMarker) state.wxMarker = new ml.Marker({ color: '#2bd4e0' });
   state.wxMarker.setLngLat([lon, lat]).addTo(state.map);
@@ -346,7 +350,7 @@ function renderModelButtons() {
   const fireHave = fireAvailable();
   for (const b of $('wx-models').querySelectorAll('[data-model]')) {
     const m = b.dataset.model;
-    b.hidden = state.wxTab === 'ensembles' && !ENSEMBLE_OF[m];
+    b.hidden = state.wxTab === 'sounding' ? !SOUNDING_MODELS.includes(m) : state.wxTab === 'ensembles' && !ENSEMBLE_OF[m];
     if (m === AROME_ID) b.textContent = state.t(fire ? 'fire.model_ipma' : 'cmp.model_ipma_arome'); // the fourth button is AROME-PT in Meteograms, IPMA's own indices in Fire
     if (fire) {
       const id = m === AROME_ID ? IPMA_FIRE_ID : m;
@@ -355,7 +359,7 @@ function renderModelButtons() {
       continue;
     }
     b.disabled = compare && !have.includes(m);
-    b.setAttribute('aria-pressed', String(compare ? state.cmpOn.includes(m) && !b.disabled : m === state.ensModel));
+    b.setAttribute('aria-pressed', String(compare ? state.cmpOn.includes(m) && !b.disabled : m === (state.wxTab === 'sounding' ? state.sndModel : state.ensModel)));
   }
 }
 
@@ -368,6 +372,13 @@ function clickModel(m) {
     if (state.wxPoint) loadTab();
     return;
   }
+  if (state.wxTab === 'sounding') {
+    if (cleanSoundingModel(m) !== m) return;
+    state.sndModel = m;
+    store.save('sndModel', m);
+    if (state.wxPoint) loadTab();
+    return;
+  }
   if (state.wxTab !== 'meteograms' || !state.cmp) return;
   state.cmpOn = toggleModel(state.cmpOn, m, state.cmp.data.models);
   store.save('cmpModels', state.cmpOn);
@@ -375,12 +386,13 @@ function clickModel(m) {
 }
 
 // Locale group of each tab.
-const WX_NS = { ensembles: 'ens', fire: 'fire', meteograms: 'cmp', convection: 'cnv' };
+const WX_NS = { ensembles: 'ens', fire: 'fire', meteograms: 'cmp', convection: 'cnv', sounding: 'snd' };
 
 // The ensemble of the chosen model, once it has come. state.ens = { model: answer }, one entry for each model asked for this point.
 const ensReady = () => state.ens?.[state.ensModel] ?? null;
-// What is being loaded: the tab, or in Ensembles the tab and its model.
-const busyKey = (tab) => (tab === 'ensembles' ? `ensembles ${state.ensModel}` : tab);
+const sndReady = () => state.snd?.[state.sndModel] ?? null; // the same for the Sounding tab
+// What is being loaded: the tab, or in Ensembles and Sounding the tab and its model.
+const busyKey = (tab) => (tab === 'ensembles' ? `ensembles ${state.ensModel}` : tab === 'sounding' ? `sounding ${state.sndModel}` : tab);
 
 // Shows the open tab: at once if its data is already here, else after loading it (a tab loads only when opened).
 function loadTab() {
@@ -388,8 +400,8 @@ function loadTab() {
   $('wx-title').textContent = state.t(`${ns}.title`);
   renderModelButtons();
   $('wx-air-credit').hidden = true; $('wx-ipma-credit').hidden = true; $('wx-pir-credit').hidden = true; // the tab's own render shows its credit
-  const have = { ensembles: ensReady(), fire: fireReady(), meteograms: state.cmp, convection: state.cnv }[tab];
-  if (have) { ({ ensembles: renderEnsemble, fire: renderFire, meteograms: renderCompare, convection: renderConvection })[tab](); return; }
+  const have = { ensembles: ensReady(), fire: fireReady(), meteograms: state.cmp, convection: state.cnv, sounding: sndReady() }[tab];
+  if (have) { ({ ensembles: renderEnsemble, fire: renderFire, meteograms: renderCompare, convection: renderConvection, sounding: renderSounding })[tab](); return; }
   $('wx-charts').replaceChildren();
   $('wx-readout').replaceChildren();
   state.wxCharts = null;
@@ -398,7 +410,7 @@ function loadTab() {
   const key = busyKey(tab);
   if (state.wxBusy[key]) return;
   state.wxBusy[key] = true;
-  ({ ensembles: loadEnsemble, fire: loadFire, meteograms: loadCompare, convection: loadConvection })[tab](state.wxPoint, state.ensCtrl.signal, state.wxBusy);
+  ({ ensembles: loadEnsemble, fire: loadFire, meteograms: loadCompare, convection: loadConvection, sounding: loadSounding })[tab](state.wxPoint, state.ensCtrl.signal, state.wxBusy);
 }
 
 // The Fire tab object exists as soon as its loading starts; the tab is ready when any part of it has come.
@@ -422,6 +434,29 @@ async function loadEnsemble(p, signal, busy) {
     console.warn(err);
     if (open()) $('wx-caption').textContent = state.t('ens.error');
   } finally { busy[key] = false; }
+}
+
+async function loadSounding(p, signal, busy) {
+  const m = state.sndModel, key = busyKey('sounding');
+  const open = () => state.wxTab === 'sounding' && state.sndModel === m; // another model may have been chosen meanwhile
+  try {
+    const data = await getSounding(p.lat, p.lon, m, { signal });
+    if (signal.aborted) return;
+    state.snd = { ...state.snd, [m]: data };
+    if (open()) renderSounding();
+  } catch (err) {
+    if (signal.aborted) return;
+    console.warn(err);
+    if (open()) $('wx-caption').textContent = state.t('snd.error');
+  } finally { busy[key] = false; }
+}
+
+let soundingView = null;
+function renderSounding() {
+  soundingView ??= createSounding({ dom: { charts: $('wx-charts'), readout: $('wx-readout'), caption: $('wx-caption') }, t: (...a) => state.t(...a), lang: () => state.lang,
+    kind: () => state.sndKind, setKind: (k) => { state.sndKind = k; store.save('sndKind', k); } });
+  state.wxCharts = null; // the hour cursor of the other tabs has nothing to move here
+  soundingView.render(sndReady(), state.wxPoint.lat < 0);
 }
 
 async function loadCompare(p, signal, busy) {
@@ -677,7 +712,7 @@ function printReport() {
       el('p', state.t('report.made', { time: new Date().toISOString().slice(0, 16).replace('T', ' ') }), 'report-meta'));
     const sections = [], credits = new Map();
     const tabs = [['meteograms', 'cmp', renderCompare, state.cmp], ['ensembles', 'ens', renderEnsemble, ensReady()],
-      ['fire', 'fire', renderFire, state.fire && fireSeries()], ['convection', 'cnv', renderConvection, state.cnv]];
+      ['fire', 'fire', renderFire, state.fire && fireSeries()], ['convection', 'cnv', renderConvection, state.cnv], ['sounding', 'snd', renderSounding, sndReady()]]; // the sounding only when it was opened: one hour of it is printed
     let pirSection = null;
     for (const [tab, ns, render, have] of tabs) {
       if (!have) continue;
@@ -685,6 +720,7 @@ function printReport() {
       render();
       const box = $('wx-charts').cloneNode(true);
       box.removeAttribute('id');
+      for (const x of box.querySelectorAll('.snd-kinds, .snd-controls')) x.remove();
       const pir = box.querySelector('.wx-pir');
       if (pir) { pirSection = pir; pir.remove(); }
       const sec = el('section', undefined, 'report-tab');
@@ -929,7 +965,7 @@ function toggleWide() {
 
 function closeWeather() {
   if (state.ensCtrl) state.ensCtrl.abort();
-  state.ens = null; state.fire = null; state.cmp = null; state.cnv = null; state.wxCharts = null; state.wxPoint = null;
+  state.ens = null; state.fire = null; state.cmp = null; state.cnv = null; state.snd = null; state.wxCharts = null; state.wxPoint = null;
   $('wx-dock').hidden = true;
   if (state.wxMarker) state.wxMarker.remove();
 }

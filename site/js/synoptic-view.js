@@ -1,17 +1,24 @@
-// The weather maps on screen: the picker, the bar with the time and the colour key, and the drawing on the map.
-// Calculation: synoptic.js. Downloads: synoptic-load.js. Nothing is asked for until a map is picked.
+// The weather maps and the rain radar on screen: the picker, the bar with the time and the colour key, and the drawing on the map.
+// Calculation: synoptic.js. Downloads: synoptic-load.js. Radar pictures: radar.js. Nothing is asked for until a map is picked.
 import { formatLocale } from './i18n.js';
 import { arrows, centres, drawnArea, GROUPS, isolines, LAST_STEP, MAPS, modelOf, numbers, prepare, shadePicture, STEP_HOURS, windowOf } from './synoptic.js';
 import { createSource } from './synoptic-load.js';
+import { createRadar, CREDIT as RADAR_CREDIT, EVERY, isOld, KEY, placement, WINDOW } from './radar.js';
 
 const HOUR_MS = 3600000;
-const FRAME_MS = 700; // shortest time a picture stays when the maps play
+const MINUTE_MS = 60000;
+const RADAR = 'radar', RADAR_CHECK_MS = MINUTE_MS;
+const FRAME_MS = 700, RADAR_FRAME_MS = 300; // shortest time a picture stays when the maps play
 const OPACITY = 0.72; // lets the basemap through
 const LABEL_EVERY = 70; // one label for so many points of a line
 const MAX_LABELS = 60;
 const CENTRES_FROM = 15; // highs and lows are marked when at least so many degrees are on screen
 const CREDIT = '© 2026 <a href="https://www.ecmwf.int" target="_blank" rel="noopener noreferrer">ECMWF</a> open data, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>, modified, without liability of ECMWF; GFS: NOAA/NCEP'; // in the credits of the map, beside the others
 const PICTURE = 'weather-map', LINES = 'weather-map-lines', ARROWS = 'weather-map-arrows';
+
+// The steps of the slider: forecast hours of a run, or minutes of the radar's last 3 hours.
+const HOURS = { unit: HOUR_MS, every: STEP_HOURS, last: LAST_STEP }, MINUTES = { unit: MINUTE_MS, every: EVERY, last: WINDOW };
+const timesOf = (id) => (id === RADAR ? MINUTES : HOURS);
 
 /** The forecast hour whose time is nearest to now, on the steps of the maps. */
 export function stepNow(run, now) {
@@ -29,13 +36,15 @@ const lineFeature = (coordinates, properties = {}) => ({ type: 'Feature', proper
  * dom: { button, picker, bar, title, time, slider, play, back, next, key, status, close }. t(key, values) and lang() give the words.
  * Returns { render } to be called when the language changes.
  */
-export function createWeatherMaps({ map, ml, dom, t, lang, source = createSource() }) {
-  const s = { id: null, run: null, step: 0, drawn: null, playing: false, ctrl: null, status: '', url: null, picture: 0, markers: [] };
+export function createWeatherMaps({ map, ml, dom, t, lang, source = createSource(), radar = createRadar() }) {
+  const s = { id: null, run: null, step: 0, drawn: null, playing: false, ctrl: null, status: '', url: null, picture: 0, markers: [], timer: null, flat: true };
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
   const when = (ms) => `${new Intl.DateTimeFormat(formatLocale(lang()), { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' }).format(new Date(ms))} UTC`;
 
+  const timeOf = ({ id, run, step }) => run + step * timesOf(id).unit;
+
   function renderPicker() {
-    dom.picker.replaceChildren(...Object.entries(GROUPS).flatMap(([group, ids]) => {
+    dom.picker.replaceChildren(...Object.entries({ ...GROUPS, observed: [RADAR] }).flatMap(([group, ids]) => {
       const row = el('div', undefined, 'syn-group');
       row.append(...ids.map((id) => {
         const b = el('button', t(`syn.map_${id}`));
@@ -52,23 +61,30 @@ export function createWeatherMaps({ map, ml, dom, t, lang, source = createSource
     dom.bar.hidden = !s.id;
     dom.button.setAttribute('aria-pressed', String(!!s.id));
     if (!s.id) return;
-    const shown = s.drawn ?? { id: s.id };
+    const shown = s.drawn ?? { id: s.id }, { every, last } = timesOf(s.id), say = (key) => t(`syn.${s.id === RADAR ? 'radar_' : ''}${key}`);
     dom.title.textContent = dom.title.title = t(`syn.title_${shown.id}`);
-    dom.time.textContent = s.run === null ? '' : `${when(s.run + s.step * HOUR_MS)} (+${s.step} h)`;
+    dom.time.textContent = s.run === null ? '' : when(timeOf(s)) + (s.id === RADAR ? '' : ` (+${s.step} h)`);
+    dom.slider.max = String(last); dom.slider.step = String(every); // before the value, which they limit
     dom.slider.value = String(s.step);
     dom.slider.disabled = dom.play.disabled = s.run === null;
     dom.back.disabled = s.run === null || s.step <= 0;
-    dom.next.disabled = s.run === null || s.step >= LAST_STEP;
+    dom.next.disabled = s.run === null || s.step >= last;
+    for (const k of ['back', 'next']) { dom[k].title = say(k); dom[k].setAttribute('aria-label', dom[k].title); }
+    dom.slider.setAttribute('aria-label', say('time'));
     dom.play.textContent = s.playing ? '❚❚' : '▶';
-    dom.play.title = t(s.playing ? 'syn.pause' : 'syn.play');
+    dom.play.title = s.playing ? t('syn.pause') : say('play');
     dom.play.setAttribute('aria-label', dom.play.title);
-    const { shade } = MAPS[shown.id];
+    const shade = shown.id === RADAR ? KEY : MAPS[shown.id].shade;
     dom.key.replaceChildren(...keyOf(shade).map(({ colour, label }) => {
       const band = el('span', undefined, 'syn-band'), swatch = el('span', undefined, 'syn-swatch');
       if (colour) swatch.style.background = `rgb(${colour.join(',')})`;
       band.append(swatch, el('span', label));
       return band;
     }), el('span', shade.unit || shade.top, 'syn-unit'));
+    if (!s.status && s.id === RADAR && s.run !== null) {
+      dom.status.textContent = t(!s.flat ? 'syn.radar_flat' : isOld(s.run + WINDOW * MINUTE_MS, Date.now()) ? 'syn.radar_old' : 'syn.radar_status');
+      return;
+    }
     dom.status.textContent = s.status ? `${t(s.status)}${s.reason ? ` (${s.reason})` : ''}` : s.run === null ? '' : t('syn.run', { model: t(`syn.model_${modelOf(shown.id)}`), time: when(s.run) });
   }
 
@@ -112,8 +128,33 @@ export function createWeatherMaps({ map, ml, dom, t, lang, source = createSource
     setLines(ARROWS, all(marks), [{ 'line-color': ['get', 'edge'], 'line-width': 3.4, 'line-opacity': 0.6 }, { 'line-color': ['get', 'colour'], 'line-width': 1.7 }]);
   }
 
+  /** Lays the radar picture on the map. It cannot follow the relief or a tilted map, so it is hidden there. */
+  function placeRadar() {
+    if (s.drawn?.id !== RADAR) return;
+    const flat = !map.getTerrain() && map.getPitch() < 0.5, { img } = s.drawn;
+    img.hidden = !flat;
+    if (flat) img.style.transform = placement((p) => map.project(p));
+    if (flat !== s.flat) { s.flat = flat; renderBar(); }
+  }
+
+  function drawRadar() {
+    const { img } = s.drawn;
+    if (s.img !== img) {
+      img.className = 'syn-radar';
+      map.getCanvas().after(img); // over the map, under its markers
+      if (s.img) s.img.remove();
+      s.img = img;
+    }
+    if (!map.getSource(RADAR)) { // an empty layer: it carries the credit
+      map.addSource(RADAR, { type: 'geojson', data: all([]), attribution: RADAR_CREDIT });
+      map.addLayer({ id: RADAR, type: 'line', source: RADAR });
+    }
+    placeRadar();
+  }
+
   function draw() {
     if (!s.drawn) return;
+    if (s.drawn.id === RADAR) { drawRadar(); return; }
     const b = map.getBounds(), area = drawnArea([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
     const { px, width, height } = shadePicture(s.drawn.parts.shade, area, MAPS[s.drawn.id].shade);
     const canvas = document.createElement('canvas'), token = ++s.picture;
@@ -139,14 +180,30 @@ export function createWeatherMaps({ map, ml, dom, t, lang, source = createSource
     s.picture++;
     s.drawn = null;
     clearMarkers();
-    for (const id of [PICTURE, ...[LINES, ARROWS].flatMap((x) => [`${x}-0`, `${x}-1`])]) if (map.getLayer(id)) map.removeLayer(id);
-    for (const id of [PICTURE, LINES, ARROWS]) if (map.getSource(id)) map.removeSource(id);
+    if (s.img) { s.img.remove(); s.img = null; }
+    for (const id of [PICTURE, RADAR, ...[LINES, ARROWS].flatMap((x) => [`${x}-0`, `${x}-1`])]) if (map.getLayer(id)) map.removeLayer(id);
+    for (const id of [PICTURE, RADAR, LINES, ARROWS]) if (map.getSource(id)) map.removeSource(id);
     if (s.url) { URL.revokeObjectURL(s.url); s.url = null; }
   }
 
   // ---------- choosing a map and an hour ----------
 
-  /** Loads and draws the chosen map and hour. True when it is on the map; false when it failed or something else was chosen meanwhile. */
+  /** The newest run or the start of the radar's 3 hours, set in s with the step that keeps the time on screen. False when given up. */
+  async function findTimes(id, signal) {
+    const run = id === RADAR ? await radar.newest(signal) - WINDOW * MINUTE_MS : await source.newestRun(modelOf(id), signal);
+    if (signal.aborted) return false;
+    if (s.run === run) return true;
+    const time = s.run === null ? Date.now() : timeOf(s);
+    if (id !== RADAR) s.step = stepNow(run, time);
+    // At the newest picture it stays at the newest.
+    else if (s.run === null || s.step >= WINDOW) s.step = WINDOW;
+    else s.step = Math.min(WINDOW, Math.max(0, (time - run) / MINUTE_MS));
+    s.run = run;
+    renderBar();
+    return true;
+  }
+
+  /** Loads and draws the chosen map and hour. True when it is on the map; false when it failed or something else was chosen meanwhile; null when the radar has no picture of that time. */
   async function show() {
     if (s.ctrl) s.ctrl.abort();
     const ctrl = new AbortController(), { id } = s;
@@ -155,30 +212,52 @@ export function createWeatherMaps({ map, ml, dom, t, lang, source = createSource
     s.reason = '';
     renderBar();
     try {
-      const run = await source.newestRun(modelOf(id), ctrl.signal);
+      if (!await findTimes(id, ctrl.signal)) return false;
+      const { run, step } = s;
+      const got = id === RADAR ? { img: await radar.picture(timeOf(s), ctrl.signal) } : { parts: prepare(id, await source.load(id, run, step, ctrl.signal)) };
       if (ctrl.signal.aborted) return false;
-      // Another run (a newer one, or of the other model) keeps the time that was on screen.
-      if (s.run !== run) { s.step = stepNow(run, s.run === null ? Date.now() : s.run + s.step * HOUR_MS); s.run = run; renderBar(); }
-      const { step } = s, fields = await source.load(id, run, step, ctrl.signal);
-      if (ctrl.signal.aborted) return false;
-      s.drawn = { id, run, step, parts: prepare(id, fields) };
+      if (s.drawn && (s.drawn.id === RADAR) !== (id === RADAR)) clear();
+      s.drawn = { id, run, step, ...got };
       s.status = '';
       draw();
       renderBar();
       return true;
     } catch (err) {
       if (ctrl.signal.aborted) return false;
+      if (id === RADAR && s.run !== null && err.code === 'MISSING') { // no picture is better than one of another time
+        clear();
+        s.status = 'syn.radar_missing';
+        renderBar();
+        return null;
+      }
       console.warn('weather map:', err);
-      s.status = 'syn.error';
+      s.status = id === RADAR ? 'syn.radar_error' : 'syn.error';
       s.reason = err.status || err.code || '';
       s.playing = false;
-      if (s.drawn) { s.id = s.drawn.id; s.run = s.drawn.run; s.step = s.drawn.step; renderPicker(); } // the bar goes back to what is still on the map
+      if (s.drawn) { s.id = s.drawn.id; s.run = s.drawn.run; s.step = s.drawn.step; watch(s.id); renderPicker(); } // the bar goes back to what is still on the map
       renderBar();
       return false;
     }
   }
 
+  /** The check for newer pictures runs only while the radar is chosen. */
+  function watch(id) {
+    clearInterval(s.timer);
+    s.timer = id === RADAR ? setInterval(refreshRadar, RADAR_CHECK_MS) : null;
+  }
+
+  /** While the newest radar picture is on screen, looks for a newer one. */
+  async function refreshRadar() {
+    const idle = () => s.id === RADAR && !s.playing && s.status !== 'syn.loading' && (s.run === null || s.step >= WINDOW);
+    if (!idle() || document.hidden) return;
+    const time = await radar.newest().catch(() => null);
+    if (!idle()) return;
+    if (time !== null && (!s.drawn || time - WINDOW * MINUTE_MS !== s.run)) show(); else renderBar();
+  }
+
   function pick(id) {
+    if (id === RADAR || s.id === RADAR) s.run = null; // the two have no times in common
+    watch(id);
     s.id = id;
     s.playing = false;
     dom.picker.hidden = true;
@@ -190,34 +269,36 @@ export function createWeatherMaps({ map, ml, dom, t, lang, source = createSource
 
   function goTo(step) {
     s.playing = false;
-    s.step = Math.min(LAST_STEP, Math.max(0, step));
+    s.step = Math.min(timesOf(s.id).last, Math.max(0, step));
     show();
   }
 
   async function play() {
     if (s.playing) { s.playing = false; renderBar(); return; }
     s.playing = true;
-    if (s.step >= LAST_STEP) s.step = -STEP_HOURS; // at the end: again from the start
-    while (s.playing && s.step < LAST_STEP) {
-      s.step += STEP_HOURS;
-      const [ok] = await Promise.all([show(), new Promise((resolve) => setTimeout(resolve, FRAME_MS))]);
-      if (!ok) return; // stopped by another choice, or by an error, which show() has written
+    const { every, last } = timesOf(s.id), frame = s.id === RADAR ? RADAR_FRAME_MS : FRAME_MS;
+    if (s.step >= last) s.step = -every; // at the end: again from the start
+    while (s.playing && s.step < last) {
+      s.step += every;
+      const [ok] = await Promise.all([show(), new Promise((resolve) => setTimeout(resolve, frame))]);
+      if (ok === false) return; // stopped by another choice, or by an error, which show() has written
     }
     s.playing = false;
     renderBar();
   }
 
-  dom.slider.min = '0'; dom.slider.max = String(LAST_STEP); dom.slider.step = String(STEP_HOURS);
+  dom.slider.min = '0';
   dom.button.addEventListener('click', () => {
     dom.picker.hidden = !dom.picker.hidden;
     dom.button.setAttribute('aria-expanded', String(!dom.picker.hidden));
   });
   dom.slider.addEventListener('input', () => { s.playing = false; s.step = Number(dom.slider.value); renderBar(); }); // while it is dragged only the time changes
   dom.slider.addEventListener('change', () => goTo(Number(dom.slider.value)));
-  dom.back.addEventListener('click', () => goTo(s.step - STEP_HOURS));
-  dom.next.addEventListener('click', () => goTo(s.step + STEP_HOURS));
+  dom.back.addEventListener('click', () => goTo(s.step - timesOf(s.id).every));
+  dom.next.addEventListener('click', () => goTo(s.step + timesOf(s.id).every));
   dom.play.addEventListener('click', play);
   dom.close.addEventListener('click', () => pick(null));
+  map.on('move', placeRadar);
   map.on('moveend', draw); // the picture is made for the area on screen, so it stays sharp when zoomed
 
   function render() { renderPicker(); renderBar(); if (s.drawn) draw(); }
