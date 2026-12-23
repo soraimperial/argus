@@ -28,15 +28,15 @@ function block(time, entries) {
   return columns.length ? { time, columns } : null;
 }
 
-/** Ensemble tab: median, 10th and 90th percentile of the members, per variable. data = { time, members: { variable: [member arrays] } }. */
-export function ensembleBlock(data) {
+/** Ensemble tab: median, 10th and 90th percentile of the members, per variable, for one model (its id goes into the column names). data = { time, members: { variable: [member arrays] } }. */
+export function ensembleBlock(data, model) {
   if (!data || !data.members) return null;
   const entries = [];
   for (const [v, members] of Object.entries(data.members)) {
     if (!Array.isArray(members) || members.length < 2) continue;
     let sp;
     try { sp = spread(members); } catch { continue; }
-    for (const [stat, key] of [['p10', 'p10'], ['p50', 'p50'], ['p90', 'p90']]) entries.push([`ensemble_${v}_${stat}${unitOf(v)}`, sp[key]]);
+    for (const [stat, key] of [['p10', 'p10'], ['p50', 'p50'], ['p90', 'p90']]) entries.push([`ensemble_${v}_${model}_${stat}${unitOf(v)}`, sp[key]]);
   }
   return block(data.time, entries);
 }

@@ -122,7 +122,7 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .wx-head { display: flex; align-items: center; justify-content: space-between; }
 .wx-close { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: var(--input); color: var(--text); font-size: 18px; line-height: 1; padding: 0; cursor: pointer; }
 .wx-tabs, .wx-models { display: flex; gap: 6px; margin: 6px 0; }
-.wx-models[hidden] { display: none; }
+.wx-models[hidden], .wx-models button[hidden] { display: none; }
 .wx-models button { white-space: nowrap; padding-left: 4px; padding-right: 4px; } /* AROME-PT must not break at the hyphen */
 .wx-readout .grid.cmp strong { white-space: nowrap; }
 .wx-readout .grid.cmp span { white-space: nowrap; }
@@ -144,7 +144,7 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .wx-readout .item span, .wx-readout .item strong { white-space: nowrap; }
 .wx-readout .item strong { color: var(--text); }
 .wx-chart { margin-top: 12px; }
-.wx-chart h3 { font-size: 13px; margin: 0 0 2px; }
+.wx-chart h3 { font-size: 13px; margin: 0 0 2px; text-transform: none; letter-spacing: normal; } /* titles hold units: in capitals "µg/m³" reads "MG/M³" */
 .wx-close.wx-pill { width: auto; padding: 0 9px; border-radius: 14px; font-size: 12px; }
 .wx-close:disabled { opacity: 0.5; cursor: progress; }
 .wx-pir { margin-top: 12px; }

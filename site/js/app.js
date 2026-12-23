@@ -4,7 +4,7 @@ import { loadRegion, toRasterSource, toReliefSource, toDatedSource, isDated } fr
 import { findPictureDay, shiftDate } from './pictures.js';
 import { placeAt } from './countries.js';
 import { getForecast, currentHourIndex, cleanWeatherModel } from './weather.js';
-import { getEnsemble } from './ensemble.js';
+import { askEnsemble, cleanEnsembleModel, ENSEMBLE_OF } from './ensemble.js';
 import { fwiWindow, fireHours, fireSources, withValues } from './fwi-series.js';
 import { getAir, alignAir } from './air.js';
 import { getModels, COMPARE_MODELS, ALL_MODELS, AROME_ID, cleanSelection, toggleModel, IPMA_FIRE_ID, FIRE_SOURCES, cleanFireSelection, toggleFireSource } from './models.js';
@@ -60,6 +60,7 @@ function cleanOff(raw) {
 const state = {
   view: 'map',
   tool: 'weather', // what a click on the map does
+  ensModel: cleanEnsembleModel(store.load('ensModel', null)), // the model shown in the Ensembles tab (one at a time)
   cmpOn: cleanSelection(store.load('cmpModels', null)), // models shown in the Meteograms tab
   fireOn: cleanFireSelection(store.load('fireModels', null)), // sources shown in the Fire tab (ICON alone at first)
   cnvOff: cleanOff(store.load('cnvOff', [])), // Convection lines switched off by a click on the legend
@@ -335,14 +336,15 @@ function setWxTab(tab) {
   if (state.wxPoint) loadTab();
 }
 
-// The model buttons: in Ensembles the model of the charts (only ECMWF has an ensemble here so far), in Meteograms
-// on/off switches for the lines.
+// The model buttons: in Ensembles they choose the model of the charts, one at a time (AROME-PT has no ensemble here, so its
+// button is hidden); in Meteograms and Fire they switch lines on and off.
 function renderModelButtons() {
   const compare = state.wxTab === 'meteograms', fire = state.wxTab === 'fire';
   const have = compare && state.cmp ? state.cmp.data.models : COMPARE_MODELS;
   const fireHave = fireAvailable();
   for (const b of $('wx-models').querySelectorAll('[data-model]')) {
     const m = b.dataset.model;
+    b.hidden = state.wxTab === 'ensembles' && !ENSEMBLE_OF[m];
     if (m === AROME_ID) b.textContent = state.t(fire ? 'fire.model_ipma' : 'cmp.model_ipma_arome'); // the fourth button is AROME-PT in Meteograms, IPMA's own indices in Fire
     if (fire) {
       const id = m === AROME_ID ? IPMA_FIRE_ID : m;
@@ -350,13 +352,20 @@ function renderModelButtons() {
       b.setAttribute('aria-pressed', String(state.fireOn.includes(id) && !b.disabled));
       continue;
     }
-    b.disabled = compare ? !have.includes(m) : m !== 'ecmwf_ifs025';
-    b.setAttribute('aria-pressed', String(compare ? state.cmpOn.includes(m) && !b.disabled : m === 'ecmwf_ifs025'));
+    b.disabled = compare && !have.includes(m);
+    b.setAttribute('aria-pressed', String(compare ? state.cmpOn.includes(m) && !b.disabled : m === state.ensModel));
   }
 }
 
 function clickModel(m) {
   if (state.wxTab === 'fire') { clickFireSource(m === AROME_ID ? IPMA_FIRE_ID : m); return; }
+  if (state.wxTab === 'ensembles') {
+    if (!ENSEMBLE_OF[m]) return;
+    state.ensModel = m;
+    store.save('ensModel', m);
+    if (state.wxPoint) loadTab();
+    return;
+  }
   if (state.wxTab !== 'meteograms' || !state.cmp) return;
   state.cmpOn = toggleModel(state.cmpOn, m, state.cmp.data.models);
   store.save('cmpModels', state.cmpOn);
@@ -366,21 +375,27 @@ function clickModel(m) {
 // Locale group of each tab.
 const WX_NS = { ensembles: 'ens', fire: 'fire', meteograms: 'cmp', convection: 'cnv' };
 
+// The ensemble of the chosen model, once it has come. state.ens = { model: answer }, one entry for each model asked for this point.
+const ensReady = () => state.ens?.[state.ensModel] ?? null;
+// What is being loaded: the tab, or in Ensembles the tab and its model.
+const busyKey = (tab) => (tab === 'ensembles' ? `ensembles ${state.ensModel}` : tab);
+
 // Shows the open tab: at once if its data is already here, else after loading it (a tab loads only when opened).
 function loadTab() {
   const tab = state.wxTab, ns = WX_NS[tab];
   $('wx-title').textContent = state.t(`${ns}.title`);
   renderModelButtons();
   $('wx-air-credit').hidden = true; $('wx-ipma-credit').hidden = true; $('wx-pir-credit').hidden = true; // the tab's own render shows its credit
-  const have = { ensembles: state.ens, fire: fireReady(), meteograms: state.cmp, convection: state.cnv }[tab];
+  const have = { ensembles: ensReady(), fire: fireReady(), meteograms: state.cmp, convection: state.cnv }[tab];
   if (have) { ({ ensembles: renderEnsemble, fire: renderFire, meteograms: renderCompare, convection: renderConvection })[tab](); return; }
   $('wx-charts').replaceChildren();
   $('wx-readout').replaceChildren();
   state.wxCharts = null;
   $('wx-air-credit').hidden = true;
   $('wx-caption').textContent = state.t(`${ns}.loading`);
-  if (state.wxBusy[tab]) return;
-  state.wxBusy[tab] = true;
+  const key = busyKey(tab);
+  if (state.wxBusy[key]) return;
+  state.wxBusy[key] = true;
   ({ ensembles: loadEnsemble, fire: loadFire, meteograms: loadCompare, convection: loadConvection })[tab](state.wxPoint, state.ensCtrl.signal, state.wxBusy);
 }
 
@@ -393,16 +408,18 @@ function fireReady() {
 // A failure in a tab never stops the point weather or the simulation.
 // An answer that comes after the point was changed (signal aborted) is thrown away, never kept for the new point.
 async function loadEnsemble(p, signal, busy) {
+  const m = state.ensModel, key = busyKey('ensembles');
+  const open = () => state.wxTab === 'ensembles' && state.ensModel === m; // another model may have been chosen meanwhile
   try {
-    const data = await getEnsemble(p.lat, p.lon, { signal });
+    const data = await askEnsemble(p.lat, p.lon, { model: ENSEMBLE_OF[m], signal });
     if (signal.aborted) return;
-    state.ens = { data };
-    if (state.wxTab === 'ensembles') renderEnsemble();
+    state.ens = { ...state.ens, [m]: data };
+    if (open()) renderEnsemble();
   } catch (err) {
     if (signal.aborted) return;
     console.warn(err);
-    if (state.wxTab === 'ensembles') $('wx-caption').textContent = state.t('ens.error');
-  } finally { busy.ensembles = false; }
+    if (open()) $('wx-caption').textContent = state.t('ens.error');
+  } finally { busy[key] = false; }
 }
 
 async function loadCompare(p, signal, busy) {
@@ -585,11 +602,12 @@ const waitFor = (done, ms = 30000) => new Promise((resolve) => {
 // A tab loads only when opened, so the report loads the ones not yet opened for this point (and waits for those loading now).
 async function loadAllTabs() {
   const p = state.wxPoint, signal = state.ensCtrl.signal;
-  const tabs = { ensembles: [() => state.ens, loadEnsemble], meteograms: [() => state.cmp, loadCompare], fire: [fireReady, loadFire], convection: [() => state.cnv, loadConvection] };
+  const tabs = { ensembles: [ensReady, loadEnsemble], meteograms: [() => state.cmp, loadCompare], fire: [fireReady, loadFire], convection: [() => state.cnv, loadConvection] };
   const jobs = [];
   for (const [tab, [have, load]] of Object.entries(tabs)) {
-    if (state.wxBusy[tab]) jobs.push(waitFor(() => !state.wxBusy[tab]));
-    else if (!have()) { state.wxBusy[tab] = true; jobs.push(load(p, signal, state.wxBusy)); }
+    const key = busyKey(tab);
+    if (state.wxBusy[key]) jobs.push(waitFor(() => !state.wxBusy[key]));
+    else if (!have()) { state.wxBusy[key] = true; jobs.push(load(p, signal, state.wxBusy)); }
   }
   await Promise.all(jobs);
 }
@@ -599,7 +617,7 @@ function reportTable() {
   const fs = state.fire ? fireSeries() : null;
   const air = fs && state.fire.air ? alignAir(state.fire.air, fs.time) : null;
   const forecast = [
-    state.ens ? ensembleBlock(state.ens.data) : null,
+    mergeBlocks(Object.entries(state.ens ?? {}).map(([m, data]) => ensembleBlock(data, m))),
     state.cmp ? modelsBlock(state.cmp.data) : null,
     state.cnv ? convectionBlock(state.cnv.data, COMPARE_MODELS) : null,
   ];
@@ -656,7 +674,7 @@ function printReport() {
     root.append(el('h1', state.t('report.title')), el('p', state.t('report.point', { lat: p.lat.toFixed(4), lon: p.lon.toFixed(4) }), 'report-meta'),
       el('p', state.t('report.made', { time: new Date().toISOString().slice(0, 16).replace('T', ' ') }), 'report-meta'));
     const sections = [], credits = new Map();
-    const tabs = [['meteograms', 'cmp', renderCompare, state.cmp], ['ensembles', 'ens', renderEnsemble, state.ens],
+    const tabs = [['meteograms', 'cmp', renderCompare, state.cmp], ['ensembles', 'ens', renderEnsemble, ensReady()],
       ['fire', 'fire', renderFire, state.fire && fireSeries()], ['convection', 'cnv', renderConvection, state.cnv]];
     let pirSection = null;
     for (const [tab, ns, render, have] of tabs) {
@@ -693,8 +711,11 @@ function printReport() {
 }
 
 function renderEnsemble() {
-  const { data } = state.ens;
-  renderCharts(WX_CHARTS, 'ens', data.time, (g) => ({ members: data.members[g.v], bars: g.bars, colour: g.colour }), state.t('ens.caption', { n: data.count }));
+  const data = ensReady();
+  const caption = [state.t('ens.caption', { model: state.t(`cmp.model_${state.ensModel}`), n: data.count })];
+  const when = new Intl.DateTimeFormat(formatLocale(state.lang), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' });
+  for (const c of WX_CHARTS) c.groups.forEach((g, i) => { if (data.ends[g.v]) caption.push(state.t('ens.ends', { what: state.t(`ens.${c.legend[i]}`), time: when.format(new Date(data.ends[g.v])) })); });
+  renderCharts(WX_CHARTS, 'ens', data.time, (g) => ({ members: data.members[g.v], bars: g.bars, colour: g.colour }), caption.join(' · '));
 }
 
 // The series of every loaded source on one time axis (the first loaded model's hours). IPMA's daily values are one more source
@@ -853,7 +874,7 @@ function showHour(i) {
       const f = nf(c.groups[k].dp);
       const item = el('div', undefined, 'item');
       item.append(el('span', readName(c, k), 'muted'), el('strong', Number.isFinite(r.p50) ? f.format(r.p50) : '–'));
-      if (state.wxNs === 'ens') item.append(el('span', `(${f.format(r.p10)}–${f.format(r.p90)})`, 'muted'));
+      if (state.wxNs === 'ens' && Number.isFinite(r.p50)) item.append(el('span', `(${f.format(r.p10)}–${f.format(r.p90)})`, 'muted'));
       if (state.wxNs === 'cnv') { const w = wordFor(c.groups[k].v, r.p50); if (w) item.append(el('span', `(${w})`, 'muted')); }
       grid.append(item);
     });

@@ -1,6 +1,7 @@
 // The hours of the fire-weather charts: the last days up to the end of the forecast, as one list per index.
 const HOUR_MS = 3600000;
 const DAY_MS = 24 * HOUR_MS;
+const DAYS_BACK = 1; // getFireWeather gives the hours from yesterday on
 export const FWI_NAMES = ['ffmc', 'dmc', 'dc', 'isi', 'bui', 'fwi'];
 
 /**
@@ -8,7 +9,7 @@ export const FWI_NAMES = ['ffmc', 'dmc', 'dc', 'isi', 'bui', 'fwi'];
  * Keeps the hours from the start of the day `daysBack` days before `now` to the last row.
  * Returns { time: [ms], ffmc: [], dmc: [], dc: [], isi: [], bui: [], fwi: [] }. Refuses bad rows and windows under 2 hours.
  */
-export function fwiWindow(rows, now, daysBack = 14) {
+export function fwiWindow(rows, now, daysBack = DAYS_BACK) {
   if (!Array.isArray(rows)) throw new TypeError('rows must be a list');
   if (!Number.isFinite(now)) throw new RangeError('now must be a time in ms');
   if (!Number.isInteger(daysBack) || daysBack < 0 || daysBack > 366) throw new RangeError('daysBack must be 0 to 366');
@@ -27,7 +28,7 @@ export function fwiWindow(rows, now, daysBack = 14) {
 }
 
 /** The hours of the Fire tab before any model has come: from `daysBack` days before today to the end of the day `daysAhead` days after it. */
-export function fireHours(now, daysBack = 14, daysAhead = 2) {
+export function fireHours(now, daysBack = DAYS_BACK, daysAhead = 2) {
   const today = Math.floor(now / DAY_MS) * DAY_MS;
   return Array.from({ length: (daysBack + daysAhead + 1) * 24 }, (_, i) => today - daysBack * DAY_MS + i * HOUR_MS);
 }

@@ -46,14 +46,14 @@ they do not tell you.**
 
 **CSV.** One file for the point, named `argus_<latitude>_<longitude>_<date>.csv`. The first column is `time_utc`
 (for example `2026-12-22T21:00Z`); each other column is one series, named
-`<tab>_<variable>_<source>[_<statistic>]_<unit>`: `ensemble_` (median, 10th and 90th percentile of the 51 members;
+`<tab>_<variable>_<source>[_<statistic>]_<unit>`: `ensemble_` (median, 10th and 90th percentile of the members of one model;
 the members themselves are not written), `models_` (Meteograms: one column per model), `fire_` (the indices of each
 source, and HDW), `air_`, `convection_`, and `pir_class` (the class from 1 to 5 of the point's municipality on every hour
 of its day, counted in Lisbon time; section 4.6). Units are written as plain letters at the end of the name (`C`, `kmh`, `hPa`, `mm`, `pct`,
 `Jkg`, `ugm3`, `hPams`; `idx` for an index). The rows are the hours of all tabs from the first hour of the forecast tabs on (the day or more of the past
 that the Fire tab shows is not in the file); a series has an empty cell for an hour it does not cover. Numbers are rounded to three decimals. The file holds every source that was
-downloaded: in the Fire tab ICON only until another model is switched on, so a model is in the file only after its
-button has been used.
+downloaded: in the Fire tab ICON only, and in the Ensembles tab the chosen model only, until another model is switched
+on, so a model is in the file only after its button has been used.
 
 **Print page.** Built from the same charts as the panel, with the sources that are switched on: the municipality's rural
 fire danger first, then the charts of each tab, then the credits of every source shown and a reminder that the
@@ -65,7 +65,7 @@ take a few seconds. The PDF is made by the browser's own print function.
 
 | Part | Source | Model | Notes |
 |---|---|---|---|
-| Ensembles | Open-Meteo Ensemble API | ECMWF IFS ensemble, 51 members | Up to 7 days |
+| Ensembles | Open-Meteo Ensemble API | ECMWF IFS 0.25° (51 members), NCEP GFS ensemble (31), DWD ICON ensemble (40) | Hourly, 7 days; one model at a time (2.1) |
 | Meteograms, Convection, run weather | Open-Meteo Forecast API | ECMWF IFS 0.25°, NCEP GFS, DWD ICON | Hourly, up to 7 days |
 | Meteograms (fourth model) | IPMA MF2 map service | AROME-PT (IPMA's AROME over Portugal) | Hourly, 48 hours, runs at 00 and 12 UTC |
 | Fire weather | Open-Meteo Historical Forecast API; Forecast API for the last 85 days (4.1) | ICON, ECMWF IFS 0.25° or GFS, one named model per line (4.1) | Hourly, from the season start |
@@ -79,6 +79,28 @@ does not provide a variable has no line for it: nothing is filled in from anothe
 **The models differ.** For one point north of Lisbon on 22 December 2026 at 16:00 UTC the three global models gave
 12.6, 13.2 and 12.7 °C (ICON, ECMWF, GFS), wind of 20.8, 24.9 and 30.1 km/h and humidity of 80, 70 and 76 %. The
 differences are the point of showing them side by side.
+
+### 2.1 Ensembles
+
+> **In plain words.** An ensemble is the same model run many times from slightly different starts. Where the runs stay
+> together the forecast is firm; where they fan out it is not. The buttons choose whose ensemble is shown.
+
+The charts show every member as a thin line, the range and the 10th to 90th percentile as bands, and the median. Percentiles
+are nearest-rank values over the members of one model at each hour; the members of different models are never mixed.
+
+| Model | Name at the service | Members | Hours with values |
+|---|---|---|---|
+| ECMWF IFS 0.25° | `ecmwf_ifs025` | 51 | 168, all variables |
+| NCEP GFS ensemble | `ncep_gefs_seamless` | 31 | 168, all variables |
+| DWD ICON ensemble | `icon_seamless` | 40 | 168; wind gusts stop after about five days |
+
+Members and hours were read from the service for Lisbon on 23 December 2026; on that day the ICON gusts ended on
+27 December at 18:00 UTC. The service interpolates every model to hourly steps. Its documentation does not describe how a
+"seamless" series joins the regional and global versions of a model.
+
+A variable that a model gives for fewer hours ends at the last hour that at least half of its members reach. Nothing is
+drawn or written after that hour, and the line under the charts states it. A member with a missing or implausible value before
+that hour is left out whole. AROME-PT has no ensemble here.
 
 ## 3. Meteograms
 
@@ -101,15 +123,15 @@ date, and may change or stop: AROME-PT is therefore optional, and the page credi
 
 ## 4. Fire tab
 
-> **In plain words.** The same fire danger system as the results page, shown hour by hour for the last two weeks
-> and the next two days, together with the air quality forecast (particles and carbon monoxide) and the
+> **In plain words.** The same fire danger system as the results page, shown hour by hour from yesterday
+> to two days ahead, together with the air quality forecast (particles and carbon monoxide) and the
 > Hot-Dry-Windy index (4.5); above the charts it shows IPMA's rural fire danger class of the municipality (4.6).
 
 ### 4.1 Fire Weather Index
 
 Hourly FWI2025 (FFMC, DMC, DC, ISI, BUI, FWI), calculated as described in
-[SPREAD_MODEL.md section 4.6](SPREAD_MODEL.md#46-fire-weather-index-fwi2025). The chart window runs from 14 days
-before today to 2 days after.
+[SPREAD_MODEL.md section 4.6](SPREAD_MODEL.md#46-fire-weather-index-fwi2025). The chart window runs from
+yesterday to 2 days after today; the earlier hours since the season start are calculated but not drawn.
 
 The weather of one named model drives each calculation (ICON, ECMWF IFS 0.25° or GFS); the request never leaves the
 choice to the service, and the state of the moisture codes is kept separately for each model. There is one chart per
@@ -157,8 +179,8 @@ the start-up values.
 
 ### 4.3 Air quality
 
-PM10, PM2.5 and carbon monoxide in µg/m³ (carbon monoxide on its own axis), hourly, 14 days back and 3 forward,
-from Copernicus CAMS through Open-Meteo. A model forecast, not a measurement. The series is shown only when it
+PM10, PM2.5 and carbon monoxide in µg/m³ (carbon monoxide on its own axis), hourly, over the hours of the
+fire charts, from Copernicus CAMS through Open-Meteo. A model forecast, not a measurement. The series is shown only when it
 covers every hour of the fire chart.
 
 ### 4.4 Comparison with IPMA's daily fire indices
@@ -527,8 +549,8 @@ formula and the classes are taken from Bugalho (2018) and from IPMA's guide.
   represented by a grid cell, with its own height.
 - **Model output.** A forecast is only as good as its run. The panel does not show the run time of each model.
 - **Rain.** Models disagree most about rain, and the slow fire danger codes depend on it (4.2).
-- **Ensembles.** The 51 members are one model's perturbations, not a multi-model ensemble. The ensemble tab
-  shows ECMWF only.
+- **Ensembles.** The members are one model's perturbations, not a multi-model ensemble. The three models have
+  different numbers of members, so the width of their bands is not strictly comparable.
 - **Daily against hourly.** IPMA's official indices are daily; Argus's FWI2025 is hourly. Class limits written
   for the daily values are an approximation when applied to hourly ones.
 - **IPMA's MF2 service** is not guaranteed to stay: AROME-PT and IPMA's daily fire indices are optional and
@@ -546,6 +568,7 @@ formula and the classes are taken from Bugalho (2018) and from IPMA's guide.
 - DGT, Direção-Geral do Território. Carta Administrativa Oficial de Portugal, CAOP 2025 (Continente), open data;
   dgterritorio.gov.pt/cartografia/cartografia-tematica/caop (terms: dgterritorio.gov.pt/dados-abertos, read 22 December 2026).
 - IPMA. MF2 map service, mf2.ipma.pt: LSA SAF fire weather products and AROME-PT (point queries read December 2026).
+- Open-Meteo. *Ensemble API*. open-meteo.com/en/docs/ensemble-api (read 23 December 2026).
 - Open-Meteo. *API rate limiting*. github.com/open-meteo/open-meteo, docs/api-rate-limiting.md (read 23 December 2026).
 - Mills and McCaw (2010), CAWCR Technical Report 20, as cited by IPMA (2021) and Bugalho (2018). (Not read.)
 - National Weather Service Louisville. *Env Parameters and Indices*. weather.gov/lmk/indices (read 22 December 2026).

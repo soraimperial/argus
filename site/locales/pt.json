@@ -201,7 +201,8 @@
     "leg_wind": "Velocidade do vento",
     "leg_gust": "Rajadas",
     "leg_pressure": "Pressão",
-    "caption": "Conjunto ECMWF · {n} membros · UTC",
+    "caption": "Conjunto {model} · {n} membros · UTC",
+    "ends": "{what}: este modelo termina em {time}",
     "loading": "A obter a previsão por conjunto…",
     "error": "Não foi possível obter a previsão por conjunto deste ponto."
   },

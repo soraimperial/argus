@@ -9,8 +9,8 @@ const hours = (n, start = T0) => Array.from({ length: n }, (_, i) => start + i *
 
 test('ensemble: median, 10th and 90th percentile of the members, named with the variable and unit', () => {
   const members = [[1, 2, 3], [2, 3, 4], [3, 4, 5], [4, 5, 6], [5, 6, 7]];
-  const b = ensembleBlock({ time: hours(3), members: { temperature_2m: members, unknown_var: members } });
-  assert.deepEqual(b.columns.map((c) => c.name), ['ensemble_temperature_2m_p10_C', 'ensemble_temperature_2m_p50_C', 'ensemble_temperature_2m_p90_C', 'ensemble_unknown_var_p10', 'ensemble_unknown_var_p50', 'ensemble_unknown_var_p90']);
+  const b = ensembleBlock({ time: hours(3), members: { temperature_2m: members, unknown_var: members } }, 'icon');
+  assert.deepEqual(b.columns.map((c) => c.name), ['ensemble_temperature_2m_icon_p10_C', 'ensemble_temperature_2m_icon_p50_C', 'ensemble_temperature_2m_icon_p90_C', 'ensemble_unknown_var_icon_p10', 'ensemble_unknown_var_icon_p50', 'ensemble_unknown_var_icon_p90']);
   const sp = spread(members);
   assert.deepEqual(b.columns[1].values, sp.p50);
   assert.deepEqual(b.columns[0].values, sp.p10);

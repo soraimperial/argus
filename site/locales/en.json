@@ -201,7 +201,8 @@
     "leg_wind": "Wind speed",
     "leg_gust": "Gusts",
     "leg_pressure": "Pressure",
-    "caption": "ECMWF ensemble · {n} members · UTC",
+    "caption": "{model} ensemble · {n} members · UTC",
+    "ends": "{what}: this model stops at {time}",
     "loading": "Getting the ensemble forecast…",
     "error": "Could not get the ensemble forecast for this point."
   },

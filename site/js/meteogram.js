@@ -26,7 +26,7 @@ const pad2 = (n) => String(n).padStart(2, '0');
 
 /**
  * Geometry of a meteogram.
- * time: ms array. groups: [{ members: [hourly arrays, at least 2], bars?: true, axis?: 'right' (second scale at the right edge), colour?: index for the g0/g1 colour classes (default: position) }]. opts: { width, height, zero, now (ms) }.
+ * time: ms array. groups: [{ members: [hourly arrays, at least 2; null after the variable's last hour], bars?: true, axis?: 'right' (second scale at the right edge), colour?: index for the g0/g1 colour classes (default: position) }]. opts: { width, height, zero, now (ms) }.
  * Returns { width, height, plot, range, groups, xTicks, yTicks, nowX|null }. A line group is { members:[d], bands:[{cls,d}], median:d },
  * a bar group is { bars:[{cls,x,y,w,h}] } (cls 'p90' behind 'p50'). Bar groups always start the axis at zero.
  */
@@ -77,9 +77,11 @@ export function chartShape(time, groups, { width = 380, height = 150, zero = fal
       return s;
     }).join('');
   };
-  const band = (a, b, Y) => `${line(a, Y)}${b.map((_, i) => { const j = b.length - 1 - i; return `L${f1(X(time[j]))},${f1(Y(b[j]))}`; }).join('')}Z`;
+  // The hours without a value (a variable that ends before the others) are left out of the band.
+  const band = (a, b, Y) => `${line(a, Y)}${b.map((_, i) => { const j = b.length - 1 - i; return b[j] === null ? '' : `L${f1(X(time[j]))},${f1(Y(b[j]))}`; }).join('')}Z`;
   const barW = Math.max(1, (plot.x1 - plot.x0) / time.length * 0.8);
   const bar = (vals, cls, Y) => vals.map((v, i) => {
+    if (v === null) return { h: 0 };
     const y = Math.max(plot.y0, Y(v));
     return { cls, x: Number(f1(X(time[i]) - barW / 2)), y: Number(f1(y)), w: Number(f1(barW)), h: Number(f1(plot.y1 - y)) };
   }).filter((b) => b.h > 0.05);

@@ -7,9 +7,9 @@ const T0 = Date.UTC(2026, 11, 1); // 1 December
 const rows = Array.from({ length: 24 * 24 }, (_, i) => ({ time: T0 + i * H, ffmc: 80 + (i % 10), dmc: 10 + i / 24, dc: 100 + i / 12, isi: 2, bui: 15, fwi: i % 7 }));
 const now = Date.UTC(2026, 11, 22, 10); // 22 December, 10 UTC
 
-test('the window starts at midnight 14 days before today and runs to the last row', () => {
+test('the window starts at midnight of yesterday and runs to the last row', () => {
   const w = fwiWindow(rows, now);
-  assert.equal(w.time[0], Date.UTC(2026, 11, 8));
+  assert.equal(w.time[0], Date.UTC(2026, 11, 21));
   assert.equal(w.time[w.time.length - 1], rows[rows.length - 1].time);
   for (const n of FWI_NAMES) assert.equal(w[n].length, w.time.length);
   assert.equal(w.fwi[0], rows.find((r) => r.time === w.time[0]).fwi);
@@ -37,8 +37,8 @@ test('bad rows and settings are refused', () => {
 
 test('the Fire tab has its hours before any model has come, the same as with one', () => {
   const now = Date.UTC(2026, 11, 22, 9, 30), t = fireHours(now);
-  assert.equal(t.length, 17 * 24);
-  assert.equal(t[0], Date.UTC(2026, 11, 8));
+  assert.equal(t.length, 4 * 24);
+  assert.equal(t[0], Date.UTC(2026, 11, 21));
   assert.equal(t.at(-1), Date.UTC(2026, 11, 24, 23));
 });
 
