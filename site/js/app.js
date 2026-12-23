@@ -135,7 +135,7 @@ function renderThemeButton() {
 // ---------- map and layers ----------
 
 function buildStyle(layers) {
-  const style = { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#1a1d21' } }] };
+  const style = { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#07090a' } }] };
   const add = (l, type, list, visible, paint) => {
     state.mapIds.set(l.id, list.map((x) => x.id));
     for (const { id, source } of list) {
@@ -278,7 +278,7 @@ async function pickPoint(lngLat) {
   state.run = null;
   $('sim-run').disabled = true;
   $('weather-box').hidden = true;
-  if (!state.marker) state.marker = new ml.Marker({ color: '#ff7a1a' });
+  if (!state.marker) state.marker = new ml.Marker({ color: '#ff4d4d' });
   state.marker.setLngLat([lon, lat]).addTo(state.map);
   state.height = null;
   state.slope = null;

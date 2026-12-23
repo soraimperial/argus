@@ -396,7 +396,7 @@
     "classes_title": "Burnt area by intensity class",
     "classes_note": "Only surface fire is modelled: where trees would burn too, the real class can be higher.",
     "old_files": "Your browser is still using an older copy of the simulator. Close this tab and open the page again in a private window, or clear the browser cache.",
-    "behaviour_title": "Fire behaviour ({mode} mode)",
+    "behaviour_title": "Fire behaviour ({mode})",
     "mean": "Average",
     "high": "High",
     "max": "Maximum",
