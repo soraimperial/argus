@@ -4,8 +4,8 @@
 /** Every tab in the order of the bar, with its subtabs. */
 export const TABS = Object.freeze({
   vigil: Object.freeze([]),
-  ignis: Object.freeze(['ignition', 'suppression', 'evacuation', 'hazard']),
-  panorama: Object.freeze(['burn', 'treatment']),
+  ignis: Object.freeze(['ignition', 'suppression', 'evacuation', 'burn']),
+  panorama: Object.freeze(['hazard', 'treatment']),
   indicia: Object.freeze(['origin', 'reconstruction']),
   probatio: Object.freeze([]),
   eyes: Object.freeze(['read', 'treat', 'suppress']),

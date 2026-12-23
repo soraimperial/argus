@@ -620,7 +620,7 @@ The 2 m air is warmer and moister than the layer above it, so CAPE from the grou
 
 ## 6. Weather maps
 
-> **In plain words.** The button with the wavy lines opens a list of weather maps. One at a time is laid over the map, with
+> **In plain words.** In the Vigil tab, the button with the wavy lines (top left of the map) opens a list of weather maps. One at a time is laid over the map, with
 > a slider for the hour and a play button that moves it forward, so that a front or a dry air mass can be followed as it
 > travels. Nothing is downloaded until a map is chosen. The same list has IPMA's rain radar, which shows what was observed in the last 3 hours.
 
@@ -674,6 +674,10 @@ Colours are bands with fixed limits, blended between the four nearest grid point
 area on screen; when that area is large the points are thinned and each is the mean of those around it. Highs and lows are
 points above or below every other within 5 degrees. Arrows show the direction only and all have one length; colours give the speed.
 
+A map or the radar can be laid over any basemap: the dark and light maps of Argus, OpenStreetMap, aerial photographs or satellite pictures. It covers place
+names, relief shading and land cover in part. Both are shown in the Vigil tab only: when another tab is opened they leave the map, and the same map and
+hour come back with the Vigil tab. A simulated fire is shown in the Ignis tab only, so the two are never on the map together.
+
 ### 6.4 Limits of the maps
 
 - The grid is about 25 km: valleys, ridges and sea breezes are not resolved.
@@ -698,7 +702,7 @@ each colour is the one in the middle of the band, while the legend changes gradu
 Limits:
 
 - IPMA's server allows a page to show the pictures but not to read their values, so no rain rate is given under the pointer, and the picture lies
-  over all other layers, a simulated fire included.
+  over all other layers, place names included.
 - The pictures are not shown on the tilted 3D map, because they cannot follow the relief.
 - When a picture is missing nothing is drawn for that time, and the bar says so. When the newest is over 20 minutes old the bar says that too.
 - Radar measures echoes aloft: rain can evaporate before the ground, high ground blocks the beam, and echoes that are not rain can appear.

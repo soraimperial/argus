@@ -18,7 +18,15 @@
     "theme_light": "Modo ofuscante",
     "theme_dark": "Modo normal",
     "view_3d": "Vista 3D (arraste com o botão direito para rodar e inclinar)",
-    "hint_3d": "Ctrl + arrastar para rodar e inclinar"
+    "hint_3d": "Ctrl + arrastar para rodar e inclinar",
+    "panel_open": "Abrir o painel lateral",
+    "panel_close": "Fechar o painel lateral"
+  },
+  "base": {
+    "title": "Mapa de base",
+    "argus_dark": "Argus escuro",
+    "argus_light": "Argus claro",
+    "failed": "Não foi possível contactar o mapa do Argus, por isso está visível outro mapa."
   },
   "layers": {
     "title": "Camadas",
@@ -27,7 +35,12 @@
     "next_day": "Dia seguinte com imagem aqui",
     "looking": "À procura de um dia com imagem…",
     "no_picture": "Sem imagem desta zona nesses 30 dias.",
-    "picture_error": "Não foi possível contactar o serviço de imagens."
+    "picture_error": "Não foi possível contactar o serviço de imagens.",
+    "on": "No mapa agora",
+    "off": "Disponíveis",
+    "names": "Nomes dos lugares",
+    "buildings": "Edifícios em 3D (aproxime; melhor na vista 3D)",
+    "opacity": "Opacidade: {name}"
   },
   "point": {
     "slope": "declive {deg}° ({pct} %), virado a {dir}",
@@ -73,10 +86,10 @@
     "ignis_ignition": "Ignição",
     "ignis_suppression": "Supressão",
     "ignis_evacuation": "Evacuação",
-    "ignis_hazard": "Perigosidade",
+    "ignis_burn": "Fogo controlado",
     "panorama": "Panorama",
-    "panorama_about": "Gerir combustível",
-    "panorama_burn": "Fogo controlado",
+    "panorama_about": "Toda a paisagem",
+    "panorama_hazard": "Perigo",
     "panorama_treatment": "Gestão de combustível",
     "indicia": "Indicia",
     "indicia_about": "Ler o que o fogo deixou",

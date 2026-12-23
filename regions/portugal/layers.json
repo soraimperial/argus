@@ -35,7 +35,8 @@
     "params": {
       "layers": "Ortos2025-RGB",
       "format": "image/jpeg",
-      "photo": true
+      "photo": true,
+      "maxzoom": 20
     },
     "role": "display",
     "refresh": "static",

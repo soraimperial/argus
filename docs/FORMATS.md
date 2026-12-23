@@ -26,7 +26,8 @@ Features not listed are off. This is how Argus starts as "layers + simulator" an
 
 | Field | Meaning |
 | --- | --- |
-| `kind` | `wms`, `wmts`, `xyz`, `geojson`, `api`, `cog`, `static` |
+| `kind` | `wms`, `wmts`, `xyz`, `vector` (a TileJSON address; needs `params.glyphs`, the address of its letters), `geojson`, `api`, `cog`, `static` |
+| `params.maxzoom` | Optional, 0 to 22: the closest zoom the service has pictures for; closer in, those are enlarged |
 | `role` | `display` (only shown) or `simulator` (the engine reads it) |
 | `variable` | For simulator layers: `elevation`, `fuel`, `weather`, `fire` |
 | `refresh` | `static`, `daily`, `hourly`, `minutes`, `live` |

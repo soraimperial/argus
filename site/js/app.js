@@ -23,6 +23,9 @@ import { withIrrigated } from './irrigation.js';
 import { checkCrosswalk, checkCountries, checkFwiClasses } from './validate.js';
 import { askFireWeather } from './fwi-history.js';
 import { createWeatherMaps } from './synoptic-view.js';
+import { BUILDINGS, argusLayers, basemaps, cleanBasemap, overlays, schemeOf, shows, vectorOf, withTheme } from './basemap.js';
+import { createMenus } from './menus.js';
+import { createView3d } from './view3d.js';
 import { cleanSoundingModel, getSounding, SOUNDING_MODELS } from './sounding.js';
 import { cleanKind } from './sounding-chart.js';
 import { createSounding } from './sounding-view.js';
@@ -80,7 +83,8 @@ const state = {
   point: null, weather: null, weatherCtrl: null,
   worker: null, jobId: 0, running: false, result: null, imageUrl: null, choices: null,
   countries: null, terrain: null, tiles: new Map(), terrainCtrl: null, height: null, slope: null, startMarker: null,
-  pictureDate: daysAgo(NEWEST_DAYS_BACK), pictureNote: '', pictureCtrl: null, mapIds: new Map(), // mapIds: layer id -> ids of its layers on the map
+  basemap: null, names: true, baseNote: '', menus: null, // the map underneath, the place names over it, a line about it in its menu
+  pictureDate: daysAgo(NEWEST_DAYS_BACK), pictureNote: '', pictureCtrl: null, overlays: new Map(), mapReady: false, // overlays: layer id -> layer, of those laid over the basemap
   run: null, // { start, hours } of the last run at this point: the weather table then shows those hours
   fwiClasses: null, fwi: null, // fwiClasses: the region's checked class file; fwi: { result, status, run } of the shown run
   land: null, cover: null, // land: { url, crosswalk, classes, irrigated }; cover: what is at the clicked point
@@ -110,8 +114,9 @@ function setLang(lang) {
   applyTranslations(document, state.t);
   $('lang').textContent = state.lang === 'en' ? 'PT' : 'EN';
   if (state.region) $('region-name').textContent = state.region.name[state.lang];
-  renderLayerList();
+  renderMapMenus();
   renderThemeButton();
+  setPanel(panelIsOpen());
   renderPointInfo();
   if (state.weather) renderWeather();
   if (state.wxPoint) loadTab();
@@ -143,6 +148,7 @@ function showTab(tab, sub) {
   document.body.dataset.tab = state.tab;
   document.body.dataset.built = String(state.built);
   renderTabs();
+  if (state.menus) state.menus.close();
   if (!state.map) return;
   state.map.resize();
   if (state.weatherMaps) state.weatherMaps.setActive(state.tab === 'vigil');
@@ -174,6 +180,7 @@ function renderTabs() {
 }
 
 function clickMap(ev, right) {
+  if (state.menus.close()) return; // a click beside an open menu only closes it
   const tool = toolFor(state.tab, { right, touch: ev.originalEvent?.pointerType === 'touch' });
   if (tool === 'weather') pickWeather(ev.lngLat);
   else if (tool === 'ignition') pickPoint(ev.lngLat);
@@ -193,31 +200,42 @@ function openCredits() {
 
 // ---------- map and layers ----------
 
+const NAMES = 'names'; // the place names, a layer of the list without an entry in the layer files
+const VECTOR = 'argus-map'; // the source of the Argus map
+
 function buildStyle(layers) {
-  const style = { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#07090a' } }] };
-  const add = (l, type, list, visible, paint) => {
-    state.mapIds.set(l.id, list.map((x) => x.id));
-    for (const { id, source } of list) {
-      style.sources[id] = source;
-      style.layers.push({ id, type, source: id, layout: { visibility: visible ? 'visible' : 'none' }, ...(paint && { paint }) });
-    }
-  };
-  for (const l of layers) {
-    if (l.access.via !== 'direct') continue;
-    const src = toRasterSource(l);
-    const source = isDated(l) ? toDatedSource(l, state.pictureDate) : src;
-    const list = source ? [{ id: l.id, source }] : [];
-    if (!list.length) continue;
-    // Photographs are shown solid; other pictures let the basemap through.
-    const solid = l.id === 'osm-basemap' || isDated(l) || l.params?.photo === true;
-    add(l, 'raster', list, store.load('layer.' + l.id, l.id === 'osm-basemap'), { 'raster-opacity': solid ? 1 : 0.7 });
+  const vector = vectorOf(layers), scheme = schemeOf(state.basemap), show = shows(state.basemap, state.names);
+  const argus = argusLayers(VECTOR, scheme);
+  const seen = (l, on) => ({ ...l, layout: { ...l.layout, visibility: on ? 'visible' : 'none' } });
+  // No fading between colours: in 3D the map keeps a picture of the ground made at the start of the fade, with the old colours.
+  const style = { version: 8, transition: { duration: 0, delay: 0 }, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': argus.background } }] };
+  if (vector) { // its credit line comes with the tiles
+    style.glyphs = vector.params.glyphs;
+    style.sources[VECTOR] = { type: 'vector', url: vector.url };
+    style.layers.push(...argus.base.map((l) => seen(l, show.base)));
   }
-  // Relief shading goes over the pictures and under the fire. Off until switched on.
+  const add = (l, type, source, on, paint) => {
+    style.sources[l.id] = source;
+    style.layers.push(seen({ id: l.id, type, source: l.id, paint }, on));
+  };
+  for (const { id, layer } of basemaps(layers)) {
+    if (layer) add(layer, 'raster', isDated(layer) ? toDatedSource(layer, state.pictureDate) : toRasterSource(layer), id === state.basemap, {});
+  }
+  const over = (l, type, source) => {
+    state.overlays.set(l.id, l);
+    add(l, type, source, store.load('layer.' + l.id, false) === true, { [STRENGTH[type]]: strengthOf(l.id, type) });
+  };
+  for (const l of overlays(layers)) over(l, 'raster', toRasterSource(l));
+  // Relief shading goes over the pictures and under the names and the fire.
   for (const l of layers) {
     const src = toReliefSource(l);
-    if (!src || l.status !== 'checked' || l.access.via !== 'direct') continue;
-    add(l, 'hillshade', [{ id: l.id, source: src }], store.load('layer.' + l.id, false));
+    if (src && l.status === 'checked' && l.access.via === 'direct') over(l, 'hillshade', src);
   }
+  if (vector) { // over any basemap, photographs too
+    const { paint } = argus.buildings;
+    style.layers.push(seen({ ...argus.buildings, paint: { ...paint, [STRENGTH['fill-extrusion']]: strengthOf(BUILDINGS, 'fill-extrusion') } }, store.load('layer.' + BUILDINGS, false) === true));
+  }
+  if (vector) style.layers.push(...argus.names.map((l) => seen(l, show.names)));
   // The 3D view has its own copy of the height tiles, apart from the shading. Nothing is fetched until it is on.
   const relief = state.terrain && toReliefSource(state.terrain);
   // Coarser than the run's own heights: less to draw while turning, and nothing in the results depends on it.
@@ -225,11 +243,126 @@ function buildStyle(layers) {
   return style;
 }
 
+// What the opacity slider of a layer changes, and where it starts.
+const STRENGTH = { raster: 'raster-opacity', hillshade: 'hillshade-exaggeration', 'fill-extrusion': 'fill-extrusion-opacity' };
+function strengthOf(id, type) {
+  const saved = store.load('opacity.' + id, null);
+  return typeof saved === 'number' && saved >= 0 && saved <= 1 ? saved : { raster: 0.7, hillshade: 0.5, 'fill-extrusion': 0.9 }[type];
+}
+
+const setVisible = (id, on) => { if (state.map.getLayer(id)) state.map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
+const isVisible = (id) => state.map.getLayoutProperty(id, 'visibility') !== 'none';
+
+/** Puts the chosen basemap on the map: its colours, its names, its picture. */
+function drawBasemap() {
+  const { background, base, buildings, names } = argusLayers(VECTOR, schemeOf(state.basemap)), show = shows(state.basemap, state.names);
+  state.map.setPaintProperty('background', 'background-color', background);
+  for (const [list, on] of [[base, show.base], [[buildings], null], [names, show.names]]) { // null: only its colours change
+    for (const l of list) {
+      if (!state.map.getLayer(l.id)) continue;
+      for (const [key, value] of Object.entries(l.paint)) state.map.setPaintProperty(l.id, key, value);
+      if (on !== null) setVisible(l.id, on);
+    }
+  }
+  for (const { id, layer } of basemaps(state.layers)) if (layer) setVisible(id, id === state.basemap);
+}
+
+function chooseBasemap(id, { save = true, note = '' } = {}) {
+  state.basemap = id;
+  state.baseNote = note;
+  if (save) store.save('basemap', id);
+  drawBasemap();
+  renderMapMenus();
+  const layer = state.layers.find((l) => l.id === id);
+  if (layer && isDated(layer)) seekPicture(layer, daysAgo(0), -1); // opens on its newest picture
+}
+
+/** The tiles of the Argus map cannot be reached: the street map takes its place until the page is opened again. */
+function onMapError(ev) {
+  console.warn('Map:', ev && ev.error && ev.error.message);
+  if (ev?.sourceId !== VECTOR || state.map.getSource(VECTOR)?.tiles || !shows(state.basemap, false).base) return;
+  const other = basemaps(state.layers).find((b) => b.layer);
+  if (other) chooseBasemap(other.id, { save: false, note: 'base.failed' });
+}
+
+/** The basemap and layers menus. They are made anew, so the keyboard is put back where it was. */
+function renderMapMenus() {
+  if (!state.mapReady) return;
+  const focus = document.activeElement?.dataset.key;
+  renderBaseMenu();
+  renderLayerMenu();
+  if (focus) document.querySelector(`[data-key="${focus}"]`)?.focus();
+}
+
+function renderBaseMenu() {
+  const parts = [el('h3', state.t('base.title'))];
+  for (const { id, layer } of basemaps(state.layers)) {
+    const b = el('button', layer ? layer.title[state.lang] : state.t(`base.${id.replace('-', '_')}`), 'choice');
+    b.type = 'button';
+    b.dataset.key = 'base/' + id;
+    b.setAttribute('aria-pressed', String(id === state.basemap));
+    b.addEventListener('click', () => { if (id !== state.basemap) chooseBasemap(id); });
+    parts.push(b);
+    if (id === state.basemap && layer && isDated(layer)) parts.push(dateChoice(layer));
+  }
+  if (state.baseNote) parts.push(el('p', state.t(state.baseNote), 'muted small'));
+  $('base-menu').replaceChildren(...parts);
+}
+
+/** Things drawn over the basemap: what is on the map first, then the rest. */
+function renderLayerMenu() {
+  const row = (id, title) => ({
+    id, title, on: isVisible(id), set: (on) => { setVisible(id, on); store.save('layer.' + id, on); }, strength: STRENGTH[state.map.getLayer(id).type],
+  });
+  const rows = [...state.overlays.values()].map((l) => row(l.id, l.variable === 'elevation' ? state.t('layers.relief') : l.title[state.lang]));
+  if (vectorOf(state.layers)) rows.push(row(BUILDINGS, state.t('layers.buildings')));
+  if (vectorOf(state.layers) && shows(state.basemap, true).names) {
+    rows.push({ id: NAMES, title: state.t('layers.names'), on: state.names, set: (on) => { state.names = on; store.save('names', on); drawBasemap(); } });
+  }
+  const list = (on) => {
+    const ul = el('ul', undefined, 'plain');
+    ul.append(...rows.filter((r) => r.on === on).map(layerRow));
+    return ul.childElementCount ? [el('h3', state.t(on ? 'layers.on' : 'layers.off')), ul] : [];
+  };
+  $('layers-menu').replaceChildren(...list(true), ...list(false));
+  $('layers-button').setAttribute('aria-pressed', String(rows.some((r) => r.on && r.id !== NAMES)));
+}
+
+function layerRow({ id, title, on, set, strength }) {
+  const li = el('li'), label = el('label'), box = el('input');
+  box.type = 'checkbox';
+  box.checked = on;
+  box.dataset.key = 'layer/' + id;
+  box.addEventListener('change', () => { set(box.checked); renderMapMenus(); });
+  label.append(box, ' ', title);
+  li.append(label);
+  if (on && strength) {
+    const slider = el('input');
+    Object.assign(slider, { type: 'range', min: '0', max: '100', step: '5', value: String(Math.round(100 * state.map.getPaintProperty(id, strength))) });
+    slider.setAttribute('aria-label', state.t('layers.opacity', { name: title }));
+    slider.title = slider.getAttribute('aria-label');
+    slider.addEventListener('input', () => {
+      state.map.setPaintProperty(id, strength, Number(slider.value) / 100);
+      store.save('opacity.' + id, Number(slider.value) / 100);
+    });
+    li.append(slider);
+  }
+  return li;
+}
+
+/** Opens or closes the left panel. The map takes the room by itself. */
+function setPanel(open) {
+  document.body.dataset.panel = open ? 'open' : 'closed';
+  const button = $('panel-toggle');
+  button.setAttribute('aria-expanded', String(open));
+  button.title = state.t(open ? 'ui.panel_close' : 'ui.panel_open');
+  button.setAttribute('aria-label', button.title);
+}
+const panelIsOpen = () => document.body.dataset.panel !== 'closed';
+
 /** Tilts the map over the real relief, or lays it flat again, facing north. Pictures and the fire follow the ground. */
 function toggle3d() {
-  const on = !state.map.getTerrain();
-  state.map.setTerrain(on ? { source: 'terrain-3d' } : null);
-  state.map.easeTo(on ? { pitch: PITCH_3D } : { pitch: 0, bearing: 0 });
+  const on = state.view3d.toggle();
   $('view3d').setAttribute('aria-pressed', String(on));
   // Fewer pixels to draw while turning; the screen's own sharpness comes back with the flat map.
   state.map.setPixelRatio(on ? Math.min(1, window.devicePixelRatio) : window.devicePixelRatio);
@@ -249,36 +382,9 @@ function flashHint(on) {
   if (on) hintTimer = setTimeout(() => { $('map-hint').hidden = true; }, HINT_MS);
 }
 
-function mapLayers() {
-  return state.layers.filter((l) => state.map && state.mapIds.has(l.id) && state.map.getLayer(state.mapIds.get(l.id)[0]));
-}
-
-function renderLayerList() {
-  const list = $('layer-list');
-  list.replaceChildren();
-  for (const l of mapLayers()) {
-    const li = el('li');
-    const label = el('label');
-    const box = el('input');
-    box.type = 'checkbox';
-    const ids = state.mapIds.get(l.id);
-    box.checked = state.map.getLayoutProperty(ids[0], 'visibility') !== 'none';
-    box.addEventListener('change', () => {
-      for (const id of ids) state.map.setLayoutProperty(id, 'visibility', box.checked ? 'visible' : 'none');
-      store.save('layer.' + l.id, box.checked);
-      if (box.checked && isDated(l)) seekPicture(l, daysAgo(0), -1);
-    });
-    label.append(box, ' ', l.variable === 'elevation' ? state.t('layers.relief') : l.title[state.lang]);
-    li.append(label);
-    if (isDated(l)) li.append(dateChoice(l));
-    li.append(el('span', l.licence.attribution, 'attr'));
-    list.append(li);
-  }
-}
-
 // One day of pictures at a time: arrows to the previous or next day that has one for the area on screen.
 function dateChoice(layer) {
-  const row = el('div', undefined, 'attr');
+  const row = el('div', undefined, 'days');
   const input = el('input');
   input.type = 'date';
   input.value = state.pictureDate;
@@ -302,7 +408,7 @@ function showPicture(layer, date) {
   state.pictureNote = '';
   state.pictureDate = date;
   state.map.getSource(layer.id).setTiles(toDatedSource(layer, date).tiles);
-  renderLayerList();
+  renderMapMenus();
 }
 
 async function seekPicture(layer, from, step) {
@@ -310,7 +416,7 @@ async function seekPicture(layer, from, step) {
   const ctrl = new AbortController();
   state.pictureCtrl = ctrl;
   state.pictureNote = 'layers.looking';
-  renderLayerList();
+  renderMapMenus();
   const b = state.map.getBounds();
   let date = null, note = 'layers.no_picture';
   try {
@@ -324,7 +430,7 @@ async function seekPicture(layer, from, step) {
   if (ctrl.signal.aborted) return;
   if (date) { showPicture(layer, date); return; }
   state.pictureNote = note;
-  renderLayerList();
+  renderMapMenus();
 }
 
 // ---------- point and weather ----------
@@ -1346,14 +1452,14 @@ function zoomToFire() {
   if (state.zoomLater) return;
   const bounds = fireBounds(state.result);
   if (!bounds) return;
-  state.map.fitBounds(bounds, { padding: { top: 60, right: 60, bottom: 60, left: 60 + boxCover() }, maxZoom: 15, duration: 600, bearing: state.map.getBearing() });
+  state.map.fitBounds(bounds, { padding: { top: 60, right: 60, bottom: 60, left: 60 + boxCover() }, maxZoom: 15, duration: 600, bearing: state.map.getBearing(), freezeElevation: true });
 }
 
 /** Width of the map hidden behind the docked box, so the fire is not framed under it; 0 on a narrow map. */
 function boxCover() {
   const box = $('fire-box');
   if (box.hidden || !state.box.docked || box.parentElement.clientWidth < 2 * box.offsetWidth) return 0;
-  return box.offsetWidth;
+  return box.offsetLeft + box.offsetWidth;
 }
 
 function cancelSimulation() {
@@ -1618,16 +1724,21 @@ async function init() {
     }
   }
   setTheme(store.load('theme', 'dark'));
+  state.basemap = cleanBasemap(store.load('basemap', null), state.layers, state.theme);
+  state.names = store.load('names', true) !== false;
+  document.body.dataset.panel = store.load('panel', true) === false ? 'closed' : 'open';
 
   if (!ml) throw new Error('map library did not load');
   ml.setWorkerUrl(new URL('../vendor/maplibre/maplibre-gl-csp-worker.js', import.meta.url).href);
   const [w, s, e, n] = state.region.bbox;
   state.map = new ml.Map({
     container: 'map', style: buildStyle(state.layers), bounds: [[w, s], [e, n]],
-    attributionControl: { compact: true }, maxZoom: 17, maxPitch: 65,
+    attributionControl: { compact: true }, maxZoom: 21, maxPitch: 65,
   });
   state.map.addControl(new ml.NavigationControl({ visualizePitch: true }), 'top-right');
   state.map.addControl(new ml.ScaleControl({ unit: 'metric' }), 'bottom-right');
+  state.view3d = createView3d(state.map, { source: 'terrain-3d', pitch: PITCH_3D });
+  state.menus = createMenus([['base-button', 'base-menu'], ['layers-button', 'layers-menu'], ['syn-button', 'syn-picker']].map(([b, m]) => ({ button: $(b), menu: $(m) })));
   state.map.on('click', (ev) => clickMap(ev, false));
   state.map.on('contextmenu', (ev) => clickMap(ev, true)); // not sent after the map was turned with the right button
   $('wx-close').addEventListener('click', closeWeather);
@@ -1637,20 +1748,18 @@ async function init() {
   applyWide();
   for (const b of document.querySelectorAll('[data-wx-tab]')) b.addEventListener('click', () => setWxTab(b.dataset.wxTab));
   for (const b of $('wx-models').querySelectorAll('[data-model]')) b.addEventListener('click', () => clickModel(b.dataset.model));
-  state.map.on('error', (ev) => console.warn('Map:', ev && ev.error && ev.error.message));
+  state.map.on('error', onMapError);
+  state.map.once('style.load', () => { state.mapReady = true; renderMapMenus(); });
   state.map.once('load', () => {
     $('view3d').disabled = !state.terrain;
     setTimeout(() => foldCredits(), CREDITS_MS);
-    renderLayerList();
     const dom = Object.fromEntries(Object.entries({ button: 'button', picker: 'picker', bar: 'bar', title: 'title', time: 'when', slider: 'slider', play: 'play',
       back: 'back', next: 'next', key: 'key', status: 'status', close: 'close' }).map(([k, id]) => [k, $(`syn-${id}`)]));
     state.weatherMaps = createWeatherMaps({ map: state.map, ml, dom, t: (...a) => state.t(...a), lang: () => state.lang });
     state.weatherMaps.setActive(state.tab === 'vigil');
     state.weatherMaps.render();
-    // A dated layer left switched on opens on its newest picture.
-    for (const l of mapLayers()) {
-      if (isDated(l) && state.map.getLayoutProperty(l.id, 'visibility') !== 'none') seekPicture(l, daysAgo(0), -1);
-    }
+    const dated = state.layers.find((l) => l.id === state.basemap && isDated(l));
+    if (dated) seekPicture(dated, daysAgo(0), -1); // left chosen: it opens on its newest picture
   });
 
   setLang(store.load('lang', state.region.defaultLanguage));
@@ -1658,7 +1767,12 @@ async function init() {
   $('credits-open').addEventListener('click', openCredits);
   $('credits-close').addEventListener('click', () => $('credits').close());
   $('lang').addEventListener('click', () => setLang(state.lang === 'en' ? 'pt' : 'en'));
-  $('theme').addEventListener('click', () => setTheme(state.theme === 'dark' ? 'light' : 'dark'));
+  $('theme').addEventListener('click', () => {
+    setTheme(state.theme === 'dark' ? 'light' : 'dark');
+    const basemap = withTheme(state.basemap, state.theme);
+    if (state.mapReady && basemap !== state.basemap) chooseBasemap(basemap);
+  });
+  $('panel-toggle').addEventListener('click', () => { setPanel(!panelIsOpen()); store.save('panel', panelIsOpen()); });
   $('view3d').addEventListener('click', toggle3d);
   $('sim-run').addEventListener('click', runSimulation);
   $('sim-cancel').addEventListener('click', cancelSimulation);
@@ -1705,4 +1819,5 @@ init().catch((err) => {
   console.error(err);
   $('start-error').textContent = 'Argus could not start: ' + String((err && err.message) || err);
   $('start-error').hidden = false;
+  document.body.dataset.panel = 'open'; // the message is in it
 });

@@ -29,7 +29,7 @@
   </span>
 </div>
 <main class="layout">
-  <aside class="panel" aria-label="Controls">
+  <aside id="panel" class="panel" aria-label="Controls">
     <p id="start-error" class="status alert" role="alert" hidden></p>
     <section data-in="vigil">
       <h2 data-i18n="vigil.title">Fires</h2>
@@ -79,17 +79,18 @@
       <p class="note small" data-i18n="sim.sample_note">Real ground heights and land cover; summer fuel.</p>
       <p id="terrain-credit" class="muted small"></p>
     </section>
-    <section>
-      <h2 data-i18n="layers.title">Layers</h2>
-      <ul id="layer-list" class="plain"></ul>
-    </section>
   </aside>
+  <button id="panel-toggle" type="button" class="panel-toggle" aria-controls="panel" aria-expanded="true"><span aria-hidden="true">&lsaquo;</span></button>
   <div class="map-area">
     <div id="map" class="map" aria-label="Map"></div>
-    <div id="map-tools" class="map-tools" data-in="vigil" role="toolbar" data-i18n-aria-label="tools.title" aria-label="Map tools">
-      <button id="syn-button" type="button" class="map-button" aria-pressed="false" aria-expanded="false" aria-controls="syn-picker" data-i18n-title="syn.button" data-i18n-aria-label="syn.button">&#8779;</button>
+    <div id="map-tools" class="map-tools" role="toolbar" data-i18n-aria-label="tools.title" aria-label="Map tools">
+      <button id="base-button" type="button" class="map-button" aria-expanded="false" aria-controls="base-menu" data-i18n-title="base.title" data-i18n-aria-label="base.title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg></button>
+      <button id="layers-button" type="button" class="map-button" aria-pressed="false" aria-expanded="false" aria-controls="layers-menu" data-i18n-title="layers.title" data-i18n-aria-label="layers.title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg></button>
+      <button id="syn-button" type="button" class="map-button" data-in="vigil" aria-pressed="false" aria-expanded="false" aria-controls="syn-picker" data-i18n-title="syn.button" data-i18n-aria-label="syn.button">&#8779;</button>
     </div>
-    <div id="syn-picker" class="syn-picker" data-in="vigil" hidden></div>
+    <div id="base-menu" class="map-menu" role="group" data-i18n-aria-label="base.title" hidden></div>
+    <div id="layers-menu" class="map-menu" role="group" data-i18n-aria-label="layers.title" hidden></div>
+    <div id="syn-picker" class="map-menu" data-in="vigil" hidden></div>
     <section id="syn-bar" class="syn-bar" data-in="vigil" aria-labelledby="syn-title" hidden>
       <div class="syn-row">
         <strong id="syn-title"></strong>

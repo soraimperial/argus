@@ -18,7 +18,15 @@
     "theme_light": "Blinding mode",
     "theme_dark": "Normal mode",
     "view_3d": "3D view (drag with the right button to turn and tilt)",
-    "hint_3d": "Ctrl + drag to turn and tilt"
+    "hint_3d": "Ctrl + drag to turn and tilt",
+    "panel_open": "Open the side panel",
+    "panel_close": "Close the side panel"
+  },
+  "base": {
+    "title": "Basemap",
+    "argus_dark": "Argus dark",
+    "argus_light": "Argus light",
+    "failed": "The Argus map could not be reached, so another map is shown."
   },
   "layers": {
     "title": "Layers",
@@ -27,7 +35,12 @@
     "next_day": "Next day with a picture here",
     "looking": "Looking for a day with a picture…",
     "no_picture": "No picture of this area in those 30 days.",
-    "picture_error": "Could not reach the picture service."
+    "picture_error": "Could not reach the picture service.",
+    "on": "On the map now",
+    "off": "Available",
+    "names": "Place names",
+    "buildings": "3D buildings (zoom in; best in 3D view)",
+    "opacity": "Opacity: {name}"
   },
   "point": {
     "slope": "slope {deg}° ({pct} %), aspect {dir}",
@@ -73,10 +86,10 @@
     "ignis_ignition": "Ignition",
     "ignis_suppression": "Suppression",
     "ignis_evacuation": "Evacuation",
-    "ignis_hazard": "Hazard",
+    "ignis_burn": "Prescribed fire",
     "panorama": "Panorama",
-    "panorama_about": "Manage fuel",
-    "panorama_burn": "Prescribed fire",
+    "panorama_about": "The whole landscape",
+    "panorama_hazard": "Hazard",
     "panorama_treatment": "Fuel treatment",
     "indicia": "Indicia",
     "indicia_about": "Read what a fire left behind",

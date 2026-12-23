@@ -34,6 +34,7 @@ const lineFeature = (coordinates, properties = {}) => ({ type: 'Feature', proper
 
 /**
  * dom: { button, picker, bar, title, time, slider, play, back, next, key, status, close }. t(key, values) and lang() give the words.
+ * The button opens and closes the picker through menus.js; a choice made in it closes it here.
  * Returns { render, setActive }: render is called when the language changes, setActive(false) takes the weather off the map until setActive(true).
  */
 export function createWeatherMaps({ map, ml, dom, t, lang, source = createSource(), radar = createRadar() }) {
@@ -288,10 +289,6 @@ export function createWeatherMaps({ map, ml, dom, t, lang, source = createSource
   }
 
   dom.slider.min = '0';
-  dom.button.addEventListener('click', () => {
-    dom.picker.hidden = !dom.picker.hidden;
-    dom.button.setAttribute('aria-expanded', String(!dom.picker.hidden));
-  });
   dom.slider.addEventListener('input', () => { s.playing = false; s.step = Number(dom.slider.value); renderBar(); }); // while it is dragged only the time changes
   dom.slider.addEventListener('change', () => goTo(Number(dom.slider.value)));
   dom.back.addEventListener('click', () => goTo(s.step - timesOf(s.id).every));

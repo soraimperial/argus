@@ -3,6 +3,14 @@ export class NetError extends Error {
   constructor(code, detail) { super(`${code}: ${detail}`); this.name = 'NetError'; this.code = code; this.detail = detail; }
 }
 
+/**
+ * How the browser may use a copy it kept. Argus's own files are always checked with the server first ('no-cache': an unchanged
+ * file is not sent again), or a new version of the page could run with the old lists and texts. Other services set their own rules.
+ */
+export function cacheFor(url, page = globalThis.location?.href) {
+  try { return new URL(url, page).origin === new URL(page).origin ? 'no-cache' : 'default'; } catch { return 'default'; }
+}
+
 /** Fetch JSON safely. Throws NetError with code TIMEOUT, HTTP, TOO_LARGE, NOT_JSON or NETWORK. */
 export async function fetchJson(url, { timeoutMs = 15000, maxBytes = 5_000_000, signal, fetchImpl = globalThis.fetch } = {}) {
   const ctrl = new AbortController();
@@ -12,7 +20,7 @@ export async function fetchJson(url, { timeoutMs = 15000, maxBytes = 5_000_000, 
   try {
     let res;
     try {
-      res = await fetchImpl(url, { signal: ctrl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+      res = await fetchImpl(url, { signal: ctrl.signal, cache: cacheFor(url), credentials: 'omit', referrerPolicy: 'no-referrer' });
     } catch (err) {
       if (ctrl.signal.aborted) throw ctrl.signal.reason instanceof Error ? ctrl.signal.reason : new NetError('ABORTED', 'cancelled');
       throw new NetError('NETWORK', String((err && err.message) || err));

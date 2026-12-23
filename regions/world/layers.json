@@ -7,6 +7,9 @@
     },
     "kind": "xyz",
     "url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    "params": {
+      "maxzoom": 19
+    },
     "role": "display",
     "refresh": "static",
     "status": "checked",
@@ -20,6 +23,31 @@
       "via": "direct"
     },
     "note": "The OSM tile usage policy limits heavy use; a busy site should move to another tile provider."
+  },
+  {
+    "id": "openfreemap",
+    "title": {
+      "en": "OpenStreetMap vector tiles (OpenFreeMap)",
+      "pt": "Mosaicos vetoriais do OpenStreetMap (OpenFreeMap)"
+    },
+    "kind": "vector",
+    "url": "https://tiles.openfreemap.org/planet",
+    "params": {
+      "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"
+    },
+    "role": "display",
+    "refresh": "static",
+    "status": "checked",
+    "licence": {
+      "name": "OpenStreetMap data, OpenMapTiles schema; credit required",
+      "url": "https://openfreemap.org/tos/",
+      "attribution": "OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
+    },
+    "access": {
+      "key": "none",
+      "via": "direct"
+    },
+    "note": "Behind the Argus dark and light basemaps, drawn by site/js/basemap.js. The url is a TileJSON file, which also carries the credit line shown on the map."
   },
   {
     "id": "terrain-mapterhorn",
@@ -53,7 +81,8 @@
     "kind": "wms",
     "url": "https://mapproxy.terrascope.be/mapproxy/service",
     "params": {
-      "layers": "esa-worldcover-map-10m-2021-v2_map"
+      "layers": "esa-worldcover-map-10m-2021-v2_map",
+      "maxzoom": 15
     },
     "role": "display",
     "refresh": "static",

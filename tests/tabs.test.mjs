@@ -28,7 +28,8 @@ test('map clicks: right button or a tap for the weather in Vigil, left button fo
 test('tabs: a tab opens on its first subtab; a wish is kept when it exists', () => {
   assert.deepEqual(placeOf('vigil'), { tab: 'vigil', sub: null, built: true });
   assert.deepEqual(placeOf('ignis'), { tab: 'ignis', sub: 'ignition', built: true });
-  assert.deepEqual(placeOf('ignis', 'hazard'), { tab: 'ignis', sub: 'hazard', built: false });
+  assert.deepEqual(placeOf('ignis', 'burn'), { tab: 'ignis', sub: 'burn', built: false });
+  assert.deepEqual(placeOf('panorama'), { tab: 'panorama', sub: 'hazard', built: false });
   assert.deepEqual(placeOf('probatio'), { tab: 'probatio', sub: null, built: false });
 });
 
