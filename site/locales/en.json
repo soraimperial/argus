@@ -106,6 +106,32 @@
   "vigil": {
     "title": "Fires"
   },
+  "hotspots": {
+    "title": "Satellite hotspots",
+    "loading": "Loading the satellite hotspots…",
+    "failed": "The satellite hotspots did not load. Argus tries again every 10 minutes.",
+    "kept": "The last update failed. These are the hotspots of {time}.",
+    "stale": "The satellite hotspots stopped being updated at {time}.",
+    "none": "None in the last 48 h.",
+    "one": "1 in the last 48 h.",
+    "many": "{n} in the last 48 h.",
+    "missing": "No data from {names} in this update.",
+    "credit": "Source: NASA FIRMS, {time}",
+    "age_0": "up to 6 h",
+    "age_1": "6 to 24 h",
+    "age_2": "24 to 48 h",
+    "heat": "Heat seen by satellite",
+    "minutes_ago": "{n} min ago",
+    "hours_ago": "{n} h ago",
+    "close": "Close",
+    "label": {
+      "type": "type",
+      "seen": "seen",
+      "power": "power",
+      "satellite": "satellite",
+      "src": "src"
+    }
+  },
   "fires": {
     "loading": "Loading the list of fires…",
     "failed": "The list of fires did not load. Argus tries again every 2 minutes.",
@@ -232,6 +258,8 @@
     "maps": "Maps and land",
     "fires": "Fires",
     "fires_text": "ANEPC (Autoridade Nacional de Emergência e Proteção Civil), public list of open occurrences. Argus is not affiliated with ANEPC.",
+    "hotspots_text": "We acknowledge the use of data from NASA's Fire Information for Resource Management System (FIRMS), part of NASA's Earth Science Data and Information System (ESDIS). NASA does not endorse Argus.",
+    "hotspots_link": "NASA's disclaimer for these data",
     "weather": "Weather",
     "weather_text": "Open-Meteo.com (models of ECMWF, NOAA and DWD), ECMWF open data, NOAA/NCEP, IPMA, CAMS.",
     "data_link": "Every source and its terms",

@@ -106,6 +106,32 @@
   "vigil": {
     "title": "Fogos"
   },
+  "hotspots": {
+    "title": "Focos de calor por satélite",
+    "loading": "A carregar os focos de calor…",
+    "failed": "Os focos de calor não carregaram. O Argus tenta de novo a cada 10 minutos.",
+    "kept": "A última atualização falhou. Estes são os focos de calor das {time}.",
+    "stale": "Os focos de calor deixaram de ser atualizados às {time}.",
+    "none": "Nenhum nas últimas 48 h.",
+    "one": "1 nas últimas 48 h.",
+    "many": "{n} nas últimas 48 h.",
+    "missing": "Sem dados do {names} nesta atualização.",
+    "credit": "Fonte: NASA FIRMS, {time}",
+    "age_0": "até 6 h",
+    "age_1": "6 a 24 h",
+    "age_2": "24 a 48 h",
+    "heat": "Calor visto por satélite",
+    "minutes_ago": "há {n} min",
+    "hours_ago": "há {n} h",
+    "close": "Fechar",
+    "label": {
+      "type": "tipo",
+      "seen": "visto",
+      "power": "potência",
+      "satellite": "satélite",
+      "src": "fonte"
+    }
+  },
   "fires": {
     "loading": "A carregar a lista de fogos…",
     "failed": "A lista de fogos não carregou. O Argus tenta de novo a cada 2 minutos.",
@@ -232,6 +258,8 @@
     "maps": "Mapas e território",
     "fires": "Fogos",
     "fires_text": "ANEPC (Autoridade Nacional de Emergência e Proteção Civil), lista pública de ocorrências em aberto. O Argus não tem ligação à ANEPC.",
+    "hotspots_text": "Usamos dados do FIRMS da NASA (Fire Information for Resource Management System), parte do ESDIS (Earth Science Data and Information System). A NASA não apoia nem recomenda o Argus.",
+    "hotspots_link": "Aviso legal da NASA sobre estes dados",
     "weather": "Meteorologia",
     "weather_text": "Open-Meteo.com (modelos do ECMWF, da NOAA e do DWD), dados abertos do ECMWF, NOAA/NCEP, IPMA, CAMS.",
     "data_link": "Todas as fontes e as suas condições",
