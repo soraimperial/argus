@@ -212,7 +212,7 @@ function buildStyle(layers) {
   if (vector) { // its credit line comes with the tiles
     style.glyphs = vector.params.glyphs;
     style.sources[VECTOR] = { type: 'vector', url: vector.url };
-    style.sources[BUILT] = buildingTiles(location.href);
+    style.sources[BUILT] = buildingTiles();
     style.layers.push(...argus.base.map((l) => seen(l, show.base)));
   }
   const add = (l, type, source, on, paint) => {

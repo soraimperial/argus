@@ -53,7 +53,7 @@ test('Argus map: MapLibre accepts it in both schemes, and both have the same lay
   const styles = Object.keys(COLOURS).map((scheme) => {
     const { background, base, buildings, names } = argusLayers('v', scheme);
     const list = [{ id: 'background', type: 'background', paint: { 'background-color': background } }, ...base, buildings, ...names];
-    const errors = validateStyleMin({ version: 8, glyphs: vector.params.glyphs, sources: { v: { type: 'vector', url: vector.url }, [BUILT]: buildingTiles('http://localhost:8000/site/') }, layers: list });
+    const errors = validateStyleMin({ version: 8, glyphs: vector.params.glyphs, sources: { v: { type: 'vector', url: vector.url }, [BUILT]: buildingTiles() }, layers: list });
     assert.deepEqual(errors.map((e) => e.message), [], scheme);
     return list;
   });
@@ -63,10 +63,8 @@ test('Argus map: MapLibre accepts it in both schemes, and both have the same lay
   assert.deepEqual(Object.keys(COLOURS.dark), Object.keys(COLOURS.light));
 });
 
-test('buildings: read from this computer on a local page, else from the published files', () => {
-  assert.equal(buildingTiles('http://localhost:8000/site/index.html').tiles[0], 'http://localhost:8000/sources/buildings/portugal/tiles/{z}/{x}/{y}.pbf');
-  assert.equal(buildingTiles('http://127.0.0.1:8000/site/').tiles[0], 'http://127.0.0.1:8000/sources/buildings/portugal/tiles/{z}/{x}/{y}.pbf');
-  assert.match(buildingTiles('https://localhost.example.org/site/').tiles[0], /^https:\/\/soraimperial\.github\.io\/wildfire-exposed-assets\/tiles\//);
+test('buildings: read from the published files', () => {
+  assert.equal(buildingTiles().tiles[0], 'https://soraimperial.github.io/wildfire-exposed-assets/tiles/{z}/{x}/{y}.pbf');
   const { base, buildings } = argusLayers('v', 'dark');
   assert.deepEqual([...base, buildings].filter((l) => l.source === BUILT).map((l) => l.id), ['base-building', 'buildings-3d']);
 });

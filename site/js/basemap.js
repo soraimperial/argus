@@ -22,16 +22,13 @@ const is = (...classes) => ['match', ['get', 'class'], classes, true, false];
 const grow = (...stops) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops];
 const NAME = ['coalesce', ['get', 'name:latin'], ['get', 'name']];
 const FONT = ['Noto Sans Regular'];
-/** The map source of our own buildings: mainland Portugal, made by tools/buildings (EXPOSURE.md). */
+/** The map source of our own buildings: mainland Portugal, published in a repository of its own (DATA.md). */
 export const BUILT = 'built';
 const PUBLISHED = 'https://soraimperial.github.io/wildfire-exposed-assets/';
 
-/** Where the buildings are read from: the published files, or, on a page served from this computer, the folder where the tool writes them. */
-export function buildingTiles(page) {
-  const here = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(page).hostname);
-  const base = here ? new URL('../sources/buildings/portugal/', page).href : PUBLISHED;
+export function buildingTiles() {
   return {
-    type: 'vector', tiles: [base + 'tiles/{z}/{x}/{y}.pbf'], minzoom: 13, maxzoom: 13, bounds: [-9.6, 36.9, -6.1, 42.2],
+    type: 'vector', tiles: [PUBLISHED + 'tiles/{z}/{x}/{y}.pbf'], minzoom: 13, maxzoom: 13, bounds: [-9.6, 36.9, -6.1, 42.2],
     attribution: 'Buildings: © OpenStreetMap contributors, Microsoft, DGT, Turismo de Portugal, Rede Escolar',
   };
 }
