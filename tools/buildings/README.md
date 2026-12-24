@@ -33,6 +33,17 @@ The result is `loriga.gpkg`:
 
 The rules are in `merge.py`. The limit of 30 % is a choice of this tool; the counts for 10, 20 and 50 % are printed with the result.
 
+## The whole mainland
+
+```
+python tools/buildings/fetch.py sources/buildings -9.6 36.9 -6.1 42.2
+python tools/buildings/build.py sources/buildings portugal
+python tools/buildings/test_build.py
+```
+
+The first command downloads about 490 MB more. The second needs about 10 GB of free disk; it can be stopped and started again, and goes on where it was. To start from zero, delete the folder
+`sources/buildings/portugal`. It writes `buildings-portugal.gpkg` (fields as above, with `floors` and the uses of OpenStreetMap), `tiles/` (map squares for the web page) and `summary.json`.
+
 ## Uses, names and capacity
 
 ```
@@ -64,11 +75,12 @@ The result is `energy-sites.gpkg` (method and numbers: EXPOSURE.md 3.8 and 4.4):
 
 | Layer | Content |
 |---|---|
-| `areas` | outlines of COS 2025 (`src` = `cos`) with the plants of DGEG on them, then the outlines that only DGEG has (`dgeg`) |
+| `areas` | outlines of COS 2025 (`src` = `cos`) with the plants of DGEG on them, then the outlines that only DGEG has and that are licensed to operate (`dgeg`) |
+| `planned` | the outlines that only DGEG has, without an operating licence: probably not built |
 | `points` | every wind turbine, and plants without an outline |
 | `dgeg` | the outlines of DGEG as published |
 
-`operating` is 1 when DGEG records an operating licence and 0 when it does not; empty = no DGEG plant there. A shape with `src` = `dgeg` and `operating` = 0 is probably not built. `plants` counts the plants on an outline, and
+`operating` is 1 when DGEG records an operating licence and 0 when it does not; empty = no DGEG plant there. `plants` counts the plants on an outline, and
 `parts` the outlines that share a plant, whose `power_kva` is that of the whole plant.
 
 ## Sources

@@ -39,7 +39,7 @@
     "on": "On the map now",
     "off": "Available",
     "names": "Place names",
-    "buildings": "3D buildings (zoom in; best in 3D view)",
+    "buildings": "3D buildings (zoom in; where the height is unknown, 5 m is assumed)",
     "opacity": "Opacity: {name}"
   },
   "point": {

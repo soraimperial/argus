@@ -71,6 +71,20 @@ def reproject(geoms, source, target):
     return shapely.transform(np.array(geoms, dtype=object), lambda xy: np.array(change.TransformPoints(xy.tolist()))[:, :2])
 
 
+def exact(work, *shapes):
+    """shapely.union_all, difference or intersection of shapes in metres. Edges that almost touch can defeat the exact calculation:
+    it is then done again with the corners rounded to 1 cm."""
+    try:
+        return work(*shapes)
+    except shapely.errors.GEOSException:
+        return work(*shapes, grid_size=0.01)
+
+
+def whole(geom):
+    """The same area as a valid shape. Widening many shapes at once sometimes gives a broken result, with one part drawn inside another."""
+    return geom if shapely.is_valid(geom) else shapely.union_all(shapely.make_valid(shapely.get_parts(geom)))
+
+
 def clean(geom):
     """A valid polygon or multipolygon, or None."""
     if not shapely.is_valid(geom):
@@ -120,9 +134,9 @@ def number(text):
 
 def read_osm(path, area):
     """Buildings of an OpenStreetMap file (GDAL joins the pieces of buildings with courtyards)."""
-    ds = gdal.OpenEx(path, gdal.OF_VECTOR, allowed_drivers=['OSM'])
+    ds = gdal.OpenEx(path, gdal.OF_VECTOR, allowed_drivers=['OSM', 'GPKG'])
     rows = ds.ExecuteSQL("SELECT building, amenity, other_tags FROM multipolygons WHERE building IS NOT NULL AND building <> 'no'",
-                         ogr.CreateGeometryFromWkb(shapely.to_wkb(make_box(*area))))
+                         ogr.CreateGeometryFromWkb(shapely.to_wkb(make_box(*area))), 'OGRSQL')
     found, bad = [], 0
     for f in rows:
         shape = f.GetGeometryRef()
@@ -130,20 +144,23 @@ def read_osm(path, area):
         if geom is None:
             bad += 1
             continue
-        height = re.search(r'"height"=>"([^"]*)"', f.GetField('other_tags') or '')
+        tags = f.GetField('other_tags') or ''
+        height, floors = (re.search(rf'"{key}"=>"([^"]*)"', tags) for key in ('height', 'building:levels'))
+        floors = number(floors[1]) if floors else None
         found.append({'geom': geom, 'src': 'osm',
-                      'kind': 'parking' if f.GetField('amenity') == 'parking' else f.GetField('building'), 'height': number(height[1]) if height else None})
+                      'kind': 'parking' if f.GetField('amenity') == 'parking' else f.GetField('building'), 'height': number(height[1]) if height else None,
+                      'floors': round(floors) if floors and 0.5 < floors < 100 else None})
     ds.ReleaseResultSet(rows)
     return found, bad
 
 
 def read_places(path, area):
     """Areas of PLACES and roads of ROADS, in metres: {word: shapes}."""
-    ds = gdal.OpenEx(path, gdal.OF_VECTOR, allowed_drivers=['OSM'])
+    ds = gdal.OpenEx(path, gdal.OF_VECTOR, allowed_drivers=['OSM', 'GPKG'])
     region = ogr.CreateGeometryFromWkb(shapely.to_wkb(make_box(*area)))
     found = {word: [] for word in [*PLACES, 'road']}
     keys = sorted({k for tags in PLACES.values() for k in tags})
-    rows = ds.ExecuteSQL(f"SELECT {', '.join(keys)} FROM multipolygons WHERE building IS NULL AND ({' OR '.join(f'{k} IS NOT NULL' for k in keys)})", region)
+    rows = ds.ExecuteSQL(f"SELECT {', '.join(keys)} FROM multipolygons WHERE building IS NULL AND ({' OR '.join(f'{k} IS NOT NULL' for k in keys)})", region, 'OGRSQL')
     for f in rows:
         word = next((w for w, tags in PLACES.items() if any(f.GetField(k) in v for k, v in tags.items())), None)
         shape = f.GetGeometryRef()
@@ -152,7 +169,7 @@ def read_places(path, area):
             found[word].append(shapely.make_valid(reproject([geom], 4326, PLANE)[0]))
     ds.ReleaseResultSet(rows)
     names = ', '.join(f"'{r}'" for r in ROADS)
-    rows = ds.ExecuteSQL(f'SELECT highway, other_tags FROM lines WHERE highway IN ({names})', region)
+    rows = ds.ExecuteSQL(f'SELECT highway, other_tags FROM lines WHERE highway IN ({names})', region, 'OGRSQL')
     for f in rows:
         shape = f.GetGeometryRef()
         if shape and '"tunnel"=>"yes"' not in (f.GetField('other_tags') or ''):
@@ -200,7 +217,7 @@ def drop_repeats(shapes):
         if i in gone:
             continue
         for j in tree.query(shapes[i], predicate='intersects'):
-            if rank[j] > rank[i] and j not in gone and shapes[i].intersection(shapes[j]).area >= 0.5 * shapes[j].area:
+            if rank[j] > rank[i] and j not in gone and exact(shapely.intersection, shapes[i], shapes[j]).area >= 0.5 * shapes[j].area:
                 gone.add(int(j))
     return [i for i in range(len(shapes)) if i not in gone]
 
@@ -211,7 +228,7 @@ def covered(shapes, others):
     out = []
     for g in shapes:
         near = tree.query(g, predicate='intersects')
-        out.append(g.intersection(shapely.union_all([others[k] for k in near])).area / g.area if len(near) else 0.0)
+        out.append(exact(shapely.intersection, g, exact(shapely.union_all, [others[k] for k in near])).area / g.area if len(near) else 0.0)
     return out
 
 
@@ -248,8 +265,8 @@ def leftovers(shapes, others):
     tree = shapely.STRtree(known)
     for b in shapes:
         near = tree.query(b['plane'], predicate='dwithin', distance=1)
-        rest = b['plane'].difference(shapely.union_all([known[k] for k in near]).buffer(0.5)) if len(near) else b['plane']
-        wide = rest.buffer(-THIN, join_style='mitre').buffer(THIN, join_style='mitre').intersection(rest)
+        rest = exact(shapely.difference, b['plane'], whole(exact(shapely.union_all, [known[k] for k in near]).buffer(0.5))) if len(near) else b['plane']
+        wide = exact(shapely.intersection, whole(whole(rest.buffer(-THIN, join_style='mitre')).buffer(THIN, join_style='mitre')), rest)
         planes += [(b['src'], p) for p in shapely.get_parts(shapely.make_valid(wide)) if p.geom_type == 'Polygon' and p.area >= SMALL]
     if not planes:
         return []
@@ -287,6 +304,20 @@ def write_layer(ds, name, buildings, fields):
     layer.CommitTransaction()
 
 
+def new_file(path):
+    """An empty GeoPackage in place of the old one. A file that is open in QGIS cannot be replaced."""
+    driver = ogr.GetDriverByName('GPKG')
+    if os.path.exists(path):
+        try:
+            os.rename(path, path)  # fails on Windows while another program has the file open
+            driver.DeleteDataSource(path)
+        except (RuntimeError, OSError):
+            pass
+        if os.path.exists(path) or os.path.exists(path + '-wal'):
+            raise SystemExit(f'{path} is in use: close it in QGIS and run again')
+    return driver.CreateDataSource(path)
+
+
 def protect(path):
     """Refuses to replace a file in which somebody wrote verdicts."""
     if not os.path.exists(path):
@@ -301,13 +332,7 @@ def protect(path):
 
 def write_all(folder, name, result, out):
     path = os.path.join(folder, f'{name}.gpkg')
-    driver = ogr.GetDriverByName('GPKG')
-    if os.path.exists(path):
-        try:
-            driver.DeleteDataSource(path)
-        except RuntimeError:
-            raise SystemExit(f'{path} is in use: close it in QGIS and run again') from None
-    ds = driver.CreateDataSource(path)
+    ds = new_file(path)
     text, real, whole = ogr.OFTString, ogr.OFTReal, ogr.OFTInteger
     shared = [('src', text), ('kind', text), ('height', real), ('area_m2', real)]
     write_layer(ds, 'buildings', result, [*shared, ('lidar', real), ('part', whole), ('doubt', text), ('check', whole), ('sample', whole), ('verdict', text)])

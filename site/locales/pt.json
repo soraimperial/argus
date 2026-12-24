@@ -39,7 +39,7 @@
     "on": "No mapa agora",
     "off": "Disponíveis",
     "names": "Nomes dos lugares",
-    "buildings": "Edifícios em 3D (aproxime; melhor na vista 3D)",
+    "buildings": "Edifícios em 3D (aproxime; onde a altura é desconhecida, assumem-se 5 m)",
     "opacity": "Opacidade: {name}"
   },
   "point": {

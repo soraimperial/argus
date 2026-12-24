@@ -22,6 +22,20 @@ const is = (...classes) => ['match', ['get', 'class'], classes, true, false];
 const grow = (...stops) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops];
 const NAME = ['coalesce', ['get', 'name:latin'], ['get', 'name']];
 const FONT = ['Noto Sans Regular'];
+/** The map source of our own buildings: mainland Portugal, made by tools/buildings (EXPOSURE.md). */
+export const BUILT = 'built';
+const PUBLISHED = 'https://soraimperial.github.io/wildfire-exposed-assets/';
+
+/** Where the buildings are read from: the published files, or, on a page served from this computer, the folder where the tool writes them. */
+export function buildingTiles(page) {
+  const here = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(page).hostname);
+  const base = here ? new URL('../sources/buildings/portugal/', page).href : PUBLISHED;
+  return {
+    type: 'vector', tiles: [base + 'tiles/{z}/{x}/{y}.pbf'], minzoom: 13, maxzoom: 13, bounds: [-9.6, 36.9, -6.1, 42.2],
+    attribution: 'Buildings: © OpenStreetMap contributors, Microsoft, DGT',
+  };
+}
+
 const MAJOR = ['trunk', 'primary', 'secondary', 'tertiary'];
 
 /** The drawing without names, from the bottom up. */
@@ -36,7 +50,7 @@ function drawing(c) {
     area('base-town', 'landuse', is('residential', 'industrial', 'commercial'), c.town),
     area('base-water', 'water', null, c.water),
     line('base-river', 'waterway', is('river', 'canal', 'stream'), 8, { 'line-color': c.river, 'line-width': grow(8, 0.6, 14, 1.8, 17, 4) }),
-    area('base-building', 'building', null, c.building, 13),
+    { ...area('base-building', 'buildings', null, c.building, 13), source: BUILT, paint: { 'fill-color': c.building, 'fill-opacity': ['case', ['has', 'doubt'], 0.4, 1] } },
     line('base-track', 'transportation', is('track', 'path'), 12, { 'line-color': c.track, 'line-width': grow(12, 0.6, 17, 2.2), 'line-dasharray': [3, 2] }, false),
     line('base-minor', 'transportation', is('minor', 'service'), 11, { 'line-color': c.minor, 'line-width': grow(11, 0.4, 14, 1.8, 17, 7) }),
     line('base-rail', 'transportation', is('rail'), 9, { 'line-color': c.rail, 'line-width': grow(9, 0.6, 16, 2), 'line-dasharray': [4, 3] }, false),
@@ -71,19 +85,19 @@ function names(c) {
   ];
 }
 
-/** Buildings standing up. Most small places have no surveyed heights: the tiles then say 5 m. */
+/** Buildings standing up: the height of the source, else 3 m for each floor, else 5 m, which is only an assumption. Shapes in doubt and car parks stay flat. */
 export const BUILDINGS = 'buildings-3d';
 const blocks = (c) => ({
-  id: BUILDINGS, type: 'fill-extrusion', 'source-layer': 'building', minzoom: 14, filter: ['!=', ['get', 'hide_3d'], true],
-  paint: { 'fill-extrusion-color': c.block, 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 5], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0] },
+  id: BUILDINGS, type: 'fill-extrusion', 'source-layer': 'buildings', source: BUILT, minzoom: 14, filter: ['all', ['!', ['has', 'doubt']], ['!=', ['get', 'use'], 'parking']],
+  paint: { 'fill-extrusion-color': c.block, 'fill-extrusion-height': ['case', ['has', 'height'], ['get', 'height'], ['has', 'floors'], ['*', 3, ['get', 'floors']], 5] },
 });
 
 /** Which colours a basemap needs. Photographs are dark ground: light names with a dark edge. */
 export const schemeOf = (id) => (id === 'argus-light' ? 'light' : 'dark');
 
-/** Every layer of the Argus map, in one colour scheme, reading the map source `source`: { background, base, buildings, names }. */
+/** Every layer of the Argus map, in one colour scheme, reading the map source `source`, and BUILT for the buildings: { background, base, buildings, names }. */
 export function argusLayers(source, scheme) {
-  const c = COLOURS[scheme], put = (l) => ({ ...l, source });
+  const c = COLOURS[scheme], put = (l) => ({ source, ...l });
   return { background: c.land, base: drawing(c).map(put), buildings: put(blocks(c)), names: names(c).map(put) };
 }
 

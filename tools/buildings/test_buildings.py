@@ -93,11 +93,16 @@ class Fetch(unittest.TestCase):
             a = answers.pop(0)
             if isinstance(a, int):
                 raise urllib.error.HTTPError('https://x.org', a, '', {}, None)
+            if isinstance(a, OSError):
+                raise a
             return a
         with redirect_stdout(io.StringIO()):
             self.assertEqual(fetch.patient(ask, 'https://x.org', waits.append), b'ok')
             self.assertEqual(waits, [15, 30])
-            for codes, tried in (([404], 0), ([504] * 4, 3)):
+            waits.clear()
+            answers[:] = [TimeoutError(), b'ok']
+            self.assertEqual(fetch.patient(ask, 'https://x.org', waits.append), b'ok')
+            for codes, tried in (([404], 0), ([504] * 4, 3), ([ConnectionResetError()] * 4, 3)):
                 waits.clear()
                 answers[:] = codes
                 with self.assertRaises(SystemExit):
@@ -233,6 +238,32 @@ class Merge(unittest.TestCase):
     def test_missing_files(self):
         with tempfile.TemporaryDirectory() as folder, self.assertRaises(SystemExit):
             merge.main(['merge.py', folder, 'try', *map(str, BOX)])
+
+
+class Exact(unittest.TestCase):
+    def test_broken_outline(self):
+        """A part drawn inside another counts once, and nothing is lost."""
+        nested = shapely.MultiPolygon([shapely.box(0, 0, 10, 10), shapely.box(2, 2, 4, 4), shapely.box(20, 0, 25, 5)])
+        self.assertFalse(nested.is_valid)
+        self.assertTrue(merge.whole(nested).is_valid)
+        self.assertAlmostEqual(merge.whole(nested).area, 125)
+        fine = shapely.box(0, 0, 1, 1)
+        self.assertIs(merge.whole(fine), fine)
+
+    def test_second_try(self):
+        """A cut that the exact calculation refuses is done again on a 1 cm grid; other errors stay errors."""
+        a, b, asked = shapely.box(0, 0, 10, 10), shapely.box(5, 0, 15, 10), []
+
+        def fussy(x, y, grid_size=None):
+            asked.append(grid_size)
+            if grid_size is None:
+                raise shapely.errors.GEOSException('TopologyException')
+            return shapely.difference(x, y, grid_size=grid_size)
+        self.assertAlmostEqual(merge.exact(fussy, a, b).area, 50)
+        self.assertEqual(asked, [None, 0.01])
+        self.assertAlmostEqual(merge.exact(shapely.union_all, [a, b]).area, 150)
+        with self.assertRaises(TypeError):
+            merge.exact(shapely.difference, a, 'x')
 
 
 if __name__ == '__main__':

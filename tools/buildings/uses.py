@@ -142,7 +142,7 @@ def attach(places, buildings):
         if p['shared']:
             p['how'] = 'unreliable'
         elif g.area > 0:
-            near = {int(k): shapes[k].intersection(g).area for k in tree.query(g, predicate='intersects')}
+            near = {int(k): merge.exact(shapely.intersection, shapes[k], g).area for k in tree.query(g, predicate='intersects')}
             within = [k for k, a in near.items() if a >= 0.5 * shapes[k].area]
             best = max(near, key=near.get, default=None)
             if best is not None and near[best] >= 0.5 * g.area:
@@ -194,12 +194,7 @@ def read_buildings(path):
 
 
 def write(path, buildings, places):
-    if os.path.exists(path):
-        try:
-            ogr.GetDriverByName('GPKG').DeleteDataSource(path)
-        except RuntimeError:
-            raise SystemExit(f'{path} is in use: close it in QGIS and run again') from None
-    ds = ogr.GetDriverByName('GPKG').CreateDataSource(path)
+    ds = merge.new_file(path)
     text, real, whole = ogr.OFTString, ogr.OFTReal, ogr.OFTInteger
     merge.write_layer(ds, 'buildings', buildings, [
         ('use', text), ('name', text), ('capacity', whole), ('use_src', text), ('use_how', text), ('places', whole), ('src', text), ('kind', text),

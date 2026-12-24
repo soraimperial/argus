@@ -23,7 +23,7 @@ import { withIrrigated } from './irrigation.js';
 import { checkCrosswalk, checkCountries, checkFwiClasses } from './validate.js';
 import { askFireWeather } from './fwi-history.js';
 import { createWeatherMaps } from './synoptic-view.js';
-import { BUILDINGS, argusLayers, basemaps, cleanBasemap, overlays, schemeOf, shows, vectorOf, withTheme } from './basemap.js';
+import { BUILDINGS, BUILT, argusLayers, basemaps, buildingTiles, cleanBasemap, overlays, schemeOf, shows, vectorOf, withTheme } from './basemap.js';
 import { createMenus } from './menus.js';
 import { createView3d } from './view3d.js';
 import { cleanSoundingModel, getSounding, SOUNDING_MODELS } from './sounding.js';
@@ -212,6 +212,7 @@ function buildStyle(layers) {
   if (vector) { // its credit line comes with the tiles
     style.glyphs = vector.params.glyphs;
     style.sources[VECTOR] = { type: 'vector', url: vector.url };
+    style.sources[BUILT] = buildingTiles(location.href);
     style.layers.push(...argus.base.map((l) => seen(l, show.base)));
   }
   const add = (l, type, source, on, paint) => {

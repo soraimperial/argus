@@ -1,6 +1,8 @@
 """Joins the outlines of COS 2025 with the names, power and licences of DGEG. Reads energy-sources.json, writes energy-sites.gpkg:
 
-    areas   every COS outline, with the plants of DGEG that lie on it; then the DGEG outlines that no COS outline shows
+    areas   every COS outline, with the plants of DGEG that lie on it; then the DGEG outlines that no COS outline shows,
+            when they are licensed to operate
+    planned the other DGEG outlines that no COS outline shows: probably not built, not to be counted as existing
     points  DGEG plants that have no outline anywhere, and every wind turbine
     dgeg    every outline of DGEG as published, to compare
 
@@ -71,17 +73,18 @@ def join(sites):
     return areas, points, [d for d in dgeg if not d['circle']]
 
 
-def write(path, areas, points, outlines):
-    driver = ogr.GetDriverByName('GPKG')
-    if os.path.exists(path):
-        try:
-            driver.DeleteDataSource(path)
-        except RuntimeError:
-            raise SystemExit(f'{path} is in use: close it in QGIS and run again') from None
-    ds = driver.CreateDataSource(path)
+def split(areas):
+    """What stands on the ground, with or without a licence, and what is only planned."""
+    planned = [s for s in areas if s['src'] == 'dgeg' and not s['operating']]
+    return [s for s in areas if s['src'] == 'cos' or s['operating']], planned
+
+
+def write(path, areas, planned, points, outlines):
+    ds = merge.new_file(path)
     text, real, whole = ogr.OFTString, ogr.OFTReal, ogr.OFTInteger
     named = [('kind', text), ('name', text), ('power_kva', real), ('operating', whole)]
     merge.write_layer(ds, 'areas', areas, [*named, ('plants', whole), ('parts', whole), ('src', text), ('area_m2', real)])
+    merge.write_layer(ds, 'planned', planned, [*named, ('area_m2', real)])
     merge.write_layer(ds, 'dgeg', [{**d, **plants([d])} for d in outlines], [*named, ('how', text), ('area_m2', real)])
     layer = ds.CreateLayer('points', merge.reference(4326), ogr.wkbPoint)
     for field, kind in [*named, ('how', text)]:
@@ -107,12 +110,13 @@ def main(argv):
         rows = json.load(fh).get('sites') or []
     sites = [{**r, 'geom': shapely.make_valid(shapely.from_geojson(json.dumps(r['geometry'])))} for r in rows]
     areas, points, outlines = join(sites)
-    write(path, areas, points, outlines)
-    print(f'{"":16s}{"COS":>8s}{"named":>8s}{"DGEG alone":>12s}{"operating":>11s}{"points":>8s}')
+    areas, planned = split(areas)
+    write(path, areas, planned, points, outlines)
+    print(f'{"":16s}{"COS":>8s}{"named":>8s}{"DGEG alone":>12s}{"planned":>9s}{"points":>8s}')
     for kind in sorted({s['kind'] for s in sites}):
         a = [s for s in areas if s['kind'] == kind]
         base, alone = [s for s in a if s['src'] == 'cos'], [s for s in a if s['src'] == 'dgeg']
-        print(f'{kind:16s}{len(base):8d}{sum(bool(s["name"]) for s in base):8d}{len(alone):12d}{sum(s["operating"] for s in alone):11d}{sum(p["kind"] == kind for p in points):8d}')
+        print(f'{kind:16s}{len(base):8d}{sum(bool(s["name"]) for s in base):8d}{len(alone):12d}{sum(p["kind"] == kind for p in planned):9d}{sum(p["kind"] == kind for p in points):8d}')
     print(f'Open in QGIS: {os.path.abspath(path)}')
 
 

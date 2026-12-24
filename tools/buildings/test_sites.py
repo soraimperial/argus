@@ -37,7 +37,7 @@ class Sites(unittest.TestCase):
             cos('substation', shape(5000, 0, 50, 50)), cos('hydro', shape(0, 0, 300, 200)),
             dgeg('solar', 'One', circle(100, 100, 5), 500), dgeg('solar', 'Two', shape(250, 150, 200, 200), 900),  # both on the first
             dgeg('solar', 'Near', circle(1260, 100, 5), 70),  # 55 m from the second
-            dgeg('solar', 'Alone', shape(7000, 0, 90, 300), 40, False), dgeg('solar', 'Dot', circle(8000, 0, 5)),
+            dgeg('solar', 'Alone', shape(7000, 0, 90, 300), 40, False), dgeg('solar', 'Small', shape(7500, 0, 20, 60), 9), dgeg('solar', 'Dot', circle(8000, 0, 5)),
             dgeg('wind', 'Farm', circle(100, 100, 10), 2000), dgeg('wind', 'Farm', circle(400, 100, 10), 2000),
         ]
         with tempfile.TemporaryDirectory() as folder:
@@ -46,13 +46,14 @@ class Sites(unittest.TestCase):
             with redirect_stdout(io.StringIO()):
                 sites.main(['sites.py', folder])
             ds = ogr.Open(os.path.join(folder, 'energy-sites.gpkg'))
-            got = {n: [f.items() for f in ds.GetLayerByName(n)] for n in ('areas', 'points', 'dgeg')}
+            got = {n: [f.items() for f in ds.GetLayerByName(n)] for n in ('areas', 'planned', 'points', 'dgeg')}
             del ds
         solar = [(a['src'], a['name'], a['plants'], a['power_kva'], a['operating']) for a in got['areas'] if a['kind'] == 'solar']
-        self.assertEqual(solar, [('cos', 'One + Two', 2, None, 1), ('cos', 'Near', 1, 70, 1), ('cos', None, 0, None, None), ('dgeg', 'Alone', 1, 40, 0)])
+        self.assertEqual(solar, [('cos', 'One + Two', 2, None, 1), ('cos', 'Near', 1, 70, 1), ('cos', None, 0, None, None), ('dgeg', 'Small', 1, 9, 1)])
+        self.assertEqual([p['name'] for p in got['planned']], ['Alone'])
         self.assertTrue(all(a['name'] is None for a in got['areas'] if a['kind'] in ('hydro', 'substation')))  # kinds are never mixed
         self.assertEqual(sorted(p['name'] for p in got['points']), ['Dot', 'Farm', 'Farm'])
-        self.assertEqual({d['name']: d['how'] for d in got['dgeg']}, {'Two': 'on', 'Alone': 'none'})
+        self.assertEqual({d['name']: d['how'] for d in got['dgeg']}, {'Two': 'on', 'Alone': 'none', 'Small': 'none'})
 
     def test_power_is_not_guessed(self):
         same = [{'process': 'a', 'name': 'A', 'power': p, 'operating': False} for p in (5, 5)]

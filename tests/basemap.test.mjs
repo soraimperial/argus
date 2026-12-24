@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
-import { ARGUS, COLOURS, STREETS, argusLayers, basemaps, cleanBasemap, isBase, overlays, schemeOf, shows, vectorOf, withTheme } from '../site/js/basemap.js';
+import { ARGUS, BUILT, COLOURS, STREETS, argusLayers, basemaps, buildingTiles, cleanBasemap, isBase, overlays, schemeOf, shows, vectorOf, withTheme } from '../site/js/basemap.js';
 import { loadRegion, toRasterSource } from '../site/js/layers.js';
 import { checkLayer } from '../site/js/validate.js';
 
@@ -53,7 +53,7 @@ test('Argus map: MapLibre accepts it in both schemes, and both have the same lay
   const styles = Object.keys(COLOURS).map((scheme) => {
     const { background, base, buildings, names } = argusLayers('v', scheme);
     const list = [{ id: 'background', type: 'background', paint: { 'background-color': background } }, ...base, buildings, ...names];
-    const errors = validateStyleMin({ version: 8, glyphs: vector.params.glyphs, sources: { v: { type: 'vector', url: vector.url } }, layers: list });
+    const errors = validateStyleMin({ version: 8, glyphs: vector.params.glyphs, sources: { v: { type: 'vector', url: vector.url }, [BUILT]: buildingTiles('http://localhost:8000/site/') }, layers: list });
     assert.deepEqual(errors.map((e) => e.message), [], scheme);
     return list;
   });
@@ -61,6 +61,14 @@ test('Argus map: MapLibre accepts it in both schemes, and both have the same lay
   const shape = (list) => list.map(({ paint, ...rest }) => ({ ...rest, paint: Object.keys(paint) }));
   assert.deepEqual(shape(styles[0]), shape(styles[1]));
   assert.deepEqual(Object.keys(COLOURS.dark), Object.keys(COLOURS.light));
+});
+
+test('buildings: read from this computer on a local page, else from the published files', () => {
+  assert.equal(buildingTiles('http://localhost:8000/site/index.html').tiles[0], 'http://localhost:8000/sources/buildings/portugal/tiles/{z}/{x}/{y}.pbf');
+  assert.equal(buildingTiles('http://127.0.0.1:8000/site/').tiles[0], 'http://127.0.0.1:8000/sources/buildings/portugal/tiles/{z}/{x}/{y}.pbf');
+  assert.match(buildingTiles('https://localhost.example.org/site/').tiles[0], /^https:\/\/soraimperial\.github\.io\/wildfire-exposed-assets\/tiles\//);
+  const { base, buildings } = argusLayers('v', 'dark');
+  assert.deepEqual([...base, buildings].filter((l) => l.source === BUILT).map((l) => l.id), ['base-building', 'buildings-3d']);
 });
 
 test('Argus map: names can be read on its ground', () => {

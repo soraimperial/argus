@@ -17,7 +17,8 @@ sources are joined, and what is still not known.**
 > | Energy sites: outlines of COS 2025 with the names of DGEG (3.8) | Built as a tool, for all mainland Portugal |
 > | Settlements: name, kind, extent, people (3.4) | Planned; sources read (2.4) |
 > | Building heights (3.5) | Planned; one source tested and rejected (4.6) |
-> | Buildings in three dimensions on the web page | Built with OpenStreetMap alone |
+> | The whole of mainland Portugal in one run | Built (4.5); not yet checked against photographs |
+> | Buildings on the web page, flat and in three dimensions | Built, reading the national files; until those are published they are read from the local folder |
 > | Buildings and settlements reached by a simulated fire, by hour (3.6) | Planned |
 > | Roads that lead out of a settlement, and when a simulated fire cuts them (3.7) | Planned; sources listed (2.5) |
 
@@ -67,8 +68,7 @@ The map holds two kinds of record.
 | | Places that need more time | Care homes, schools, health care, camp sites |
 | | Contact with vegetation | Length of the edge that touches forest or shrub |
 
-**Coverage.** The map is meant for any place in the world, on two levels: a world level from sources with global coverage, and
-a regional level that replaces it where better open data exist. Mainland Portugal is the first region.
+**Coverage.** Mainland Portugal. The islands and other countries are not covered for now; the sources with global coverage in section 2 are kept for a later extension.
 
 ## 2. Data
 
@@ -246,6 +246,9 @@ records some as buildings. They stay on the map with the use *parking*, and are 
 Microsoft with less than half of it seen by LiDAR) and at least half of it lies on a cemetery, a green area, water, a car park or a road of OpenStreetMap. Roads are lines there, so a half width of 2 to 5 m is assumed by class. Shapes in
 doubt are kept, and are to be counted apart.
 
+**The whole country.** The country is cut into blocks of about 15 km (map squares of zoom 11; 467 of them contain buildings). Each is worked out with a margin of 300 to 450 m, and keeps the shapes whose centre lies inside, so that a block edge changes nothing. In the three areas of Table 9 the
+result has the same number of shapes, of each source and mark, as when each area was worked out alone (2 507, 7 020 and 6 328, parts included).
+
 ### 3.3 Use, name and capacity (built for schools, tourism and OpenStreetMap)
 
 This is a join by location. Each place (a school, a hotel) is compared with the outlines and attached by the first rule that fits; the rule is recorded with the value:
@@ -280,9 +283,8 @@ between outlines. Each settlement then counts its buildings, the places of Table
 
 ### 3.5 Heights (planned)
 
-Height is the surface model minus the terrain model of DGT's laser survey
-([Dados LiDAR de Portugal continental](https://dados.gov.pt/pt/datasets/dados-lidar-de-portugal-continental/), 50 cm, CC BY), taken over each outline. Until then a height is the source's own
-or is assumed, and is marked so.
+The web page draws a building with the height given by its source; else with 3 m for each floor stated in OpenStreetMap; else with 5 m. The last two are assumptions. Height is the surface model minus the terrain model of DGT's laser survey
+([Dados LiDAR de Portugal continental](https://dados.gov.pt/pt/datasets/dados-lidar-de-portugal-continental/), 50 cm, CC BY), taken over each outline. This step is not done yet.
 
 ### 3.6 Reached by a simulated fire (planned)
 
@@ -301,7 +303,7 @@ COS 2025 has outlines without names; DGEG has names, power and licences, on outl
 1. A DGEG shape belongs to every COS outline of the same kind that it touches; if it touches none, to the nearest one within 100 m. The limit was read from the data: 124 of the 166 solar plants with an operating licence lie within 100 m of a COS outline,
    and only five more within 1 km.
 2. The COS outline stays, and receives the names. The installed power is given only when one plant with one value lies on it, because DGEG repeats or splits the value between the shapes of a plant.
-3. A DGEG outline that matches no COS outline is added, with its licence state. A circle is never used as an outline: without a match it stays a point.
+3. What is on the ground counts, with or without a licence: every COS outline stays. A DGEG outline that matches none of them is added when it is licensed to operate; without that licence it goes to a separate layer of planned plants and is not counted as existing. A circle is never used as an outline: without a match it stays a point.
 4. Wind turbines are points.
 
 No OpenStreetMap data is used, so this file is free of the share-alike condition of the ODbL.
@@ -389,22 +391,40 @@ The use of most buildings stays unknown, because OpenStreetMap marks them only a
 
 **Table 11. Energy sites of mainland Portugal.**
 
-| Kind | COS outlines | with a DGEG name | DGEG outlines added | of which licensed to operate | Points |
+| Kind | COS outlines | with a DGEG name | DGEG outlines added | Planned, kept apart | Points |
 |---|---|---|---|---|---|
-| Solar | 622 | 240 | 372 | 46 | 37 |
+| Solar | 622 | 240 | 46 | 326 | 37 |
 | Hydroelectric | 96 | 49 | 0 | — | 139 |
-| Thermal and cogeneration | 26 | 0 | 40 | 26 | 1 |
+| Thermal and cogeneration | 26 | 0 | 26 | 14 | 1 |
 | Wind | 4 | 3 | 0 | — | 2 886 |
 | Substations | 342 | — | — | — | — |
 
 The 240 solar plants with a name hold 6 637 of the 8 477 ha of solar plants in COS: the large ones are named, the small ones often are not. The 372 solar outlines that only DGEG has cover 9 727 ha, but only 57 ha of them are licensed to operate. Most are therefore
-probably plants not yet built, and they must not be shown as existing ones. The licence is not proof in the other direction: 96 of the 240 named plants have no operating licence recorded and yet are mapped as solar plants in COS.
+probably plants not yet built, and the 326 without that licence are kept apart. The licence is not proof in the other direction: 96 of the 240 named plants have no operating licence recorded and yet are mapped as solar plants in COS.
 The outlines exist already, so no new classification of satellite images is needed for the plants in COS.
 
-### 4.5 Weight of the national map
+### 4.5 The national map
 
-The three areas of Table 9 were cut into map squares (vector tiles, zoom 13). A shape takes 33 bytes, or 15 when packed. There are 1.72 shapes in the result for each LiDAR shape; scaled to the 4 166 655 LiDAR shapes of the country, this gives about
-7.2 million shapes, and a national map of about 230 MB, or 110 MB packed. The three areas are inland, so the figure is an estimate. A browser loads only the squares in view; the heaviest of the three areas has 58 KB packed. GitHub Pages allows
+The whole mainland was built on 23 December 2026: 467 blocks in 21 minutes with 8 processes, with no failed block and no unreadable Microsoft outline.
+
+**Table 11b. Shapes of the national map, by source.**
+
+| Shapes from | Number | Share |
+|---|---:|---:|
+| Microsoft | 4 427 508 | 48.9 % |
+| OpenStreetMap | 1 996 836 | 22.0 % |
+| LiDAR map, parts no outline covers | 1 530 970 | 16.9 % |
+| LiDAR map, whole shapes | 835 313 | 9.2 % |
+| Microsoft, parts no other shape covers | 270 615 | 3.0 % |
+| **All** | **9 061 242** | |
+
+The number is of shapes, not of buildings: a part is a piece of a roof, and a building can have several. In doubt (rule 6) are 126 006 shapes, or 1.4 %: road 82 010, green 22 107, cemetery 9 054, parking 6 713, water 6 122.
+OpenStreetMap alone gives a use to 695 819 shapes (7.7 %), 416 265 of them only as dwellings. A use given to the grounds of a place, such as a school or a camp site, is given to every shape in them.
+
+Of all shapes, 9 620 (0.1 %) lie more than about 150 m outside the outlines of the municipalities, which are simplified to 100 m; they stand along the coast and the border and are kept.
+
+**Weight.** The map squares (vector tiles, zoom 13) are 6 599 files with 288 MB, or about 160 MB packed (estimated from one square in twenty). Half of them are below 18 KB. The heaviest has 1.15 MB, or 0.61 MB packed. A browser loads only the squares in view.
+The GeoPackage of the whole country has 2.9 GB. GitHub Pages allows
 [1 GB for a site and about 100 GB of traffic a month](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits).
 
 ### 4.6 A height source that was rejected

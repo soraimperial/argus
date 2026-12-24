@@ -8,6 +8,7 @@ Nothing needs a key. Files that are already there are kept; delete them to downl
     python tools/buildings/fetch.py sources/buildings -7.73 40.28 -7.64 40.36
 """
 import csv
+import http.client
 import io
 import math
 import os
@@ -76,10 +77,13 @@ def patient(ask, url, sleep=time.sleep):
         except urllib.error.HTTPError as err:
             if err.code not in BUSY or wait is None:
                 raise SystemExit(f'{host} answered {err.code}; try again in a few minutes') from None
-            print(f'{host} is busy, asking again in {wait} s')
+            print(f'{host} is busy, asking again in {wait} s', flush=True)
             sleep(wait)
-        except OSError as err:
-            raise SystemExit(f'{host} could not be reached: {err}') from None
+        except (OSError, http.client.HTTPException) as err:
+            if wait is None:
+                raise SystemExit(f'{host} could not be reached: {err}. Run the same command again: what is already there is kept') from None
+            print(f'the connection to {host} failed, trying again in {wait} s', flush=True)
+            sleep(wait)
 
 
 def copy(reply, target):
