@@ -8,7 +8,7 @@ import { when } from './occurrences.js';
 export const RENEW_MS = 10 * 60_000;
 
 /**
- * kind: { words: their part of the texts; source: id of the map source; layers(scheme): the map layers, the first one is clicked; under: layers that
+ * kind: { words: their part of the texts; source: id of the map source; layers(scheme): the map layers, the first one is clicked; pictures() (optional): [name, picture] the layers use; under: layers that
  *   stay above them, the lowest first; reach: pixels around the pointer; pick(scheme): colour of the box; get({ bbox }): asks for the file;
  *   items(file, now): what is shown now, each with an id; toMap(items, now): GeoJSON; describe(item, { t, locale, now }): lines of the box;
  *   place(item, lngLat): where the box points to }.
@@ -25,6 +25,7 @@ export function createLive(kind, { map, ml, dom, t, lang, scheme, bbox, shown = 
     if (!s.styled) return;
     const data = kind.toMap(items(), clock()), have = map.getSource(kind.source);
     if (have) { have.setData(data); return; }
+    for (const [name, picture] of kind.pictures?.() ?? []) if (!map.hasImage(name)) map.addImage(name, picture, { pixelRatio: 2 });
     map.addSource(kind.source, { type: 'geojson', data });
     for (const l of kind.layers(scheme())) map.addLayer({ ...l, source: kind.source, layout: { ...l.layout, visibility: visible() ? 'visible' : 'none' } });
   }
@@ -38,7 +39,11 @@ export function createLive(kind, { map, ml, dom, t, lang, scheme, bbox, shown = 
   }
 
   function restyle() {
-    if (there()) for (const l of kind.layers(scheme())) for (const [key, value] of Object.entries(l.paint)) map.setPaintProperty(l.id, key, value);
+    if (!there()) return;
+    for (const l of kind.layers(scheme())) {
+      for (const [key, value] of Object.entries(l.paint)) map.setPaintProperty(l.id, key, value);
+      for (const [key, value] of Object.entries(l.layout)) map.setLayoutProperty(l.id, key, value);
+    }
   }
 
   function find(point) {

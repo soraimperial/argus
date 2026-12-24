@@ -8,6 +8,8 @@ published improvements).**
 > fire behaviour system, and its output must never be used to decide an evacuation, a suppression
 > tactic or a prescribed burn.
 
+This document is about simulated fires. The outlines of real fires drawn from satellite hotspots are described in [PERIMETERS.md](PERIMETERS.md).
+
 > **Implementation status (December 2026).** The table says which parts of this document the software
 > implements today. Parts marked planned are specified here and not yet built; no result of the planned
 > parts is reported anywhere in this document.

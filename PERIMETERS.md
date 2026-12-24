@@ -71,7 +71,7 @@ Of the 32 fires of 100 ha or more, 26 were touched by an outline. For comparison
 
 ![Outline of the Arganil fire, August 2025](docs/figures/perimeter-arganil-2025.svg)
 
-**Figure 1.** The Arganil fire of August 2025 as outlined from the hotspots of NOAA-20 and NOAA-21, and the gaps that were filled.
+**Figure 1.** The Arganil fire of August 2025 as outlined from the hotspots of NOAA-20 and NOAA-21 (red; dashed where gaps were filled), over the burnt area mapped by ICNF (grey, simplified). Burnt area: ICNF, ardida_2025; address and date in section 7.
 
 ## 5. Limitations
 
@@ -92,5 +92,5 @@ The outlines show the place, the rough size and the growth of large fires within
 ## 7. References
 
 - Chen, Y., Hantson, S., Andela, N., Coffield, S. R., Graff, C. A., Morton, D. C., Ott, L. E., Foufoula-Georgiou, E., Smyth, P., Goulden, M. L., Randerson, J. T. (2022). California wildfire spread derived using VIIRS satellite observations and an object-based tracking system. *Scientific Data* 9, 249. <https://doi.org/10.1038/s41597-022-01343-0>
-- ICNF. Áreas ardidas 2025, edition of 10 March 2026. Used for the comparison only; no copy is kept in this repository.
+- ICNF, ardida_2025 (burnt areas of 2025, edition of 10 March 2026), <http://si.icnf.pt/geoserverplinia/BDG/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=BDG%3Aardida_2025&outputFormat=SHAPE-ZIP>, downloaded 22 December 2026.
 - NASA FIRMS. VIIRS 375 m active fires, NOAA-20 and NOAA-21.

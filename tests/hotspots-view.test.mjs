@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { HOTSPOTS, RENEW_MS, createHotspots, paintOf } from '../site/js/hotspots-view.js';
+import { HOTSPOTS, RENEW_MS, createHotspots, layerOf, square } from '../site/js/hotspots-view.js';
 import { ageClass, ago, condition, describeHotspot, getHotspots, parseHotspots, recent, toPoints } from '../site/js/hotspots.js';
 import { FIRES } from '../site/js/fires-view.js';
 import { makeT } from '../site/js/i18n.js';
@@ -79,6 +79,9 @@ class Popup {
 class FakeMap {
   sources = {}; layers = []; popups = new Set(); events = {}; under = []; moves = 0;
   on(k, f) { this.events[k] = f; }
+  images = {};
+  hasImage(id) { return id in this.images; }
+  addImage(id, x) { this.images[id] = x; }
   getSource(id) { return this.sources[id]; }
   addSource(id, x) { this.sources[id] = { ...x, setData(d) { this.data = d; } }; }
   getLayer(id) { return this.layers.find((l) => l.id === id); }
@@ -175,7 +178,23 @@ test('hotspots stay just under the fires, and are moved only when needed', () =>
 test('the page has every part the hotspots need, and the legend fades as the map does', () => {
   const html = read('site/index.html'), css = read('site/css/app.css');
   for (const id of ['on', 'status', 'legend', 'credit']) assert.ok(html.includes(`id="hotspots-${id}"`), id);
-  assert.notDeepEqual(paintOf('dark'), paintOf('light'));
-  assert.deepEqual(paintOf('nope'), paintOf('dark'));
-  for (const v of ['.65', '.35']) assert.ok(css.includes(`opacity: ${v};`) && JSON.stringify(paintOf('dark')).includes(`0${v}`), v);
+  for (const v of ['.65', '.35']) assert.ok(css.includes(`opacity: ${v};`) && JSON.stringify(layerOf('dark').paint).includes(`0${v}`), v);
+});
+
+test('hotspots are yellow squares with an edge, in a picture for each map; another map changes the picture, not the visibility', async () => {
+  const { width, height, data } = square('dark'), at = (x, y) => [...data.slice((y * width + x) * 4, (y * width + x) * 4 + 4)];
+  assert.equal(data.length, width * height * 4);
+  assert.deepEqual([at(0, 0), at(width - 1, height - 1), at(14, 14)], [[7, 9, 10, 255], [7, 9, 10, 255], [255, 210, 63, 255]]);
+  assert.notDeepEqual(square('light').data, data);
+  let scheme = 'dark';
+  const p = page([parse([spot(2)])], { scheme: () => scheme });
+  await p.start();
+  const layer = p.map.getLayer(HOTSPOTS);
+  assert.ok(p.map.hasImage(layer.layout['icon-image']));
+  scheme = 'light';
+  p.view.restyle();
+  assert.equal(layer.layout['icon-image'], 'hotspots-light');
+  assert.ok(p.map.hasImage('hotspots-light'));
+  assert.equal(layer.layout.visibility, 'visible');
+  p.view.setActive(false);
 });

@@ -191,7 +191,7 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 /* The three ages of the satellite hotspots, as on the map (hotspots-view.js). */
 .spot-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0; }
 .spot-legend[hidden] { display: none; }
-.spot-legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border: 1px solid var(--text); border-radius: 50%; background: #ffd23f; }
+.spot-legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border: 1px solid var(--text); background: #ffd23f; }
 .spot-legend span:nth-child(2)::before { opacity: .65; }
 .spot-legend span:nth-child(3)::before { opacity: .35; }
 .fires-quiet summary { cursor: pointer; padding: 6px 0; }
