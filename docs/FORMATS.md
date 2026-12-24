@@ -118,3 +118,13 @@ Read by `site/js/static-sites.js`; a file with any problem is refused as a whole
   `null` where that is not known; `place` is the municipality.
 
 The fire tracker leaves out a group of hotspots only when all of them lie on listed sites.
+
+## Satellite hotspots: `hotspots.json` on the branch `data`
+
+Made every hour by `tools/hotspots/make.mjs`. Fields:
+- `format` `"argus-hotspots"`, `version` 1, `made` (when, UTC), `hours` (how far back it goes), `source`.
+- `satellites`: list of `{id, ok}`; `ok` is `false` when that satellite's table did not come.
+- `leftOut`: how many hotspots of those hours are not in the file: `lowConfidence`, `knownSites` (permanent heat sources), `outside` (more than 5 km
+  from mainland Portugal), and `unreadable` rows.
+- `hotspots`: newest first, each a list in the order given by `fields`: longitude, latitude, time (seconds since 1970, UTC), fire radiative
+  power (MW, or `null`), satellite, confidence (`n` nominal, `h` high).
