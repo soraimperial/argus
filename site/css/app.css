@@ -180,6 +180,15 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .syn-centre { color: #fff; font: 700 15px/1.2 var(--mono); text-shadow: 0 0 4px #000, 0 0 4px #000; pointer-events: none; white-space: nowrap; }
 #map.pointing .maplibregl-canvas { cursor: crosshair !important; }
 #map.over-thing .maplibregl-canvas { cursor: pointer !important; }
+/* The list of real fires in the left panel. A full mark: still spreading; a ring: being resolved, finished or watched, as on the map. */
+.fires li { margin: 0 0 4px; }
+.fire-row { position: relative; display: block; width: 100%; padding: 5px 8px 5px 26px; text-align: left; --mark: var(--muted); }
+.fire-row.wild { --mark: var(--threat); }
+.fire-row::before { content: ""; position: absolute; left: 8px; top: 10px; width: 9px; height: 9px; border: 2px solid var(--mark); border-radius: 50%; background: var(--mark); }
+.fire-row.calm::before { background: none; }
+.fire-row strong, .fire-row span { display: block; }
+.fire-row span { color: var(--muted); font-size: 12px; }
+.fires-quiet summary { cursor: pointer; padding: 6px 0; }
 .building-popup { z-index: 2; --pick: var(--accent); }
 .building-popup .maplibregl-popup-content { min-width: 170px; padding: 6px 10px 7px; background: var(--glass); color: var(--text); border-radius: 0; box-shadow: none; font-size: 11px; line-height: 1.45; }
 /* Corner brackets instead of a frame. */

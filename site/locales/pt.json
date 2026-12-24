@@ -104,9 +104,53 @@
     "eyes_suppress": "Suprimir"
   },
   "vigil": {
-    "title": "Fogos",
-    "no_fires": "Os fogos reais ainda não estão na página.",
-    "weather": "Clique num edifício para ver o que é (aproxime o mapa). Clique com o botão direito no mapa para ver a meteorologia de um ponto. Num ecrã tátil, toque num ou noutro."
+    "title": "Fogos"
+  },
+  "fires": {
+    "loading": "A carregar a lista de fogos…",
+    "failed": "A lista de fogos não carregou. O Argus tenta de novo a cada 2 minutos.",
+    "kept": "A última atualização falhou. Esta é a lista das {time}.",
+    "stale": "A lista da ANEPC deixou de ser atualizada às {time}. A situação pode ter mudado.",
+    "none": "Sem incêndios rurais ativos em Portugal continental.",
+    "one": "1 incêndio rural",
+    "many": "{n} incêndios rurais",
+    "unread": "Registos que não foi possível ler: {n}.",
+    "partial": "A lista não está completa.",
+    "quiet": "Queimas, gestão de combustível e rescaldo ({n})",
+    "people": "{n} operacionais",
+    "credit": "Fonte: ANEPC, {time}",
+    "no_place": "A lista não dá uma posição válida",
+    "unknown": "desconhecido",
+    "unnamed": "Código {code}",
+    "close": "Fechar",
+    "label": {
+      "type": "tipo",
+      "state": "estado",
+      "place": "local",
+      "start": "início",
+      "people": "operacionais",
+      "vehicles": "meios terrestres",
+      "aircraft": "meios aéreos",
+      "src": "fonte"
+    },
+    "nature": {
+      "3101": "Povoamento florestal",
+      "3103": "Mato",
+      "3105": "Agrícola",
+      "3107": "Consolidação de rescaldo",
+      "3109": "Gestão de combustível",
+      "3111": "Queima",
+      "4335": "Prevenção a queimadas"
+    },
+    "state": {
+      "dispatch": "Despacho",
+      "first_alert": "Despacho de 1.º alerta",
+      "arrival": "Chegada ao TO",
+      "ongoing": "Em curso",
+      "resolving": "Em resolução",
+      "finishing": "Em conclusão",
+      "watch": "Vigilância"
+    }
   },
   "building": {
     "label": {
@@ -186,6 +230,8 @@
     "title": "Créditos",
     "close": "Fechar",
     "maps": "Mapas e território",
+    "fires": "Fogos",
+    "fires_text": "ANEPC (Autoridade Nacional de Emergência e Proteção Civil), lista pública de ocorrências em aberto. O Argus não tem ligação à ANEPC.",
     "weather": "Meteorologia",
     "weather_text": "Open-Meteo.com (modelos do ECMWF, da NOAA e do DWD), dados abertos do ECMWF, NOAA/NCEP, IPMA, CAMS.",
     "data_link": "Todas as fontes e as suas condições",

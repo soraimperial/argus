@@ -104,9 +104,53 @@
     "eyes_suppress": "Suppress"
   },
   "vigil": {
-    "title": "Fires",
-    "no_fires": "Live fires are not on the page yet.",
-    "weather": "Click a building to see what it is (zoom in). Right-click the map for the weather of a point. On a touch screen, tap either."
+    "title": "Fires"
+  },
+  "fires": {
+    "loading": "Loading the list of fires…",
+    "failed": "The list of fires did not load. Argus tries again every 2 minutes.",
+    "kept": "The last update failed. This is the list of {time}.",
+    "stale": "ANEPC's list stopped being updated at {time}. The situation may have changed.",
+    "none": "No active wildfires in mainland Portugal.",
+    "one": "1 wildfire",
+    "many": "{n} wildfires",
+    "unread": "Records that could not be read: {n}.",
+    "partial": "The list is not complete.",
+    "quiet": "Burns, fuel work and mop-up ({n})",
+    "people": "{n} people",
+    "credit": "Source: ANEPC, {time}",
+    "no_place": "The list gives no valid position",
+    "unknown": "unknown",
+    "unnamed": "Code {code}",
+    "close": "Close",
+    "label": {
+      "type": "type",
+      "state": "state",
+      "place": "place",
+      "start": "start",
+      "people": "people",
+      "vehicles": "vehicles",
+      "aircraft": "aircraft",
+      "src": "src"
+    },
+    "nature": {
+      "3101": "Forest",
+      "3103": "Shrubland",
+      "3105": "Farmland",
+      "3107": "Mop-up",
+      "3109": "Fuel management",
+      "3111": "Burning of piles",
+      "4335": "Standby at a burn"
+    },
+    "state": {
+      "dispatch": "Dispatch",
+      "first_alert": "First alert dispatch",
+      "arrival": "Arrival at the scene",
+      "ongoing": "Ongoing",
+      "resolving": "Being resolved",
+      "finishing": "Finishing",
+      "watch": "Under watch"
+    }
   },
   "building": {
     "label": {
@@ -186,6 +230,8 @@
     "title": "Credits",
     "close": "Close",
     "maps": "Maps and land",
+    "fires": "Fires",
+    "fires_text": "ANEPC (Autoridade Nacional de Emergência e Proteção Civil), public list of open occurrences. Argus is not affiliated with ANEPC.",
     "weather": "Weather",
     "weather_text": "Open-Meteo.com (models of ECMWF, NOAA and DWD), ECMWF open data, NOAA/NCEP, IPMA, CAMS.",
     "data_link": "Every source and its terms",

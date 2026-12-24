@@ -35,6 +35,7 @@ import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, summarise, c
 import { renderResults, CLASS_COLOURS } from './results.js';
 import { fetchJson } from './net.js';
 import { createBuildingBox } from './building-box.js';
+import { createFires } from './fires-view.js';
 import { TABS, isBuilt, placeOf, toolFor } from './tabs.js';
 import * as store from './storage.js';
 
@@ -115,7 +116,8 @@ function setLang(lang) {
   applyTranslations(document, state.t);
   $('lang').textContent = state.lang === 'en' ? 'PT' : 'EN';
   if (state.region) $('region-name').textContent = state.region.name[state.lang];
-  if (state.building) state.building.close(); // its texts are in the other language
+  closeBoxes(); // their texts are in the other language
+  if (state.fires) state.fires.render();
   renderMapMenus();
   renderThemeButton();
   setPanel(panelIsOpen());
@@ -151,10 +153,11 @@ function showTab(tab, sub) {
   document.body.dataset.built = String(state.built);
   renderTabs();
   if (state.menus) state.menus.close();
-  if (state.building) state.building.close();
+  closeBoxes();
   if (!state.map) return;
   state.map.resize();
   if (state.weatherMaps) state.weatherMaps.setActive(state.tab === 'vigil');
+  if (state.fires) state.fires.setActive(state.tab === 'vigil');
   showFire();
   if (state.tab !== 'ignis') { removeThumbnail(); return; }
   if (state.view === 'results') showResults();
@@ -182,25 +185,32 @@ function renderTabs() {
   $('map').classList.toggle('pointing', toolFor(state.tab) === 'ignition'); // the pointer is a cross where a plain click sets a point
 }
 
+/** One box at a time over the map: of a fire or of a building. */
+function closeBoxes() {
+  if (state.fires) state.fires.close();
+  if (state.building) state.building.close();
+}
+
 function clickMap(ev, right) {
   if (state.menus.close()) return; // a click beside an open menu only closes it
   const tool = toolFor(state.tab, { right, touch: ev.originalEvent?.pointerType === 'touch' });
   if (tool === 'thing' || tool === 'thing-or-weather') {
-    if (!state.building.open(ev) && tool === 'thing-or-weather') pickWeather(ev.lngLat);
+    closeBoxes();
+    if (!state.fires.open(ev) && !state.building.open(ev) && tool === 'thing-or-weather') pickWeather(ev.lngLat); // a fire wins over a building
     return;
   }
-  state.building.close();
+  closeBoxes();
   if (tool === 'weather') pickWeather(ev.lngLat);
   else if (tool === 'ignition') pickPoint(ev.lngLat);
 }
 
-/** In Vigil the pointer becomes a hand over a building. At most one look for each picture drawn. */
+/** In Vigil the pointer becomes a hand over a fire or a building. At most one look for each picture drawn. */
 function watchPointer(ev) {
   if (state.looking) return;
   state.looking = true;
   requestAnimationFrame(() => {
     state.looking = false;
-    $('map').classList.toggle('over-thing', state.tab === 'vigil' && !state.map.isMoving() && state.building.over(ev.point));
+    $('map').classList.toggle('over-thing', state.tab === 'vigil' && !state.map.isMoving() && (state.fires.over(ev.point) || state.building.over(ev.point)));
   });
 }
 
@@ -211,6 +221,7 @@ function openCredits() {
   const link = (key, href) => { const p = el('p'), a = el('a', state.t(key)); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; p.append(a); return p; };
   $('credits-body').replaceChildren(
     el('h3', state.t('credits.maps')), ...lines,
+    el('h3', state.t('credits.fires')), el('p', state.t('credits.fires_text')),
     el('h3', state.t('credits.weather')), el('p', state.t('credits.weather_text')), link('credits.data_link', 'https://github.com/soraimperial/argus/blob/main/DATA.md'),
     el('h3', state.t('credits.program')), el('p', state.t('credits.program_text')), link('credits.code_link', 'https://github.com/soraimperial/argus'), el('p', state.t('credits.font')));
   $('credits').showModal();
@@ -287,11 +298,12 @@ function drawBasemap() {
 }
 
 function chooseBasemap(id, { save = true, note = '' } = {}) {
-  if (state.building) state.building.close(); // the building may not be drawn on the other map
+  closeBoxes(); // the building may not be drawn on the other map
   state.basemap = id;
   state.baseNote = note;
   if (save) store.save('basemap', id);
   drawBasemap();
+  state.fires.restyle();
   renderMapMenus();
   const layer = state.layers.find((l) => l.id === id);
   if (layer && isDated(layer)) seekPicture(layer, daysAgo(0), -1); // opens on its newest picture
@@ -1762,8 +1774,12 @@ async function init() {
   state.building = createBuildingBox({
     map: state.map, ml, t: () => state.t, lang: () => state.lang, colour: () => (schemeOf(state.basemap) === 'light' ? '#0a0a0a' : '#e8eef0'),
   });
+  state.fires = createFires({
+    map: state.map, ml, t: () => state.t, lang: () => state.lang, scheme: () => schemeOf(state.basemap), bbox: state.region.bbox, onShow: () => state.building.close(),
+    dom: Object.fromEntries(Object.entries({ status: 'status', list: 'list', quiet: 'quiet', quietTitle: 'quiet-title', quietList: 'quiet-list', credit: 'credit' }).map(([k, id]) => [k, $(`fires-${id}`)])),
+  });
   state.map.on('mousemove', watchPointer);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') state.building.close(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBoxes(); });
   state.map.on('click', (ev) => clickMap(ev, false));
   state.map.on('contextmenu', (ev) => clickMap(ev, true)); // not sent after the map was turned with the right button
   $('wx-close').addEventListener('click', closeWeather);
@@ -1774,7 +1790,7 @@ async function init() {
   for (const b of document.querySelectorAll('[data-wx-tab]')) b.addEventListener('click', () => setWxTab(b.dataset.wxTab));
   for (const b of $('wx-models').querySelectorAll('[data-model]')) b.addEventListener('click', () => clickModel(b.dataset.model));
   state.map.on('error', onMapError);
-  state.map.once('style.load', () => { state.mapReady = true; renderMapMenus(); });
+  state.map.once('style.load', () => { state.mapReady = true; renderMapMenus(); state.fires.styled(); });
   state.map.once('load', () => {
     $('view3d').disabled = !state.terrain;
     setTimeout(() => foldCredits(), CREDITS_MS);
