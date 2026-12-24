@@ -121,8 +121,6 @@
     "age_1": "6 a 24 h",
     "age_2": "24 a 48 h",
     "heat": "Calor visto por satélite",
-    "minutes_ago": "há {n} min",
-    "hours_ago": "há {n} h",
     "close": "Fechar",
     "label": {
       "type": "tipo",
@@ -131,6 +129,33 @@
       "satellite": "satélite",
       "src": "fonte"
     }
+  },
+  "perimeters": {
+    "title": "Perímetros (experimental)",
+    "loading": "A carregar os perímetros…",
+    "failed": "Os perímetros não carregaram. O Argus tenta de novo a cada 10 minutos.",
+    "kept": "A última atualização falhou. Estes são os perímetros das {time}.",
+    "stale": "Os perímetros deixaram de ser atualizados às {time}.",
+    "none": "Nenhum fogo para delimitar.",
+    "one": "1 fogo delimitado.",
+    "many": "{n} fogos delimitados.",
+    "missing": "Faltam dados do {names}: os contornos podem ser demasiado pequenos.",
+    "credit": "Fonte: Argus, a partir do NASA FIRMS, {time}",
+    "kind": "Perímetro, experimental",
+    "made_by": "Argus, a partir do NASA FIRMS",
+    "close": "Fechar",
+    "label": {
+      "type": "tipo",
+      "area": "área",
+      "first": "visto primeiro",
+      "last": "visto por último",
+      "hotspots": "focos de calor",
+      "src": "fonte"
+    }
+  },
+  "ago": {
+    "minutes": "há {n} min",
+    "hours": "há {n} h"
   },
   "fires": {
     "loading": "A carregar a lista de fogos…",
@@ -259,6 +284,7 @@
     "fires": "Fogos",
     "fires_text": "ANEPC (Autoridade Nacional de Emergência e Proteção Civil), lista pública de ocorrências em aberto. O Argus não tem ligação à ANEPC.",
     "hotspots_text": "Usamos dados do FIRMS da NASA (Fire Information for Resource Management System), parte do ESDIS (Earth Science Data and Information System). A NASA não apoia nem recomenda o Argus.",
+    "perimeters_link": "Como são feitos os perímetros experimentais",
     "hotspots_link": "Aviso legal da NASA sobre estes dados",
     "weather": "Meteorologia",
     "weather_text": "Open-Meteo.com (modelos do ECMWF, da NOAA e do DWD), dados abertos do ECMWF, NOAA/NCEP, IPMA, CAMS.",

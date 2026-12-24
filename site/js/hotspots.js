@@ -8,7 +8,7 @@ export const STALE_MS = 3 * 3600_000; // the file is made every hour, sometimes 
 const HOUR = 3600_000, MAX_HOTSPOTS = 100_000;
 export const AGES = Object.freeze([6, 24, 48]); // hours: the ends of the three classes; older hotspots are not shown
 const FIELDS = ['lon', 'lat', 'time', 'frp', 'satellite', 'confidence'];
-const NAMES = Object.freeze({ N20: 'NOAA-20', N21: 'NOAA-21', SNPP: 'Suomi NPP' });
+export const SATELLITE_NAMES = Object.freeze({ N20: 'NOAA-20', N21: 'NOAA-21' });
 
 const bad = (why) => { throw new RangeError(`hotspot file: ${why}`); };
 
@@ -18,7 +18,7 @@ export function parseHotspots(json, bbox) {
   const made = typeof json.made === 'string' ? Date.parse(json.made) : NaN;
   if (!Number.isFinite(made)) bad('no valid time');
   if (JSON.stringify(json.fields) !== JSON.stringify(FIELDS)) bad('unknown fields');
-  if (!Array.isArray(json.satellites) || !json.satellites.length || json.satellites.some((s) => !Object.hasOwn(NAMES, s?.id) || typeof s.ok !== 'boolean')) bad('bad list of satellites');
+  if (!Array.isArray(json.satellites) || !json.satellites.length || json.satellites.some((s) => !Object.hasOwn(SATELLITE_NAMES, s?.id) || typeof s.ok !== 'boolean')) bad('bad list of satellites');
   if (!Array.isArray(json.hotspots) || json.hotspots.length > MAX_HOTSPOTS) bad('bad list of hotspots');
   const [w, s, e, n] = bbox;
   const spots = json.hotspots.map((h, id) => {
@@ -27,10 +27,10 @@ export function parseHotspots(json, bbox) {
     if (!(Number.isFinite(lon) && Number.isFinite(lat) && lon >= w && lon <= e && lat >= s && lat <= n)) bad('a hotspot is outside the region');
     if (!Number.isFinite(seconds) || time > made + HOUR || time < made - 72 * HOUR) bad('a hotspot has no valid time');
     if (frp !== null && !(Number.isFinite(frp) && frp >= 0)) bad('a hotspot has a bad power');
-    if (!Object.hasOwn(NAMES, satellite) || !['n', 'h'].includes(confidence)) bad('a hotspot has a bad satellite or confidence');
-    return { id, lon, lat, time, frp, satellite: NAMES[satellite] };
+    if (!Object.hasOwn(SATELLITE_NAMES, satellite) || !['n', 'h'].includes(confidence)) bad('a hotspot has a bad satellite or confidence');
+    return { id, lon, lat, time, frp, satellite: SATELLITE_NAMES[satellite] };
   });
-  return { made, missing: json.satellites.filter((x) => !x.ok).map((x) => NAMES[x.id]), spots: spots.sort((a, b) => b.time - a.time) };
+  return { made, missing: json.satellites.filter((x) => !x.ok).map((x) => SATELLITE_NAMES[x.id]), spots: spots.sort((a, b) => b.time - a.time) };
 }
 
 export async function getHotspots({ bbox, signal, fetchImpl } = {}) {
@@ -43,7 +43,7 @@ export function ageClass(time, now) {
 }
 
 /** The hotspots still new enough to show. */
-export const recent = (file, now) => (file?.spots ?? []).filter((h) => ageClass(h.time, now) >= 0);
+export const recent = (file, now) => file.spots.filter((h) => ageClass(h.time, now) >= 0);
 
 /** 'loading', 'failed' (nothing to show), 'stale' (the file is not being renewed), 'kept' (the last try failed, an earlier file is shown) or 'ok'. */
 export function condition({ file, error }, now) {
@@ -55,7 +55,7 @@ export function condition({ file, error }, now) {
 /** How long ago, in whole minutes under one hour and whole hours after that. */
 export function ago(time, now, t) {
   const minutes = Math.max(0, Math.floor((now - time) / 60_000));
-  return minutes < 60 ? t('hotspots.minutes_ago', { n: minutes }) : t('hotspots.hours_ago', { n: Math.floor(minutes / 60) });
+  return minutes < 60 ? t('ago.minutes', { n: minutes }) : t('ago.hours', { n: Math.floor(minutes / 60) });
 }
 
 /** Lines [{ label, value }] of the box of a hotspot. */

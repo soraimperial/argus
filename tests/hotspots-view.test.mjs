@@ -6,7 +6,7 @@ import { HOTSPOTS, RENEW_MS, createHotspots, paintOf } from '../site/js/hotspots
 import { ageClass, ago, condition, describeHotspot, getHotspots, parseHotspots, recent, toPoints } from '../site/js/hotspots.js';
 import { FIRES } from '../site/js/fires-view.js';
 import { makeT } from '../site/js/i18n.js';
-import { buildFile, SATELLITES } from '../tools/hotspots/hotspots.mjs';
+import { hotspotFile, readTables, SATELLITES } from '../tools/hotspots/hotspots.mjs';
 import { parseConcelhos } from '../site/js/pir.js';
 
 const BBOX = [-9.6, 36.9, -6.1, 42.2], HOUR = 3600_000, NOW = Date.parse('2026-08-10T12:00:00Z');
@@ -14,15 +14,16 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
 const texts = (l) => makeT(JSON.parse(read(`site/locales/${l}.json`)));
 const spot = (hours, more = {}) => Object.values({ lon: -8, lat: 40.2, time: (NOW - hours * HOUR) / 1000, frp: 2.84, satellite: 'N21', confidence: 'n', ...more });
 const file = (hotspots = [], more = {}) => ({ format: 'argus-hotspots', version: 1, made: new Date(NOW - 600_000).toISOString(), hours: 48, fields: ['lon', 'lat', 'time', 'frp', 'satellite', 'confidence'],
-  satellites: ['N20', 'N21', 'SNPP'].map((id) => ({ id, ok: true })), hotspots, ...more });
+  satellites: ['N20', 'N21'].map((id) => ({ id, ok: true })), hotspots, ...more });
 const parse = (...a) => parseHotspots(file(...a), BBOX);
 
 test('the file the job makes is the file the page reads', () => {
   const csv = 'latitude,longitude,acq_date,acq_time,confidence,frp\n40.2,-8,2026-08-10,1130,n,2.84';
-  const made = buildFile({ tables: SATELLITES.map(({ id }, i) => ({ id, text: i ? null : csv })), sites: [], concelhos: parseConcelhos(JSON.parse(read('regions/portugal/concelhos.geojson'))), now: NOW }).file;
+  const tables = readTables({ tables: SATELLITES.map(({ id }, i) => ({ id, texts: [i ? null : csv] })), now: NOW });
+  const made = hotspotFile({ read: tables, sites: [], concelhos: parseConcelhos(JSON.parse(read('regions/portugal/concelhos.geojson'))), now: NOW });
   const f = parseHotspots(JSON.parse(JSON.stringify(made)), BBOX);
   assert.deepEqual(f.spots, [{ id: 0, lon: -8, lat: 40.2, time: NOW - HOUR / 2, frp: 2.84, satellite: 'NOAA-20' }]);
-  assert.deepEqual(f.missing, ['NOAA-21', 'Suomi NPP']);
+  assert.deepEqual(f.missing, ['NOAA-21']);
   assert.equal(f.made, NOW);
 });
 

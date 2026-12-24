@@ -61,7 +61,7 @@ const metresBetween = (a, b) => {
 };
 
 /** Groups points that are within `joinM` of each other, directly or through others. Returns lists of indices. */
-function clusters(points, joinM) {
+export function clusters(points, joinM) {
   const cellDeg = 0.02; // 2.2 km north-south, 1.6 km east-west at 42 N: above the joining distance
   if (joinM > 1500) throw new RangeError('joining distance too large for the grid');
   const parent = points.map((_, i) => i);

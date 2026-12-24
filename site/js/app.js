@@ -37,6 +37,7 @@ import { fetchJson } from './net.js';
 import { createBuildingBox } from './building-box.js';
 import { createFires } from './fires-view.js';
 import { createHotspots } from './hotspots-view.js';
+import { createPerimeters } from './perimeters-view.js';
 import { TABS, isBuilt, placeOf, toolFor } from './tabs.js';
 import * as store from './storage.js';
 
@@ -120,6 +121,7 @@ function setLang(lang) {
   closeBoxes(); // their texts are in the other language
   if (state.fires) state.fires.render();
   if (state.hotspots) state.hotspots.render();
+  if (state.perimeters) state.perimeters.render();
   renderMapMenus();
   renderThemeButton();
   setPanel(panelIsOpen());
@@ -161,6 +163,7 @@ function showTab(tab, sub) {
   if (state.weatherMaps) state.weatherMaps.setActive(state.tab === 'vigil');
   if (state.fires) state.fires.setActive(state.tab === 'vigil');
   if (state.hotspots) state.hotspots.setActive(state.tab === 'vigil');
+  if (state.perimeters) state.perimeters.setActive(state.tab === 'vigil');
   showFire();
   if (state.tab !== 'ignis') { removeThumbnail(); return; }
   if (state.view === 'results') showResults();
@@ -188,20 +191,23 @@ function renderTabs() {
   $('map').classList.toggle('pointing', toolFor(state.tab) === 'ignition'); // the pointer is a cross where a plain click sets a point
 }
 
-/** One box at a time over the map: of a fire, of a hotspot or of a building. */
+/** One box at a time over the map: of a fire, a hotspot, a building or a perimeter. */
 function closeBoxes() {
   if (state.fires) state.fires.close();
   if (state.hotspots) state.hotspots.close();
+  if (state.perimeters) state.perimeters.close();
   if (state.building) state.building.close();
 }
+
+/** What can be chosen on the map in Vigil: the first one under the pointer wins, the largest come last. */
+const things = () => [state.fires, state.hotspots, state.building, state.perimeters];
 
 function clickMap(ev, right) {
   if (state.menus.close()) return; // a click beside an open menu only closes it
   const tool = toolFor(state.tab, { right, touch: ev.originalEvent?.pointerType === 'touch' });
   if (tool === 'thing' || tool === 'thing-or-weather') {
     closeBoxes();
-    const things = [state.fires, state.hotspots, state.building]; // a fire wins over a hotspot, and a hotspot over a building
-    if (!things.some((x) => x.open(ev)) && tool === 'thing-or-weather') pickWeather(ev.lngLat);
+    if (!things().some((x) => x.open(ev)) && tool === 'thing-or-weather') pickWeather(ev.lngLat);
     return;
   }
   closeBoxes();
@@ -209,13 +215,13 @@ function clickMap(ev, right) {
   else if (tool === 'ignition') pickPoint(ev.lngLat);
 }
 
-/** In Vigil the pointer becomes a hand over a fire, a hotspot or a building. At most one look for each picture drawn. */
+/** In Vigil the pointer becomes a hand over a thing that can be chosen. At most one look for each picture drawn. */
 function watchPointer(ev) {
   if (state.looking) return;
   state.looking = true;
   requestAnimationFrame(() => {
     state.looking = false;
-    $('map').classList.toggle('over-thing', state.tab === 'vigil' && !state.map.isMoving() && [state.fires, state.hotspots, state.building].some((x) => x.over(ev.point)));
+    $('map').classList.toggle('over-thing', state.tab === 'vigil' && !state.map.isMoving() && things().some((x) => x.over(ev.point)));
   });
 }
 
@@ -226,7 +232,7 @@ function openCredits() {
   const link = (key, href) => { const p = el('p'), a = el('a', state.t(key)); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; p.append(a); return p; };
   $('credits-body').replaceChildren(
     el('h3', state.t('credits.maps')), ...lines,
-    el('h3', state.t('credits.fires')), el('p', state.t('credits.fires_text')), el('p', state.t('credits.hotspots_text')), link('credits.hotspots_link', 'https://www.earthdata.nasa.gov/data/projects/lance/disclaimer'),
+    el('h3', state.t('credits.fires')), el('p', state.t('credits.fires_text')), el('p', state.t('credits.hotspots_text')), link('credits.perimeters_link', 'https://github.com/soraimperial/argus/blob/main/PERIMETERS.md'), link('credits.hotspots_link', 'https://www.earthdata.nasa.gov/data/projects/lance/disclaimer'),
     el('h3', state.t('credits.weather')), el('p', state.t('credits.weather_text')), link('credits.data_link', 'https://github.com/soraimperial/argus/blob/main/DATA.md'),
     el('h3', state.t('credits.program')), el('p', state.t('credits.program_text')), link('credits.code_link', 'https://github.com/soraimperial/argus'), el('p', state.t('credits.font')));
   $('credits').showModal();
@@ -310,6 +316,7 @@ function chooseBasemap(id, { save = true, note = '' } = {}) {
   drawBasemap();
   state.fires.restyle();
   state.hotspots.restyle();
+  state.perimeters.restyle();
   renderMapMenus();
   const layer = state.layers.find((l) => l.id === id);
   if (layer && isDated(layer)) seekPicture(layer, daysAgo(0), -1); // opens on its newest picture
@@ -1781,14 +1788,16 @@ async function init() {
     map: state.map, ml, t: () => state.t, lang: () => state.lang, colour: () => (schemeOf(state.basemap) === 'light' ? '#0a0a0a' : '#e8eef0'),
   });
   state.fires = createFires({
-    map: state.map, ml, t: () => state.t, lang: () => state.lang, scheme: () => schemeOf(state.basemap), bbox: state.region.bbox, onShow: () => { state.building.close(); state.hotspots.close(); },
+    map: state.map, ml, t: () => state.t, lang: () => state.lang, scheme: () => schemeOf(state.basemap), bbox: state.region.bbox, onShow: () => { for (const x of [state.building, state.hotspots, state.perimeters]) x.close(); },
     dom: Object.fromEntries(Object.entries({ status: 'status', list: 'list', quiet: 'quiet', quietTitle: 'quiet-title', quietList: 'quiet-list', credit: 'credit' }).map(([k, id]) => [k, $(`fires-${id}`)])),
   });
-  state.hotspots = createHotspots({
+  const live = (name) => ({
     map: state.map, ml, t: () => state.t, lang: () => state.lang, scheme: () => schemeOf(state.basemap), bbox: state.region.bbox,
-    shown: store.load('layer.hotspots', true) !== false, onSwitch: (on) => store.save('layer.hotspots', on),
-    dom: Object.fromEntries(['on', 'status', 'legend', 'credit'].map((k) => [k, $(`hotspots-${k}`)])),
+    shown: store.load(`layer.${name}`, true) !== false, onSwitch: (on) => store.save(`layer.${name}`, on),
+    dom: Object.fromEntries(['on', 'status', 'legend', 'credit'].map((k) => [k, $(`${name}-${k}`)])),
   });
+  state.hotspots = createHotspots(live('hotspots'));
+  state.perimeters = createPerimeters(live('perimeters'));
   state.map.on('mousemove', watchPointer);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBoxes(); });
   state.map.on('click', (ev) => clickMap(ev, false));
@@ -1801,7 +1810,7 @@ async function init() {
   for (const b of document.querySelectorAll('[data-wx-tab]')) b.addEventListener('click', () => setWxTab(b.dataset.wxTab));
   for (const b of $('wx-models').querySelectorAll('[data-model]')) b.addEventListener('click', () => clickModel(b.dataset.model));
   state.map.on('error', onMapError);
-  state.map.once('style.load', () => { state.mapReady = true; renderMapMenus(); state.hotspots.styled(); state.fires.styled(); });
+  state.map.once('style.load', () => { state.mapReady = true; renderMapMenus(); for (const x of [state.perimeters, state.hotspots, state.fires]) x.styled(); });
   state.map.once('load', () => {
     $('view3d').disabled = !state.terrain;
     setTimeout(() => foldCredits(), CREDITS_MS);

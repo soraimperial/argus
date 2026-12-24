@@ -121,8 +121,6 @@
     "age_1": "6 to 24 h",
     "age_2": "24 to 48 h",
     "heat": "Heat seen by satellite",
-    "minutes_ago": "{n} min ago",
-    "hours_ago": "{n} h ago",
     "close": "Close",
     "label": {
       "type": "type",
@@ -131,6 +129,33 @@
       "satellite": "satellite",
       "src": "src"
     }
+  },
+  "perimeters": {
+    "title": "Perimeters (experimental)",
+    "loading": "Loading the perimeters…",
+    "failed": "The perimeters did not load. Argus tries again every 10 minutes.",
+    "kept": "The last update failed. These are the perimeters of {time}.",
+    "stale": "The perimeters stopped being updated at {time}.",
+    "none": "No fire to outline.",
+    "one": "1 fire outlined.",
+    "many": "{n} fires outlined.",
+    "missing": "Data missing from {names}: outlines may be too small.",
+    "credit": "Source: Argus, from NASA FIRMS, {time}",
+    "kind": "Perimeter, experimental",
+    "made_by": "Argus, from NASA FIRMS",
+    "close": "Close",
+    "label": {
+      "type": "type",
+      "area": "area",
+      "first": "first seen",
+      "last": "last seen",
+      "hotspots": "hotspots",
+      "src": "src"
+    }
+  },
+  "ago": {
+    "minutes": "{n} min ago",
+    "hours": "{n} h ago"
   },
   "fires": {
     "loading": "Loading the list of fires…",
@@ -259,6 +284,7 @@
     "fires": "Fires",
     "fires_text": "ANEPC (Autoridade Nacional de Emergência e Proteção Civil), public list of open occurrences. Argus is not affiliated with ANEPC.",
     "hotspots_text": "We acknowledge the use of data from NASA's Fire Information for Resource Management System (FIRMS), part of NASA's Earth Science Data and Information System (ESDIS). NASA does not endorse Argus.",
+    "perimeters_link": "How the experimental perimeters are made",
     "hotspots_link": "NASA's disclaimer for these data",
     "weather": "Weather",
     "weather_text": "Open-Meteo.com (models of ECMWF, NOAA and DWD), ECMWF open data, NOAA/NCEP, IPMA, CAMS.",
