@@ -1,0 +1,43 @@
+# Newest satellite hotspots (NASA FIRMS) and the perimeters drawn from them, as two small public files on the branch "data". See tools/hotspots/README.md.
+name: hotspots
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: hotspots
+jobs:
+  hotspots:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # only for the branch "data"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Ask NASA FIRMS and make the files
+        env:
+          FIRMS_MAP_KEY: ${{ secrets.FIRMS_MAP_KEY }}
+        run: node tools/hotspots/make.mjs "$RUNNER_TEMP/data"
+      - name: Replace the branch "data"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/data"
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          repo="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # No new perimeters: the last ones stay, with their true age.
+          if [ ! -f perimeters.json ] && git fetch -q --depth 1 "$repo" data; then
+            git show FETCH_HEAD:perimeters.json > perimeters.json || rm -f perimeters.json
+          fi
+          git add .
+          git commit -q -m "Satellite hotspots"
+          git push -q --force "$repo" data

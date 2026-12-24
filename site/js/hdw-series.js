@@ -88,16 +88,6 @@ export function alignHdw(hdwData, time) {
   return out;
 }
 
-/**
- * Of the sources shown in the Fire tab, those with at least one HDW value (IPMA has none, and a model may lack it).
- * A chart cannot draw a line with no value at all, so only these go into the HDW chart.
- * series: { "<source>": { hdw: [numbers or null] } }.
- */
-export function hdwSources(shown, series) {
-  if (!Array.isArray(shown) || !series) return [];
-  return shown.filter((m) => series[m] && Array.isArray(series[m].hdw) && series[m].hdw.some(Number.isFinite));
-}
-
 export async function getHdw(lat, lon, { days, signal } = {}) {
   return parseHdw(await fetchJson(hdwUrl(lat, lon, days), { signal, timeoutMs: 20000, maxBytes: 3_000_000 }));
 }

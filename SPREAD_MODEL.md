@@ -8,6 +8,8 @@ published improvements).**
 > fire behaviour system, and its output must never be used to decide an evacuation, a suppression
 > tactic or a prescribed burn.
 
+This document is about simulated fires. The outlines of real fires drawn from satellite hotspots are described in [PERIMETERS.md](PERIMETERS.md).
+
 > **Implementation status (December 2026).** The table says which parts of this document the software
 > implements today. Parts marked planned are specified here and not yet built; no result of the planned
 > parts is reported anywhere in this document.
@@ -913,7 +915,8 @@ since a date when the ground was wet. Argus starts on the most recent 1 January 
 equator) with the start-up values of the official code, FFMC 85, DMC 6 and DC 15. The date is a choice
 of Argus for temperate climates, not a published rule; the report asks only that the deeper codes
 start once the ground is no longer frozen (Appendix C). Hourly temperature, humidity, 10 m wind and
-rain come from the Open-Meteo Historical Forecast API, which is model output, not station
+rain come from the Open-Meteo Historical Forecast API (the last weeks of a later visit from its
+Forecast API; see WEATHER.md 4.1), which is model output, not station
 observations (always one named model per calculation, ICON by default; the Fire tab can show the three side by
 side, see "Sensitivity to the rain" below). All points within a square of about 0.1° share one series. The browser saves the state
 of the moisture codes at the end of the last finished days and downloads only later days; a
@@ -1281,7 +1284,7 @@ along its fastest path (section 9.1) and draw the steps that lead on to at least
 cells; this is a display rule of Argus.
 
 **Intensity classes.** Fireline intensity is sorted into five classes, as in the fire danger interpretation used in
-Portugal alongside the FWI classes: low (below 500 kW/m), moderate (500 to 2 000), high (2 000 to 4 000), very high
+Portugal alongside the FWI classes (Fernandes, n.d.): low (below 500 kW/m), moderate (500 to 2 000), high (2 000 to 4 000), very high
 (4 000 to 10 000) and extreme (10 000 and above). A value on a limit belongs to the higher class. Burnt area and edge
 length are reported for each class. Only surface fire is modelled, so where the canopy would also burn the real class
 can be higher.
@@ -1744,6 +1747,8 @@ original reports (section 1.4).
   do Solo (COS) de Portugal Continental.* Relatório Técnico. Direção-Geral do Território.
 - Fernandes, P.A.M. 2001. Fire spread prediction in shrub fuels in Portugal. *Forest Ecology and
   Management* 144: 67–74.
+- Fernandes, P. n.d. *Classes de Perigo de Incêndio Florestal e sua Interpretação*. Table of FWI, fireline intensity
+  and flame length classes, made available by the ICNF; date and address not found.
 - Fernandes, P. 2025. *Modelos nacionais de combustível: documento de referência e ficheiros para
   simulação* (version v2). Zenodo. Licence CC BY 4.0. https://doi.org/10.5281/zenodo.15031117
 - Fernandes, P.; Gonçalves, H.; Loureiro, C.; Fernandes, M.; Costa, T.; Cruz, M.G.; Botelho, H. 2009.

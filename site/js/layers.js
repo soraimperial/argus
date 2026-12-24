@@ -50,13 +50,16 @@ function wmsSource(layer, size) {
   return { type: 'raster', tiles: [base + q + '&BBOX={bbox-epsg-3857}'], tileSize: size, attribution: layer.licence.attribution };
 }
 
+// Closer than this the last pictures are enlarged: the service has no finer ones.
+const deepest = (layer) => (layer.params?.maxzoom === undefined ? {} : { maxzoom: layer.params.maxzoom });
+
 /** Map source for a display layer, or null if it is not drawn as a picture (simulator data never is). */
 export function toRasterSource(layer) {
   if (layer.role === 'simulator' || isDated(layer)) return null;
   if (layer.kind === 'xyz') {
-    return { type: 'raster', tiles: [layer.url.replace('{s}', 'a')], tileSize: 256, attribution: layer.licence.attribution };
+    return { type: 'raster', tiles: [layer.url.replace('{s}', 'a')], tileSize: 256, attribution: layer.licence.attribution, ...deepest(layer) };
   }
-  if (layer.kind === 'wms') return wmsSource(layer, 256);
+  if (layer.kind === 'wms') return { ...wmsSource(layer, 256), ...deepest(layer) };
   return null;
 }
 

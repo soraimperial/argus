@@ -4,13 +4,13 @@ import { loadRegion, toRasterSource, toReliefSource, toDatedSource, isDated } fr
 import { findPictureDay, shiftDate } from './pictures.js';
 import { placeAt } from './countries.js';
 import { getForecast, currentHourIndex, cleanWeatherModel } from './weather.js';
-import { getEnsemble } from './ensemble.js';
-import { fwiWindow, FWI_NAMES } from './fwi-series.js';
+import { askEnsemble, cleanEnsembleModel, ENSEMBLE_OF } from './ensemble.js';
+import { fwiWindow, fireHours, fireSources, withValues } from './fwi-series.js';
 import { getAir, alignAir } from './air.js';
 import { getModels, COMPARE_MODELS, ALL_MODELS, AROME_ID, cleanSelection, toggleModel, IPMA_FIRE_ID, FIRE_SOURCES, cleanFireSelection, toggleFireSource } from './models.js';
 import { getArome, addArome, getFire, alignFire } from './mf2.js';
 import { getConvection, convClass } from './convection.js';
-import { getHdw, alignHdw, hdwSources } from './hdw-series.js';
+import { getHdw, alignHdw } from './hdw-series.js';
 import { getPir, loadConcelhos, concelhoAt, pirFor, pirClassKey } from './pir.js';
 import { ensembleBlock, modelsBlock, fireBlock, convectionBlock, pirBlock, mergeBlocks, trimFrom, forecastStart, toCsv, csvFileName } from './report.js';
 import { cHainesClass } from './chaines.js';
@@ -21,13 +21,26 @@ import { gridElevation } from './elevation-load.js';
 import { gridLandcover } from './landcover.js';
 import { withIrrigated } from './irrigation.js';
 import { checkCrosswalk, checkCountries, checkFwiClasses } from './validate.js';
-import { getFireWeather } from './fwi-history.js';
+import { askFireWeather } from './fwi-history.js';
+import { createWeatherMaps } from './synoptic-view.js';
+import { BUILDINGS, BUILT, argusLayers, basemaps, buildingTiles, cleanBasemap, overlays, schemeOf, shows, vectorOf, withTheme } from './basemap.js';
+import { createMenus } from './menus.js';
+import { createView3d } from './view3d.js';
+import { cleanSoundingModel, getSounding, SOUNDING_MODELS } from './sounding.js';
+import { cleanKind } from './sounding-chart.js';
+import { createSounding } from './sounding-view.js';
 import { fwiOfRun } from './fwi-class.js';
 import { MAP_LAYERS, layerPicture, fillKey, drawContours, drawPaths, fireThumbnail, PATH_COLOUR } from './mapview.js';
 import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
 import { renderResults, CLASS_COLOURS } from './results.js';
 import { fetchJson } from './net.js';
+import { createBuildingBox } from './building-box.js';
+import { createFires } from './fires-view.js';
+import { createHotspots } from './hotspots-view.js';
+import { createPerimeters } from './perimeters-view.js';
+import { TABS, isBuilt, placeOf, toolFor } from './tabs.js';
 import * as store from './storage.js';
+import { createOpening } from './opening.js';
 
 const REGION = 'portugal';
 const DATA = Object.freeze({
@@ -58,11 +71,13 @@ function cleanOff(raw) {
 }
 
 const state = {
+  ...placeOf(store.load('tab', null), store.load('subtab', null)), // tab, sub (open subtab or null) and built
   view: 'map',
-  tool: 'weather', // what a click on the map does
+  ensModel: cleanEnsembleModel(store.load('ensModel', null)), // the model shown in the Ensembles tab (one at a time)
   cmpOn: cleanSelection(store.load('cmpModels', null)), // models shown in the Meteograms tab
   fireOn: cleanFireSelection(store.load('fireModels', null)), // sources shown in the Fire tab (ICON alone at first)
   cnvOff: cleanOff(store.load('cnvOff', [])), // Convection lines switched off by a click on the legend
+  sndModel: cleanSoundingModel(store.load('sndModel', null)), sndKind: cleanKind(store.load('sndKind', null)), // the Sounding tab: model and diagram
   wxWide: store.load('wxWide', false) === true, // the weather dock is widened
   weatherModel: cleanWeatherModel(store.load('sim.wmodel', null)), // the model whose weather drives a run
   wxTab: 'ensembles', wxPoint: null, // the weather dock: open tab ('ensembles' or 'fire') and the clicked point
@@ -73,7 +88,8 @@ const state = {
   point: null, weather: null, weatherCtrl: null,
   worker: null, jobId: 0, running: false, result: null, imageUrl: null, choices: null,
   countries: null, terrain: null, tiles: new Map(), terrainCtrl: null, height: null, slope: null, startMarker: null,
-  pictureDate: daysAgo(NEWEST_DAYS_BACK), pictureNote: '', pictureCtrl: null, mapIds: new Map(), // mapIds: layer id -> ids of its layers on the map
+  basemap: null, names: true, baseNote: '', menus: null, // the map underneath, the place names over it, a line about it in its menu
+  pictureDate: daysAgo(NEWEST_DAYS_BACK), pictureNote: '', pictureCtrl: null, overlays: new Map(), mapReady: false, // overlays: layer id -> layer, of those laid over the basemap
   run: null, // { start, hours } of the last run at this point: the weather table then shows those hours
   fwiClasses: null, fwi: null, // fwiClasses: the region's checked class file; fwi: { result, status, run } of the shown run
   land: null, cover: null, // land: { url, crosswalk, classes, irrigated }; cover: what is at the clicked point
@@ -103,12 +119,19 @@ function setLang(lang) {
   applyTranslations(document, state.t);
   $('lang').textContent = state.lang === 'en' ? 'PT' : 'EN';
   if (state.region) $('region-name').textContent = state.region.name[state.lang];
-  renderLayerList();
+  closeBoxes(); // their texts are in the other language
+  state.opening.render();
+  if (state.fires) state.fires.render();
+  if (state.hotspots) state.hotspots.render();
+  if (state.perimeters) state.perimeters.render();
+  renderMapMenus();
   renderThemeButton();
+  setPanel(panelIsOpen());
   renderPointInfo();
   if (state.weather) renderWeather();
   if (state.wxPoint) loadTab();
-  renderTool();
+  if (state.weatherMaps) state.weatherMaps.render();
+  renderTabs();
   renderChoiceNotes();
   if (state.result) renderResult();
   store.save('lang', state.lang);
@@ -125,33 +148,146 @@ function renderThemeButton() {
   $('theme').textContent = state.t(state.theme === 'dark' ? 'ui.theme_light' : 'ui.theme_dark');
 }
 
+// ---------- tabs ----------
+
+/** Opens a tab. The map is the same in all of them; what belongs to another tab leaves it (data-in in index.html, the layers here). */
+function showTab(tab, sub) {
+  Object.assign(state, placeOf(tab, sub));
+  store.save('tab', state.tab);
+  store.save('subtab', state.sub);
+  document.body.dataset.tab = state.tab;
+  document.body.dataset.built = String(state.built);
+  renderTabs();
+  if (state.menus) state.menus.close();
+  closeBoxes();
+  if (!state.map) return;
+  state.map.resize();
+  if (state.weatherMaps) state.weatherMaps.setActive(state.tab === 'vigil');
+  if (state.fires) state.fires.setActive(state.tab === 'vigil');
+  if (state.hotspots) state.hotspots.setActive(state.tab === 'vigil');
+  if (state.perimeters) state.perimeters.setActive(state.tab === 'vigil');
+  warnLive();
+  showFire();
+  if (state.tab !== 'ignis') { removeThumbnail(); return; }
+  if (state.view === 'results') showResults();
+  if (state.zoomLater) zoomToFire();
+}
+
+function renderTabs() {
+  const focus = document.activeElement?.dataset.place; // the buttons are made anew: the keyboard stays where it was
+  const button = (tab, sub) => {
+    const b = el('button', state.t(sub ? `tabs.${tab}_${sub}` : `tabs.${tab}`)), here = tab === state.tab && (!sub || sub === state.sub);
+    b.type = 'button';
+    b.dataset.place = sub ? `${tab}/${sub}` : tab;
+    if (here) b.setAttribute('aria-current', 'page');
+    if (!isBuilt(tab, sub)) { b.className = 'off'; b.title = state.t('tabs.off'); }
+    b.addEventListener('click', () => { if (!here) showTab(tab, sub); });
+    return b;
+  };
+  $('tabs').replaceChildren(...Object.keys(TABS).map((tab) => button(tab)));
+  $('subtabs').replaceChildren(...TABS[state.tab].map((sub) => button(state.tab, sub)));
+  $('subtabs').hidden = !TABS[state.tab].length;
+  $('tab-about').textContent = state.t(`tabs.${state.tab}_about`);
+  $('unbuilt').hidden = state.built;
+  $('unbuilt').textContent = state.built ? '' : state.t('tabs.unbuilt', { name: [state.t(`tabs.${state.tab}`), state.sub && state.t(`tabs.${state.tab}_${state.sub}`)].filter(Boolean).join(' / ') });
+  if (focus) document.querySelector(`[data-place="${focus}"]`)?.focus();
+  $('map').classList.toggle('pointing', toolFor(state.tab) === 'ignition'); // the pointer is a cross where a plain click sets a point
+}
+
+/** With the panel closed, a small button on the map says that fire data did not come whole. */
+function warnLive() {
+  $('live-warning').hidden = state.tab !== 'vigil' || panelIsOpen() || ![state.fires, state.hotspots, state.perimeters].some((x) => x?.trouble());
+}
+
+/** One box at a time over the map: of a fire, a hotspot, a building or a perimeter. */
+function closeBoxes() {
+  if (state.fires) state.fires.close();
+  if (state.hotspots) state.hotspots.close();
+  if (state.perimeters) state.perimeters.close();
+  if (state.building) state.building.close();
+}
+
+/** What can be chosen on the map in Vigil: the first one under the pointer wins, the largest come last. */
+const things = () => [state.fires, state.hotspots, state.building, state.perimeters];
+
+function clickMap(ev, right) {
+  if (state.menus.close()) return; // a click beside an open menu only closes it
+  const tool = toolFor(state.tab, { right, touch: ev.originalEvent?.pointerType === 'touch' });
+  if (tool === 'thing' || tool === 'thing-or-weather') {
+    closeBoxes();
+    if (!things().some((x) => x.open(ev)) && tool === 'thing-or-weather') pickWeather(ev.lngLat);
+    return;
+  }
+  closeBoxes();
+  if (tool === 'weather') pickWeather(ev.lngLat);
+  else if (tool === 'ignition') pickPoint(ev.lngLat);
+}
+
+/** In Vigil the pointer becomes a hand over a thing that can be chosen. At most one look for each picture drawn. */
+function watchPointer(ev) {
+  if (state.looking) return;
+  state.looking = true;
+  requestAnimationFrame(() => {
+    state.looking = false;
+    $('map').classList.toggle('over-thing', state.tab === 'vigil' && !state.map.isMoving() && things().some((x) => x.over(ev.point)));
+  });
+}
+
+/** The sources of the data, the font and the program, in one place. */
+function openCredits() {
+  const used = state.layers.filter((l) => l.status === 'checked');
+  const lines = [...new Set(used.map((l) => l.licence.attribution))].map((text) => el('p', text));
+  const link = (key, href) => { const p = el('p'), a = el('a', state.t(key)); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; p.append(a); return p; };
+  const again = el('button', state.t('opening.again'));
+  again.type = 'button';
+  again.addEventListener('click', () => { $('credits').close(); state.opening.open(); });
+  $('credits-body').replaceChildren(
+    el('h3', state.t('credits.maps')), ...lines,
+    el('h3', state.t('credits.fires')), el('p', state.t('credits.fires_text')), el('p', state.t('credits.hotspots_text')), link('credits.perimeters_link', 'https://github.com/soraimperial/argus/blob/main/PERIMETERS.md'), link('credits.hotspots_link', 'https://www.earthdata.nasa.gov/data/projects/lance/disclaimer'),
+    el('h3', state.t('credits.weather')), el('p', state.t('credits.weather_text')), link('credits.data_link', 'https://github.com/soraimperial/argus/blob/main/DATA.md'),
+    el('h3', state.t('credits.program')), el('p', state.t('credits.program_text')), el('p', state.t('credits.contacts')), link('credits.code_link', 'https://github.com/soraimperial/argus'), el('p', state.t('credits.font')), again);
+  $('credits').showModal();
+}
+
 // ---------- map and layers ----------
 
+const NAMES = 'names'; // the place names, a layer of the list without an entry in the layer files
+const VECTOR = 'argus-map'; // the source of the Argus map
+
 function buildStyle(layers) {
-  const style = { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#1a1d21' } }] };
-  const add = (l, type, list, visible, paint) => {
-    state.mapIds.set(l.id, list.map((x) => x.id));
-    for (const { id, source } of list) {
-      style.sources[id] = source;
-      style.layers.push({ id, type, source: id, layout: { visibility: visible ? 'visible' : 'none' }, ...(paint && { paint }) });
-    }
-  };
-  for (const l of layers) {
-    if (l.access.via !== 'direct') continue;
-    const src = toRasterSource(l);
-    const source = isDated(l) ? toDatedSource(l, state.pictureDate) : src;
-    const list = source ? [{ id: l.id, source }] : [];
-    if (!list.length) continue;
-    // Photographs are shown solid; other pictures let the basemap through.
-    const solid = l.id === 'osm-basemap' || isDated(l) || l.params?.photo === true;
-    add(l, 'raster', list, store.load('layer.' + l.id, l.id === 'osm-basemap'), { 'raster-opacity': solid ? 1 : 0.7 });
+  const vector = vectorOf(layers), scheme = schemeOf(state.basemap), show = shows(state.basemap, state.names);
+  const argus = argusLayers(VECTOR, scheme);
+  const seen = (l, on) => ({ ...l, layout: { ...l.layout, visibility: on ? 'visible' : 'none' } });
+  // No fading between colours: in 3D the map keeps a picture of the ground made at the start of the fade, with the old colours.
+  const style = { version: 8, transition: { duration: 0, delay: 0 }, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': argus.background } }] };
+  if (vector) { // its credit line comes with the tiles
+    style.glyphs = vector.params.glyphs;
+    style.sources[VECTOR] = { type: 'vector', url: vector.url };
+    style.sources[BUILT] = buildingTiles();
+    style.layers.push(...argus.base.map((l) => seen(l, show.base)));
   }
-  // Relief shading goes over the pictures and under the fire. Off until switched on.
+  const add = (l, type, source, on, paint) => {
+    style.sources[l.id] = source;
+    style.layers.push(seen({ id: l.id, type, source: l.id, paint }, on));
+  };
+  for (const { id, layer } of basemaps(layers)) {
+    if (layer) add(layer, 'raster', isDated(layer) ? toDatedSource(layer, state.pictureDate) : toRasterSource(layer), id === state.basemap, {});
+  }
+  const over = (l, type, source) => {
+    state.overlays.set(l.id, l);
+    add(l, type, source, store.load('layer.' + l.id, false) === true, { [STRENGTH[type]]: strengthOf(l.id, type) });
+  };
+  for (const l of overlays(layers)) over(l, 'raster', toRasterSource(l));
+  // Relief shading goes over the pictures and under the names and the fire.
   for (const l of layers) {
     const src = toReliefSource(l);
-    if (!src || l.status !== 'checked' || l.access.via !== 'direct') continue;
-    add(l, 'hillshade', [{ id: l.id, source: src }], store.load('layer.' + l.id, false));
+    if (src && l.status === 'checked' && l.access.via === 'direct') over(l, 'hillshade', src);
   }
+  if (vector) { // over any basemap, photographs too
+    const { paint } = argus.buildings;
+    style.layers.push(seen({ ...argus.buildings, paint: { ...paint, [STRENGTH['fill-extrusion']]: strengthOf(BUILDINGS, 'fill-extrusion') } }, store.load('layer.' + BUILDINGS, false) === true));
+  }
+  if (vector) style.layers.push(...argus.names.map((l) => seen(l, show.names)));
   // The 3D view has its own copy of the height tiles, apart from the shading. Nothing is fetched until it is on.
   const relief = state.terrain && toReliefSource(state.terrain);
   // Coarser than the run's own heights: less to draw while turning, and nothing in the results depends on it.
@@ -159,11 +295,131 @@ function buildStyle(layers) {
   return style;
 }
 
+// What the opacity slider of a layer changes, and where it starts.
+const STRENGTH = { raster: 'raster-opacity', hillshade: 'hillshade-exaggeration', 'fill-extrusion': 'fill-extrusion-opacity' };
+function strengthOf(id, type) {
+  const saved = store.load('opacity.' + id, null);
+  return typeof saved === 'number' && saved >= 0 && saved <= 1 ? saved : { raster: 0.7, hillshade: 0.5, 'fill-extrusion': 0.9 }[type];
+}
+
+const setVisible = (id, on) => { if (state.map.getLayer(id)) state.map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
+const isVisible = (id) => state.map.getLayoutProperty(id, 'visibility') !== 'none';
+
+/** Puts the chosen basemap on the map: its colours, its names, its picture. */
+function drawBasemap() {
+  const { background, base, buildings, names } = argusLayers(VECTOR, schemeOf(state.basemap)), show = shows(state.basemap, state.names);
+  state.map.setPaintProperty('background', 'background-color', background);
+  for (const [list, on] of [[base, show.base], [[buildings], null], [names, show.names]]) { // null: only its colours change
+    for (const l of list) {
+      if (!state.map.getLayer(l.id)) continue;
+      for (const [key, value] of Object.entries(l.paint)) state.map.setPaintProperty(l.id, key, value);
+      if (on !== null) setVisible(l.id, on);
+    }
+  }
+  for (const { id, layer } of basemaps(state.layers)) if (layer) setVisible(id, id === state.basemap);
+}
+
+function chooseBasemap(id, { save = true, note = '' } = {}) {
+  closeBoxes(); // the building may not be drawn on the other map
+  state.basemap = id;
+  state.baseNote = note;
+  if (save) store.save('basemap', id);
+  drawBasemap();
+  state.fires.restyle();
+  state.hotspots.restyle();
+  state.perimeters.restyle();
+  renderMapMenus();
+  const layer = state.layers.find((l) => l.id === id);
+  if (layer && isDated(layer)) seekPicture(layer, daysAgo(0), -1); // opens on its newest picture
+}
+
+/** The tiles of the Argus map cannot be reached: the street map takes its place until the page is opened again. */
+function onMapError(ev) {
+  console.warn('Map:', ev && ev.error && ev.error.message);
+  if (ev?.sourceId !== VECTOR || state.map.getSource(VECTOR)?.tiles || !shows(state.basemap, false).base) return;
+  const other = basemaps(state.layers).find((b) => b.layer);
+  if (other) chooseBasemap(other.id, { save: false, note: 'base.failed' });
+}
+
+/** The basemap and layers menus. They are made anew, so the keyboard is put back where it was. */
+function renderMapMenus() {
+  if (!state.mapReady) return;
+  const focus = document.activeElement?.dataset.key;
+  renderBaseMenu();
+  renderLayerMenu();
+  if (focus) document.querySelector(`[data-key="${focus}"]`)?.focus();
+}
+
+function renderBaseMenu() {
+  const parts = [el('h3', state.t('base.title'))];
+  for (const { id, layer } of basemaps(state.layers)) {
+    const b = el('button', layer ? layer.title[state.lang] : state.t(`base.${id.replace('-', '_')}`), 'choice');
+    b.type = 'button';
+    b.dataset.key = 'base/' + id;
+    b.setAttribute('aria-pressed', String(id === state.basemap));
+    b.addEventListener('click', () => { if (id !== state.basemap) chooseBasemap(id); });
+    parts.push(b);
+    if (id === state.basemap && layer && isDated(layer)) parts.push(dateChoice(layer));
+  }
+  if (state.baseNote) parts.push(el('p', state.t(state.baseNote), 'muted small'));
+  $('base-menu').replaceChildren(...parts);
+}
+
+/** Things drawn over the basemap: what is on the map first, then the rest. */
+function renderLayerMenu() {
+  const row = (id, title) => ({
+    id, title, on: isVisible(id), set: (on) => { setVisible(id, on); store.save('layer.' + id, on); }, strength: STRENGTH[state.map.getLayer(id).type],
+  });
+  const rows = [...state.overlays.values()].map((l) => row(l.id, l.variable === 'elevation' ? state.t('layers.relief') : l.title[state.lang]));
+  if (vectorOf(state.layers)) rows.push(row(BUILDINGS, state.t('layers.buildings')));
+  if (vectorOf(state.layers) && shows(state.basemap, true).names) {
+    rows.push({ id: NAMES, title: state.t('layers.names'), on: state.names, set: (on) => { state.names = on; store.save('names', on); drawBasemap(); } });
+  }
+  const list = (on) => {
+    const ul = el('ul', undefined, 'plain');
+    ul.append(...rows.filter((r) => r.on === on).map(layerRow));
+    return ul.childElementCount ? [el('h3', state.t(on ? 'layers.on' : 'layers.off')), ul] : [];
+  };
+  $('layers-menu').replaceChildren(...list(true), ...list(false));
+  $('layers-button').setAttribute('aria-pressed', String(rows.some((r) => r.on && r.id !== NAMES)));
+}
+
+function layerRow({ id, title, on, set, strength }) {
+  const li = el('li'), label = el('label'), box = el('input');
+  box.type = 'checkbox';
+  box.checked = on;
+  box.dataset.key = 'layer/' + id;
+  box.addEventListener('change', () => { set(box.checked); renderMapMenus(); });
+  label.append(box, ' ', title);
+  li.append(label);
+  if (on && strength) {
+    const slider = el('input');
+    Object.assign(slider, { type: 'range', min: '0', max: '100', step: '5', value: String(Math.round(100 * state.map.getPaintProperty(id, strength))) });
+    slider.setAttribute('aria-label', state.t('layers.opacity', { name: title }));
+    slider.title = slider.getAttribute('aria-label');
+    slider.addEventListener('input', () => {
+      state.map.setPaintProperty(id, strength, Number(slider.value) / 100);
+      store.save('opacity.' + id, Number(slider.value) / 100);
+    });
+    li.append(slider);
+  }
+  return li;
+}
+
+/** Opens or closes the left panel. The map takes the room by itself. */
+function setPanel(open) {
+  document.body.dataset.panel = open ? 'open' : 'closed';
+  const button = $('panel-toggle');
+  button.setAttribute('aria-expanded', String(open));
+  button.title = state.t(open ? 'ui.panel_close' : 'ui.panel_open');
+  button.setAttribute('aria-label', button.title);
+  warnLive();
+}
+const panelIsOpen = () => document.body.dataset.panel !== 'closed';
+
 /** Tilts the map over the real relief, or lays it flat again, facing north. Pictures and the fire follow the ground. */
 function toggle3d() {
-  const on = !state.map.getTerrain();
-  state.map.setTerrain(on ? { source: 'terrain-3d' } : null);
-  state.map.easeTo(on ? { pitch: PITCH_3D } : { pitch: 0, bearing: 0 });
+  const on = state.view3d.toggle();
   $('view3d').setAttribute('aria-pressed', String(on));
   // Fewer pixels to draw while turning; the screen's own sharpness comes back with the flat map.
   state.map.setPixelRatio(on ? Math.min(1, window.devicePixelRatio) : window.devicePixelRatio);
@@ -183,36 +439,9 @@ function flashHint(on) {
   if (on) hintTimer = setTimeout(() => { $('map-hint').hidden = true; }, HINT_MS);
 }
 
-function mapLayers() {
-  return state.layers.filter((l) => state.map && state.mapIds.has(l.id) && state.map.getLayer(state.mapIds.get(l.id)[0]));
-}
-
-function renderLayerList() {
-  const list = $('layer-list');
-  list.replaceChildren();
-  for (const l of mapLayers()) {
-    const li = el('li');
-    const label = el('label');
-    const box = el('input');
-    box.type = 'checkbox';
-    const ids = state.mapIds.get(l.id);
-    box.checked = state.map.getLayoutProperty(ids[0], 'visibility') !== 'none';
-    box.addEventListener('change', () => {
-      for (const id of ids) state.map.setLayoutProperty(id, 'visibility', box.checked ? 'visible' : 'none');
-      store.save('layer.' + l.id, box.checked);
-      if (box.checked && isDated(l)) seekPicture(l, daysAgo(0), -1);
-    });
-    label.append(box, ' ', l.variable === 'elevation' ? state.t('layers.relief') : l.title[state.lang]);
-    li.append(label);
-    if (isDated(l)) li.append(dateChoice(l));
-    li.append(el('span', l.licence.attribution, 'attr'));
-    list.append(li);
-  }
-}
-
 // One day of pictures at a time: arrows to the previous or next day that has one for the area on screen.
 function dateChoice(layer) {
-  const row = el('div', undefined, 'attr');
+  const row = el('div', undefined, 'days');
   const input = el('input');
   input.type = 'date';
   input.value = state.pictureDate;
@@ -236,7 +465,7 @@ function showPicture(layer, date) {
   state.pictureNote = '';
   state.pictureDate = date;
   state.map.getSource(layer.id).setTiles(toDatedSource(layer, date).tiles);
-  renderLayerList();
+  renderMapMenus();
 }
 
 async function seekPicture(layer, from, step) {
@@ -244,7 +473,7 @@ async function seekPicture(layer, from, step) {
   const ctrl = new AbortController();
   state.pictureCtrl = ctrl;
   state.pictureNote = 'layers.looking';
-  renderLayerList();
+  renderMapMenus();
   const b = state.map.getBounds();
   let date = null, note = 'layers.no_picture';
   try {
@@ -258,10 +487,17 @@ async function seekPicture(layer, from, step) {
   if (ctrl.signal.aborted) return;
   if (date) { showPicture(layer, date); return; }
   state.pictureNote = note;
-  renderLayerList();
+  renderMapMenus();
 }
 
 // ---------- point and weather ----------
+
+/** A map marker that is seen in one tab only. */
+function markerOf(tab, options) {
+  const marker = new ml.Marker(options);
+  marker.getElement().dataset.in = tab;
+  return marker;
+}
 
 async function pickPoint(lngLat) {
   if (state.running) return;
@@ -271,7 +507,7 @@ async function pickPoint(lngLat) {
   state.run = null;
   $('sim-run').disabled = true;
   $('weather-box').hidden = true;
-  if (!state.marker) state.marker = new ml.Marker({ color: '#ff7a1a' });
+  if (!state.marker) state.marker = markerOf('ignis', { color: '#ff4d4d' });
   state.marker.setLngLat([lon, lat]).addTo(state.map);
   state.height = null;
   state.slope = null;
@@ -298,20 +534,7 @@ async function pickPoint(lngLat) {
   }
 }
 
-// ---------- map tools: what a click on the map does ----------
-
-const DEFAULT_TOOL = 'weather';
-
-function setTool(tool) {
-  state.tool = tool;
-  renderTool();
-}
-
-function renderTool() {
-  for (const b of document.querySelectorAll('#map-tools .tool')) b.setAttribute('aria-pressed', String(b.dataset.tool === state.tool));
-  $('tool-hint').textContent = state.t('tools.hint_' + state.tool);
-  $('map').dataset.tool = state.tool;
-}
+// ---------- weather of a point ----------
 
 // Weather tool: charts for the clicked point only; the simulation's point is not touched.
 function pickWeather(lngLat) {
@@ -319,9 +542,9 @@ function pickWeather(lngLat) {
   if (state.ensCtrl) state.ensCtrl.abort();
   const ctrl = new AbortController();
   state.ensCtrl = ctrl;
-  state.ens = null; state.fire = null; state.cmp = null; state.cnv = null; state.wxBusy = {};
+  state.ens = null; state.fire = null; state.cmp = null; state.cnv = null; state.snd = null; state.wxBusy = {};
   state.wxPoint = { lat, lon };
-  if (!state.wxMarker) state.wxMarker = new ml.Marker({ color: '#2bd4e0' });
+  if (!state.wxMarker) state.wxMarker = markerOf('vigil', { color: '#2bd4e0' });
   state.wxMarker.setLngLat([lon, lat]).addTo(state.map);
   $('wx-where').textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
   $('wx-dock').hidden = false;
@@ -335,14 +558,15 @@ function setWxTab(tab) {
   if (state.wxPoint) loadTab();
 }
 
-// The model buttons: in Ensembles the model of the charts (only ECMWF has an ensemble here so far), in Meteograms
-// on/off switches for the lines.
+// The model buttons: in Ensembles they choose the model of the charts, one at a time (AROME-PT has no ensemble here, so its
+// button is hidden); in Meteograms and Fire they switch lines on and off.
 function renderModelButtons() {
   const compare = state.wxTab === 'meteograms', fire = state.wxTab === 'fire';
   const have = compare && state.cmp ? state.cmp.data.models : COMPARE_MODELS;
   const fireHave = fireAvailable();
   for (const b of $('wx-models').querySelectorAll('[data-model]')) {
     const m = b.dataset.model;
+    b.hidden = state.wxTab === 'sounding' ? !SOUNDING_MODELS.includes(m) : state.wxTab === 'ensembles' && !ENSEMBLE_OF[m];
     if (m === AROME_ID) b.textContent = state.t(fire ? 'fire.model_ipma' : 'cmp.model_ipma_arome'); // the fourth button is AROME-PT in Meteograms, IPMA's own indices in Fire
     if (fire) {
       const id = m === AROME_ID ? IPMA_FIRE_ID : m;
@@ -350,13 +574,27 @@ function renderModelButtons() {
       b.setAttribute('aria-pressed', String(state.fireOn.includes(id) && !b.disabled));
       continue;
     }
-    b.disabled = compare ? !have.includes(m) : m !== 'ecmwf_ifs025';
-    b.setAttribute('aria-pressed', String(compare ? state.cmpOn.includes(m) && !b.disabled : m === 'ecmwf_ifs025'));
+    b.disabled = compare && !have.includes(m);
+    b.setAttribute('aria-pressed', String(compare ? state.cmpOn.includes(m) && !b.disabled : m === (state.wxTab === 'sounding' ? state.sndModel : state.ensModel)));
   }
 }
 
 function clickModel(m) {
   if (state.wxTab === 'fire') { clickFireSource(m === AROME_ID ? IPMA_FIRE_ID : m); return; }
+  if (state.wxTab === 'ensembles') {
+    if (!ENSEMBLE_OF[m]) return;
+    state.ensModel = m;
+    store.save('ensModel', m);
+    if (state.wxPoint) loadTab();
+    return;
+  }
+  if (state.wxTab === 'sounding') {
+    if (cleanSoundingModel(m) !== m) return;
+    state.sndModel = m;
+    store.save('sndModel', m);
+    if (state.wxPoint) loadTab();
+    return;
+  }
   if (state.wxTab !== 'meteograms' || !state.cmp) return;
   state.cmpOn = toggleModel(state.cmpOn, m, state.cmp.data.models);
   store.save('cmpModels', state.cmpOn);
@@ -364,7 +602,13 @@ function clickModel(m) {
 }
 
 // Locale group of each tab.
-const WX_NS = { ensembles: 'ens', fire: 'fire', meteograms: 'cmp', convection: 'cnv' };
+const WX_NS = { ensembles: 'ens', fire: 'fire', meteograms: 'cmp', convection: 'cnv', sounding: 'snd' };
+
+// The ensemble of the chosen model, once it has come. state.ens = { model: answer }, one entry for each model asked for this point.
+const ensReady = () => state.ens?.[state.ensModel] ?? null;
+const sndReady = () => state.snd?.[state.sndModel] ?? null; // the same for the Sounding tab
+// What is being loaded: the tab, or in Ensembles and Sounding the tab and its model.
+const busyKey = (tab) => (tab === 'ensembles' ? `ensembles ${state.ensModel}` : tab === 'sounding' ? `sounding ${state.sndModel}` : tab);
 
 // Shows the open tab: at once if its data is already here, else after loading it (a tab loads only when opened).
 function loadTab() {
@@ -372,36 +616,63 @@ function loadTab() {
   $('wx-title').textContent = state.t(`${ns}.title`);
   renderModelButtons();
   $('wx-air-credit').hidden = true; $('wx-ipma-credit').hidden = true; $('wx-pir-credit').hidden = true; // the tab's own render shows its credit
-  const have = { ensembles: state.ens, fire: fireReady(), meteograms: state.cmp, convection: state.cnv }[tab];
-  if (have) { ({ ensembles: renderEnsemble, fire: renderFire, meteograms: renderCompare, convection: renderConvection })[tab](); return; }
+  const have = { ensembles: ensReady(), fire: fireReady(), meteograms: state.cmp, convection: state.cnv, sounding: sndReady() }[tab];
+  if (have) { ({ ensembles: renderEnsemble, fire: renderFire, meteograms: renderCompare, convection: renderConvection, sounding: renderSounding })[tab](); return; }
   $('wx-charts').replaceChildren();
   $('wx-readout').replaceChildren();
   state.wxCharts = null;
   $('wx-air-credit').hidden = true;
   $('wx-caption').textContent = state.t(`${ns}.loading`);
-  if (state.wxBusy[tab]) return;
-  state.wxBusy[tab] = true;
-  ({ ensembles: loadEnsemble, fire: loadFire, meteograms: loadCompare, convection: loadConvection })[tab](state.wxPoint, state.ensCtrl.signal, state.wxBusy);
+  const key = busyKey(tab);
+  if (state.wxBusy[key]) return;
+  state.wxBusy[key] = true;
+  ({ ensembles: loadEnsemble, fire: loadFire, meteograms: loadCompare, convection: loadConvection, sounding: loadSounding })[tab](state.wxPoint, state.ensCtrl.signal, state.wxBusy);
 }
 
-// The Fire tab object exists as soon as its loading starts; the tab is ready only when a model's weather has come.
+// The Fire tab object exists as soon as its loading starts; the tab is ready when any part of it has come.
 function fireReady() {
-  return state.fire && fireSeries() ? state.fire : null;
+  const f = state.fire;
+  return f && (f.pir || f.air || Object.keys(fireSeries().series).length) ? f : null;
 }
 
 // A failure in a tab never stops the point weather or the simulation.
 // An answer that comes after the point was changed (signal aborted) is thrown away, never kept for the new point.
 async function loadEnsemble(p, signal, busy) {
+  const m = state.ensModel, key = busyKey('ensembles');
+  const open = () => state.wxTab === 'ensembles' && state.ensModel === m; // another model may have been chosen meanwhile
   try {
-    const data = await getEnsemble(p.lat, p.lon, { signal });
+    const data = await askEnsemble(p.lat, p.lon, { model: ENSEMBLE_OF[m], signal });
     if (signal.aborted) return;
-    state.ens = { data };
-    if (state.wxTab === 'ensembles') renderEnsemble();
+    state.ens = { ...state.ens, [m]: data };
+    if (open()) renderEnsemble();
   } catch (err) {
     if (signal.aborted) return;
     console.warn(err);
-    if (state.wxTab === 'ensembles') $('wx-caption').textContent = state.t('ens.error');
-  } finally { busy.ensembles = false; }
+    if (open()) $('wx-caption').textContent = state.t('ens.error');
+  } finally { busy[key] = false; }
+}
+
+async function loadSounding(p, signal, busy) {
+  const m = state.sndModel, key = busyKey('sounding');
+  const open = () => state.wxTab === 'sounding' && state.sndModel === m; // another model may have been chosen meanwhile
+  try {
+    const data = await getSounding(p.lat, p.lon, m, { signal });
+    if (signal.aborted) return;
+    state.snd = { ...state.snd, [m]: data };
+    if (open()) renderSounding();
+  } catch (err) {
+    if (signal.aborted) return;
+    console.warn(err);
+    if (open()) $('wx-caption').textContent = state.t('snd.error');
+  } finally { busy[key] = false; }
+}
+
+let soundingView = null;
+function renderSounding() {
+  soundingView ??= createSounding({ dom: { charts: $('wx-charts'), readout: $('wx-readout'), caption: $('wx-caption') }, t: (...a) => state.t(...a), lang: () => state.lang,
+    kind: () => state.sndKind, setKind: (k) => { state.sndKind = k; store.save('sndKind', k); } });
+  state.wxCharts = null; // the hour cursor of the other tabs has nothing to move here
+  soundingView.render(sndReady(), state.wxPoint.lat < 0);
 }
 
 async function loadCompare(p, signal, busy) {
@@ -437,19 +708,26 @@ async function loadConvection(p, signal, busy) {
 function fireAvailable() {
   const f = state.fire;
   if (!f) return COMPARE_MODELS;
-  const fs = fireSeries();
-  return [...COMPARE_MODELS.filter((m) => !f.failed.includes(m)), ...(fs && fs.series[IPMA_FIRE_ID] ? [IPMA_FIRE_ID] : [])];
+  return [...COMPARE_MODELS, ...(fireSeries().series[IPMA_FIRE_ID] ? [IPMA_FIRE_ID] : [])]; // a model that failed stays: a click asks again
 }
 
 async function fetchFireModel(f, m, signal) {
   if (f.windows[m] || f.loading.includes(m) || f.failed.includes(m)) return;
   f.loading.push(m);
   try {
-    const { rows } = await getFireWeather(f.p.lat, f.p.lon, { signal, model: m });
+    const { rows } = await askFireWeather(f.p.lat, f.p.lon, { signal, model: m });
     f.windows[m] = fwiWindow(rows, Date.now());
   } catch (err) {
     if (!signal.aborted) { console.warn(`fire weather from ${m} not available:`, err); f.failed.push(m); }
   } finally { f.loading = f.loading.filter((x) => x !== m); }
+  refreshFire(f, signal);
+}
+
+// Draws the Fire tab again with what has come so far: called after each download, so that nothing waits for the rest.
+function refreshFire(f, signal) {
+  if (signal.aborted || state.fire !== f || state.wxTab !== 'fire' || !fireReady()) return;
+  renderModelButtons();
+  renderFire();
 }
 
 async function loadFire(p, signal, busy) {
@@ -457,19 +735,19 @@ async function loadFire(p, signal, busy) {
   state.fire = f;
   try {
     // The air quality and IPMA's indices are extras: if they fail or do not cover the hours, the model lines still show.
-    const airAsk = getAir(p.lat, p.lon, { signal }).catch((err) => { if (!signal.aborted) console.warn('air quality not available:', err); return null; });
-    const ipmaAsk = getFire(p.lat, p.lon, { signal }).catch((err) => { if (!signal.aborted) console.warn('IPMA fire indices not available:', err); return null; });
-    const hdwAsk = getHdw(p.lat, p.lon, { signal }).catch((err) => { if (!signal.aborted) console.warn('HDW not available:', err); return null; });
-    const pirAsk = loadPir(p, signal);
+    const extra = (name, label, ask) => ask.then((v) => { f[name] = v; if (v) refreshFire(f, signal); })
+      .catch((err) => { if (!signal.aborted) console.warn(`${label} not available:`, err); });
+    const extras = [
+      extra('air', 'air quality', getAir(p.lat, p.lon, { signal })),
+      extra('ipmaRaw', 'IPMA fire indices', getFire(p.lat, p.lon, { signal })),
+      extra('hdwRaw', 'HDW', getHdw(p.lat, p.lon, { signal })),
+      extra('pir', 'rural fire danger', loadPir(p, signal)),
+    ];
     const want = state.fireOn.filter((m) => m !== IPMA_FIRE_ID);
     await Promise.all((want.length ? want : [COMPARE_MODELS[2]]).map((m) => fetchFireModel(f, m, signal)));
     if (signal.aborted) return;
-    if (!Object.keys(f.windows).length) throw new Error('no weather model gave the fire weather');
-    f.air = await airAsk;
-    f.ipmaRaw = await ipmaAsk;
-    f.hdwRaw = await hdwAsk;
-    f.pir = await pirAsk;
-    if (!signal.aborted && state.wxTab === 'fire') { renderModelButtons(); renderFire(); }
+    await Promise.all(extras); // each has drawn itself; the report waits for all
+    if (!signal.aborted && !fireReady()) throw new Error('nothing came for the Fire tab');
   } catch (err) {
     if (signal.aborted) return;
     console.warn(err);
@@ -481,17 +759,17 @@ async function loadFire(p, signal, busy) {
 function clickFireSource(id) {
   const f = state.fire;
   if (!f || state.wxTab !== 'fire') return;
-  state.fireOn = toggleFireSource(state.fireOn, id, fireAvailable());
+  if (f.failed.includes(id)) { // ask again, and leave (or switch) it on
+    f.failed = f.failed.filter((m) => m !== id);
+    if (!state.fireOn.includes(id)) state.fireOn = toggleFireSource(state.fireOn, id, fireAvailable());
+  } else state.fireOn = toggleFireSource(state.fireOn, id, fireAvailable());
   store.save('fireModels', state.fireOn);
   const signal = state.ensCtrl.signal;
   const missing = state.fireOn.filter((m) => m !== IPMA_FIRE_ID && !f.windows[m] && !f.failed.includes(m));
   renderModelButtons();
   renderFire();
-  if (missing.length) {
-    Promise.all(missing.map((m) => fetchFireModel(f, m, signal))).then(() => {
-      if (state.fire === f && state.wxTab === 'fire' && !signal.aborted) { renderModelButtons(); renderFire(); }
-    });
-  }
+  for (const m of missing) fetchFireModel(f, m, signal); // each draws itself when it comes
+  if (missing.length) fireCaption(f);
 }
 
 // The charts of each tab, one under the other. v = variable; colour index 0 orange, 1 cyan, 2 green; dp = decimals shown.
@@ -577,11 +855,12 @@ const waitFor = (done, ms = 30000) => new Promise((resolve) => {
 // A tab loads only when opened, so the report loads the ones not yet opened for this point (and waits for those loading now).
 async function loadAllTabs() {
   const p = state.wxPoint, signal = state.ensCtrl.signal;
-  const tabs = { ensembles: [() => state.ens, loadEnsemble], meteograms: [() => state.cmp, loadCompare], fire: [fireReady, loadFire], convection: [() => state.cnv, loadConvection] };
+  const tabs = { ensembles: [ensReady, loadEnsemble], meteograms: [() => state.cmp, loadCompare], fire: [fireReady, loadFire], convection: [() => state.cnv, loadConvection] };
   const jobs = [];
   for (const [tab, [have, load]] of Object.entries(tabs)) {
-    if (state.wxBusy[tab]) jobs.push(waitFor(() => !state.wxBusy[tab]));
-    else if (!have()) { state.wxBusy[tab] = true; jobs.push(load(p, signal, state.wxBusy)); }
+    const key = busyKey(tab);
+    if (state.wxBusy[key]) jobs.push(waitFor(() => !state.wxBusy[key]));
+    else if (!have()) { state.wxBusy[key] = true; jobs.push(load(p, signal, state.wxBusy)); }
   }
   await Promise.all(jobs);
 }
@@ -591,7 +870,7 @@ function reportTable() {
   const fs = state.fire ? fireSeries() : null;
   const air = fs && state.fire.air ? alignAir(state.fire.air, fs.time) : null;
   const forecast = [
-    state.ens ? ensembleBlock(state.ens.data) : null,
+    mergeBlocks(Object.entries(state.ens ?? {}).map(([m, data]) => ensembleBlock(data, m))),
     state.cmp ? modelsBlock(state.cmp.data) : null,
     state.cnv ? convectionBlock(state.cnv.data, COMPARE_MODELS) : null,
   ];
@@ -648,8 +927,8 @@ function printReport() {
     root.append(el('h1', state.t('report.title')), el('p', state.t('report.point', { lat: p.lat.toFixed(4), lon: p.lon.toFixed(4) }), 'report-meta'),
       el('p', state.t('report.made', { time: new Date().toISOString().slice(0, 16).replace('T', ' ') }), 'report-meta'));
     const sections = [], credits = new Map();
-    const tabs = [['meteograms', 'cmp', renderCompare, state.cmp], ['ensembles', 'ens', renderEnsemble, state.ens],
-      ['fire', 'fire', renderFire, state.fire && fireSeries()], ['convection', 'cnv', renderConvection, state.cnv]];
+    const tabs = [['meteograms', 'cmp', renderCompare, state.cmp], ['ensembles', 'ens', renderEnsemble, ensReady()],
+      ['fire', 'fire', renderFire, state.fire && fireSeries()], ['convection', 'cnv', renderConvection, state.cnv], ['sounding', 'snd', renderSounding, sndReady()]]; // the sounding only when it was opened: one hour of it is printed
     let pirSection = null;
     for (const [tab, ns, render, have] of tabs) {
       if (!have) continue;
@@ -657,6 +936,7 @@ function printReport() {
       render();
       const box = $('wx-charts').cloneNode(true);
       box.removeAttribute('id');
+      for (const x of box.querySelectorAll('.snd-kinds, .snd-controls')) x.remove();
       const pir = box.querySelector('.wx-pir');
       if (pir) { pirSection = pir; pir.remove(); }
       const sec = el('section', undefined, 'report-tab');
@@ -685,28 +965,31 @@ function printReport() {
 }
 
 function renderEnsemble() {
-  const { data } = state.ens;
-  renderCharts(WX_CHARTS, 'ens', data.time, (g) => ({ members: data.members[g.v], bars: g.bars, colour: g.colour }), state.t('ens.caption', { n: data.count }));
+  const data = ensReady();
+  const caption = [state.t('ens.caption', { model: state.t(`cmp.model_${state.ensModel}`), n: data.count })];
+  const when = new Intl.DateTimeFormat(formatLocale(state.lang), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' });
+  for (const c of WX_CHARTS) c.groups.forEach((g, i) => { if (data.ends[g.v]) caption.push(state.t('ens.ends', { what: state.t(`ens.${c.legend[i]}`), time: when.format(new Date(data.ends[g.v])) })); });
+  renderCharts(WX_CHARTS, 'ens', data.time, (g) => ({ members: data.members[g.v], bars: g.bars, colour: g.colour }), caption.join(' · '));
 }
 
 // The series of every loaded source on one time axis (the first loaded model's hours). IPMA's daily values are one more source
 // when they came and every index has at least one value.
 function fireSeries() {
   const f = state.fire;
-  const have = [COMPARE_MODELS[2], COMPARE_MODELS[0], COMPARE_MODELS[1]].filter((m) => f.windows[m]);
-  if (!have.length) return null;
-  const time = f.windows[have[0]].time;
-  const series = {};
-  for (const m of have) {
-    const w = f.windows[m], at = new Map(w.time.map((t, i) => [t, i]));
-    series[m] = Object.fromEntries(FWI_NAMES.map((n) => [n, time.map((t) => (at.has(t) ? w[n][at.get(t)] : null))]));
-  }
-  const ip = f.ipmaRaw ? alignFire(f.ipmaRaw, time) : null;
-  if (ip && FWI_NAMES.every((n) => ip[n].some(Number.isFinite))) series[IPMA_FIRE_ID] = ip;
-  // HDW: an extra of the models only (IPMA's indices have none). A source without it has a line of gaps.
-  const hdw = f.hdwRaw ? alignHdw(f.hdwRaw, time) : null;
-  for (const m of Object.keys(series)) series[m].hdw = (hdw && hdw[m]) || time.map(() => null);
+  const models = [COMPARE_MODELS[2], COMPARE_MODELS[0], COMPARE_MODELS[1]]; // ICON first
+  const first = models.find((m) => f.windows[m]);
+  const time = first ? f.windows[first].time : fireHours(Date.now());
+  const series = fireSources({ time, models, windows: f.windows, ipmaId: IPMA_FIRE_ID,
+    ipma: f.ipmaRaw ? alignFire(f.ipmaRaw, time) : null, hdw: f.hdwRaw ? alignHdw(f.hdwRaw, time) : null });
   return { time, series };
+}
+
+// The line under the charts: which models still load or did not answer; otherwise the sources shown.
+function fireCaption(f, shown = []) {
+  const names = (list) => list.map((m) => state.t(`fire.model_${m}`)).join(' · ');
+  const failed = f.failed.filter((m) => state.fireOn.includes(m));
+  $('wx-caption').textContent = f.loading.length ? state.t('fire.loading_fwi', { models: names(f.loading) })
+    : failed.length ? state.t('fire.busy', { models: names(failed) }) : shown.length ? state.t('fire.caption', { models: names(shown) }) : '';
 }
 
 const fireColour = (m) => ALL_MODELS.indexOf(m === IPMA_FIRE_ID ? AROME_ID : m); // IPMA shares the magenta of its AROME-PT line
@@ -753,24 +1036,17 @@ function renderPir() {
 
 function renderFire() {
   const f = state.fire, fs = fireSeries();
-  if (!fs) return;
   let shown = FIRE_SOURCES.filter((m) => state.fireOn.includes(m) && fs.series[m]);
-  if (!shown.length) shown = [Object.keys(fs.series)[0]]; // the one chosen is still downloading: keep what is here
-  const specs = FIRE_VARS.map((c) => ({ title: `chart_${c.v}`, short: `short_${c.v}`, zero: true, v: c.v, legend: shown.map((m) => `model_${m}`),
-    groups: shown.map((m) => ({ v: c.v, model: m, dp: c.dp, colour: fireColour(m), dashed: m === IPMA_FIRE_ID })) }));
-  // The HDW chart only when a shown source has at least one value.
-  // A source without any value (IPMA, or a model that failed) has no line there; the readout shows a dash in its column.
-  const hdwShown = hdwSources(shown, fs.series);
-  if (hdwShown.length) {
-    specs.push({ title: 'chart_hdw', short: 'short_hdw', zero: true, v: 'hdw', legend: hdwShown.map((m) => `model_${m}`),
-      groups: hdwShown.map((m) => ({ v: 'hdw', model: m, dp: 0, colour: fireColour(m) })) });
-  }
+  if (!shown.length) shown = Object.keys(fs.series).slice(0, 1); // the one chosen is still downloading: keep what is here
+  // One chart per index and one for the HDW, each with the sources that have a value for it (IPMA has no HDW; a model's FWI may still be on its way).
+  const specs = [...FIRE_VARS, { v: 'hdw', dp: 0 }].map((c) => [c, withValues(shown, fs.series, c.v)]).filter(([, on]) => on.length)
+    .map(([c, on]) => ({ title: `chart_${c.v}`, short: `short_${c.v}`, zero: true, v: c.v, legend: on.map((m) => `model_${m}`),
+      groups: on.map((m) => ({ v: c.v, model: m, dp: c.dp, colour: fireColour(m), dashed: m === IPMA_FIRE_ID })) }));
   const air = f.air ? alignAir(f.air, fs.time) : null;
-  const names = shown.map((m) => state.t(`fire.model_${m}`)).join(' · ');
   renderCharts(air ? [...specs, AIR_CHART] : specs, 'fire', fs.time,
-    (g) => (g.model ? { values: fs.series[g.model][g.v], colour: g.colour, dashed: g.dashed } : { values: air[g.v], colour: g.colour, axis: g.axis }),
-    state.t('fire.caption', { models: names }));
-  if (f.loading.length) $('wx-caption').textContent = state.t('fire.loading');
+    (g) => (g.model ? { values: fs.series[g.model][g.v], colour: g.colour, dashed: g.dashed } : { values: air[g.v], colour: g.colour, axis: g.axis }), '');
+  if (!specs.length && !air) $('wx-readout').replaceChildren(); // only the danger class so far: no hour to read
+  fireCaption(f, withValues(shown, fs.series, 'fwi'));
   $('wx-air-credit').hidden = !air;
   renderPir();
   $('wx-ipma-credit').hidden = !shown.includes(IPMA_FIRE_ID);
@@ -827,7 +1103,7 @@ function showHour(i) {
   const byModel = state.wxCharts.filter(({ c }) => c.groups[0].model !== undefined);
   const parts = [el('div', when1, 'when')];
   if (byModel.length) {
-    const models = byModel[0].c.groups.map((g) => g.model);
+    const models = [...new Set(byModel.flatMap(({ c }) => c.groups.map((g) => g.model)))]; // a source may be missing from some charts
     const table = el('div', undefined, `grid cmp cols${models.length}`);
     table.append(el('span', ''), ...models.map((m) => el('strong', state.t(`${state.wxNs}.model_${m}`), `c${fireColour(m)}`)));
     for (const { c, shape, svg } of byModel) {
@@ -852,7 +1128,7 @@ function showHour(i) {
       const f = nf(c.groups[k].dp);
       const item = el('div', undefined, 'item');
       item.append(el('span', readName(c, k), 'muted'), el('strong', Number.isFinite(r.p50) ? f.format(r.p50) : '–'));
-      if (state.wxNs === 'ens') item.append(el('span', `(${f.format(r.p10)}–${f.format(r.p90)})`, 'muted'));
+      if (state.wxNs === 'ens' && Number.isFinite(r.p50)) item.append(el('span', `(${f.format(r.p10)}–${f.format(r.p90)})`, 'muted'));
       if (state.wxNs === 'cnv') { const w = wordFor(c.groups[k].v, r.p50); if (w) item.append(el('span', `(${w})`, 'muted')); }
       grid.append(item);
     });
@@ -905,7 +1181,7 @@ function toggleWide() {
 
 function closeWeather() {
   if (state.ensCtrl) state.ensCtrl.abort();
-  state.ens = null; state.fire = null; state.cmp = null; state.cnv = null; state.wxCharts = null; state.wxPoint = null;
+  state.ens = null; state.fire = null; state.cmp = null; state.cnv = null; state.snd = null; state.wxCharts = null; state.wxPoint = null;
   $('wx-dock').hidden = true;
   if (state.wxMarker) state.wxMarker.remove();
 }
@@ -1200,7 +1476,7 @@ async function startFwi(r) {
   const mine = { result: r, status: 'loading', run: null };
   state.fwi = mine;
   try {
-    const { rows } = await getFireWeather(r.origin.lat, r.origin.lon, { model: state.weatherModel });
+    const { rows } = await askFireWeather(r.origin.lat, r.origin.lon, { model: state.weatherModel });
     mine.run = fwiOfRun(state.fwiClasses.classes, rows, r.start, r.hours);
     mine.status = 'ok';
   } catch (err) {
@@ -1213,7 +1489,7 @@ async function startFwi(r) {
 /** A blue marker where the shown fire started; it stays while other points are clicked. */
 function markStart() {
   const { lon, lat } = state.result.origin;
-  if (!state.startMarker) state.startMarker = new ml.Marker({ color: '#2563eb', opacityWhenCovered: '1' });
+  if (!state.startMarker) state.startMarker = markerOf('ignis', { color: '#2563eb', opacityWhenCovered: '1' });
   state.startMarker.setLngLat([lon, lat]).addTo(state.map);
 }
 
@@ -1229,16 +1505,18 @@ function fireBounds(r) {
 
 /** Zooms the map to the burnt area, with some room around it. */
 function zoomToFire() {
+  state.zoomLater = state.tab !== 'ignis'; // the run ended while another tab was open: the map stays put until Ignis opens
+  if (state.zoomLater) return;
   const bounds = fireBounds(state.result);
   if (!bounds) return;
-  state.map.fitBounds(bounds, { padding: { top: 60, right: 60, bottom: 60, left: 60 + boxCover() }, maxZoom: 15, duration: 600, bearing: state.map.getBearing() });
+  state.map.fitBounds(bounds, { padding: { top: 60, right: 60, bottom: 60, left: 60 + boxCover() }, maxZoom: 15, duration: 600, bearing: state.map.getBearing(), freezeElevation: true });
 }
 
 /** Width of the map hidden behind the docked box, so the fire is not framed under it; 0 on a narrow map. */
 function boxCover() {
   const box = $('fire-box');
   if (box.hidden || !state.box.docked || box.parentElement.clientWidth < 2 * box.offsetWidth) return 0;
-  return box.offsetWidth;
+  return box.offsetLeft + box.offsetWidth;
 }
 
 function cancelSimulation() {
@@ -1289,6 +1567,13 @@ function drawMapValues() {
   drawPaths(state.map, state.result, state.mapPaths);
   drawContours({ map: state.map, ml, markers: state.contourMarkers }, state.result, state.mapLayer, state.mapValues,
     { t: state.t, lang: state.lang });
+  showFire();
+}
+
+/** The simulated fire is on the map in Ignis only. */
+function showFire() {
+  const visibility = state.tab === 'ignis' ? 'visible' : 'none';
+  for (const id of ['sim', 'sim-contours', 'sim-paths-edge', 'sim-paths']) if (state.map.getLayer(id)) state.map.setLayoutProperty(id, 'visibility', visibility);
 }
 
 /** Switches between the map and the results of the last run. */
@@ -1309,6 +1594,7 @@ function removeThumbnail() {
 /** The results view, with a small map of the fire so that it is clear which run the numbers belong to. */
 function showResults() {
   const r = state.result;
+  if (state.tab !== 'ignis') return; // drawn when the tab opens
   removeThumbnail();
   const picture = el('div'), where = el('div', undefined, 'fire-crop'), key = el('div', undefined, 'legend');
   picture.append(where, el('p', `${state.t('map.shows')}: ${state.t('map.layer_' + state.mapLayer)}. ${state.t('results.north_up')}`, 'muted small'), key);
@@ -1451,16 +1737,35 @@ function drawOverlay(px, nx, ny, corners) {
 
 // ---------- start ----------
 
+/** The opening screen: by itself on the first visit only (js/first-visit.js), and from the credits. */
+function setUpOpening() {
+  const ids = ['boot', 'list', 'bar', 'percent', 'skip', 'welcome', 'rows', 'warning', 'note', 'go', 'lang'];
+  state.opening = createOpening({
+    dom: { dialog: $('opening'), ...Object.fromEntries(ids.map((id) => [id, $(`opening-${id}`)])) },
+    t: () => state.t, place: () => state.region?.name[state.lang] ?? '',
+    still: () => matchMedia('(prefers-reduced-motion: reduce)').matches,
+    onLang: () => $('lang').click(), onClose: () => store.save('opened', true),
+  });
+}
+
 async function init() {
+  setUpOpening();
   const loc = (l) => fetchJson(new URL(`../locales/${l}.json`, import.meta.url).href, { timeoutMs: 10000 });
   const [en, pt] = await Promise.all([loc('en'), loc('pt')]);
   state.dicts = { en, pt };
   state.t = makeT(en);
+  if (document.documentElement.dataset.opening) state.opening.open();
+  delete document.documentElement.dataset.opening; // the plain cover is no longer needed
 
   const loaded = await loadRegion(REGION);
   if (loaded.problems.length) console.warn('Region data problems:', loaded.problems);
   state.region = loaded.region;
   state.layers = loaded.layers;
+  const lang = store.load('lang', state.region.defaultLanguage);
+  state.lang = LANGS.includes(lang) ? lang : 'en';
+  state.t = makeT(state.dicts[state.lang], en);
+  state.opening.done('languages');
+  state.opening.done('region');
   state.terrain = loaded.layers.find((l) => l.variable === 'elevation' && l.status === 'checked') || null;
   const irrigatedId = state.region.fuel?.irrigated;
   const fuelLayers = loaded.layers.filter((l) => l.variable === 'fuel' && l.status === 'checked');
@@ -1484,6 +1789,8 @@ async function init() {
     console.error(err);
     state.dataError = String((err && err.message) || err);
   }
+  state.opening.done('fuels', { n: state.choices?.fuels.length }, Boolean(state.choices));
+  state.opening.done('land', {}, Boolean(state.land && state.terrain));
   if (state.region.fwiClasses) {
     try { // without the class file the page simply shows no Fire Weather Index table
       const file = await fetchJson(new URL(`../../regions/${REGION}/${state.region.fwiClasses}`, import.meta.url).href, { timeoutMs: 10000 });
@@ -1495,19 +1802,41 @@ async function init() {
     }
   }
   setTheme(store.load('theme', 'dark'));
+  state.basemap = cleanBasemap(store.load('basemap', null), state.layers, state.theme);
+  state.names = store.load('names', true) !== false;
+  document.body.dataset.panel = store.load('panel', true) === false ? 'closed' : 'open';
 
   if (!ml) throw new Error('map library did not load');
   ml.setWorkerUrl(new URL('../vendor/maplibre/maplibre-gl-csp-worker.js', import.meta.url).href);
   const [w, s, e, n] = state.region.bbox;
   state.map = new ml.Map({
     container: 'map', style: buildStyle(state.layers), bounds: [[w, s], [e, n]],
-    attributionControl: { compact: true }, maxZoom: 17, maxPitch: 65,
+    attributionControl: { compact: true }, maxZoom: 21, maxPitch: 65,
   });
   state.map.addControl(new ml.NavigationControl({ visualizePitch: true }), 'top-right');
-  state.map.addControl(new ml.ScaleControl({ unit: 'metric' }), 'bottom-left');
-  state.map.on('click', (ev) => (state.tool === 'weather' ? pickWeather(ev.lngLat) : pickPoint(ev.lngLat)));
-  for (const b of document.querySelectorAll('#map-tools .tool')) b.addEventListener('click', () => setTool(b.dataset.tool));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.tool !== DEFAULT_TOOL) setTool(DEFAULT_TOOL); });
+  state.map.addControl(new ml.ScaleControl({ unit: 'metric' }), 'bottom-right');
+  state.view3d = createView3d(state.map, { source: 'terrain-3d', pitch: PITCH_3D });
+  state.menus = createMenus([['base-button', 'base-menu'], ['layers-button', 'layers-menu'], ['syn-button', 'syn-picker']].map(([b, m]) => ({ button: $(b), menu: $(m) })));
+  state.building = createBuildingBox({
+    map: state.map, ml, t: () => state.t, lang: () => state.lang, colour: () => (schemeOf(state.basemap) === 'light' ? '#0a0a0a' : '#e8eef0'),
+  });
+  state.fires = createFires({
+    onState: warnLive,
+    map: state.map, ml, t: () => state.t, lang: () => state.lang, scheme: () => schemeOf(state.basemap), bbox: state.region.bbox, onShow: () => { for (const x of [state.building, state.hotspots, state.perimeters]) x.close(); },
+    dom: Object.fromEntries(Object.entries({ status: 'status', list: 'list', quiet: 'quiet', quietTitle: 'quiet-title', quietList: 'quiet-list', credit: 'credit' }).map(([k, id]) => [k, $(`fires-${id}`)])),
+  });
+  const live = (name) => ({
+    onState: warnLive,
+    map: state.map, ml, t: () => state.t, lang: () => state.lang, scheme: () => schemeOf(state.basemap), bbox: state.region.bbox,
+    shown: store.load(`layer.${name}`, true) !== false, onSwitch: (on) => store.save(`layer.${name}`, on),
+    dom: Object.fromEntries(['on', 'status', 'legend', 'credit'].map((k) => [k, $(`${name}-${k}`)])),
+  });
+  state.hotspots = createHotspots(live('hotspots'));
+  state.perimeters = createPerimeters(live('perimeters'));
+  state.map.on('mousemove', watchPointer);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBoxes(); });
+  state.map.on('click', (ev) => clickMap(ev, false));
+  state.map.on('contextmenu', (ev) => clickMap(ev, true)); // not sent after the map was turned with the right button
   $('wx-close').addEventListener('click', closeWeather);
   $('wx-wide').addEventListener('click', toggleWide);
   $('wx-csv').addEventListener('click', downloadCsv);
@@ -1515,20 +1844,33 @@ async function init() {
   applyWide();
   for (const b of document.querySelectorAll('[data-wx-tab]')) b.addEventListener('click', () => setWxTab(b.dataset.wxTab));
   for (const b of $('wx-models').querySelectorAll('[data-model]')) b.addEventListener('click', () => clickModel(b.dataset.model));
-  state.map.on('error', (ev) => console.warn('Map:', ev && ev.error && ev.error.message));
+  state.map.on('error', onMapError);
+  state.map.once('style.load', () => { state.mapReady = true; renderMapMenus(); for (const x of [state.perimeters, state.hotspots, state.fires]) x.styled(); });
   state.map.once('load', () => {
+    state.opening.done('map');
     $('view3d').disabled = !state.terrain;
     setTimeout(() => foldCredits(), CREDITS_MS);
-    renderLayerList();
-    // A dated layer left switched on opens on its newest picture.
-    for (const l of mapLayers()) {
-      if (isDated(l) && state.map.getLayoutProperty(l.id, 'visibility') !== 'none') seekPicture(l, daysAgo(0), -1);
-    }
+    const dom = Object.fromEntries(Object.entries({ button: 'button', picker: 'picker', bar: 'bar', title: 'title', time: 'when', slider: 'slider', play: 'play',
+      back: 'back', next: 'next', key: 'key', status: 'status', close: 'close' }).map(([k, id]) => [k, $(`syn-${id}`)]));
+    state.weatherMaps = createWeatherMaps({ map: state.map, ml, dom, t: (...a) => state.t(...a), lang: () => state.lang });
+    state.weatherMaps.setActive(state.tab === 'vigil');
+    state.weatherMaps.render();
+    const dated = state.layers.find((l) => l.id === state.basemap && isDated(l));
+    if (dated) seekPicture(dated, daysAgo(0), -1); // left chosen: it opens on its newest picture
   });
 
   setLang(store.load('lang', state.region.defaultLanguage));
+  showTab(state.tab, state.sub);
+  $('credits-open').addEventListener('click', openCredits);
+  $('credits-close').addEventListener('click', () => $('credits').close());
   $('lang').addEventListener('click', () => setLang(state.lang === 'en' ? 'pt' : 'en'));
-  $('theme').addEventListener('click', () => setTheme(state.theme === 'dark' ? 'light' : 'dark'));
+  $('theme').addEventListener('click', () => {
+    setTheme(state.theme === 'dark' ? 'light' : 'dark');
+    const basemap = withTheme(state.basemap, state.theme);
+    if (state.mapReady && basemap !== state.basemap) chooseBasemap(basemap);
+  });
+  $('panel-toggle').addEventListener('click', () => { setPanel(!panelIsOpen()); store.save('panel', panelIsOpen()); });
+  $('live-warning').addEventListener('click', () => setPanel(true));
   $('view3d').addEventListener('click', toggle3d);
   $('sim-run').addEventListener('click', runSimulation);
   $('sim-cancel').addEventListener('click', cancelSimulation);
@@ -1573,5 +1915,9 @@ async function init() {
 
 init().catch((err) => {
   console.error(err);
-  setStatus('Argus could not start: ' + String((err && err.message) || err), true);
+  delete document.documentElement.dataset.opening;
+  state.opening?.abandon();
+  $('start-error').textContent = 'Argus could not start: ' + String((err && err.message) || err);
+  $('start-error').hidden = false;
+  document.body.dataset.panel = 'open'; // the message is in it
 });

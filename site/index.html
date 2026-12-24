@@ -7,29 +7,46 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Argus</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script src="js/first-visit.js"></script>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
+<body data-tab="vigil">
 <header class="top">
   <strong class="brand" data-i18n="app.name">Argus</strong>
-  <span id="region-name" class="muted"></span>
+  <nav id="tabs" class="tabs" data-i18n-aria-label="tabs.title" aria-label="Sections"></nav>
   <span class="grow"></span>
-  <span class="views">
-    <button id="view-map" type="button" aria-pressed="true" data-i18n="results.map">Map</button><button id="view-results" type="button" aria-pressed="false" data-i18n="results.results" disabled>Results</button>
-  </span>
   <button id="view3d" type="button" aria-pressed="false" data-i18n-title="ui.view_3d" disabled>3D</button>
   <button id="lang" type="button" data-i18n-title="ui.switch_language">PT</button>
   <button id="theme" type="button" data-i18n="ui.theme_light">Blinding mode</button>
 </header>
-<p class="banner" role="note"><strong data-i18n="app.simulation_warning">SIMULATION ≠ REALITY</strong> · <span data-i18n="app.independent">Independent project</span></p>
+<div class="subbar">
+  <span id="tab-about" class="muted"></span>
+  <nav id="subtabs" class="tabs" data-i18n-aria-label="tabs.subtitle" aria-label="Parts of this section"></nav>
+  <span class="grow"></span>
+  <span id="region-name" class="muted"></span>
+  <span class="views" data-in="ignis">
+    <button id="view-map" type="button" aria-pressed="true" data-i18n="results.map">Map</button><button id="view-results" type="button" aria-pressed="false" data-i18n="results.results" disabled>Results</button>
+  </span>
+</div>
 <main class="layout">
-  <aside class="panel" aria-label="Controls">
-    <section>
-      <h2 data-i18n="layers.title">Layers</h2>
-      <ul id="layer-list" class="plain"></ul>
+  <aside id="panel" class="panel" aria-label="Controls">
+    <p id="start-error" class="status alert" role="alert" hidden></p>
+    <section data-in="vigil">
+      <h2 data-i18n="vigil.title">Fires</h2>
+      <p id="fires-status" class="status" role="status"></p>
+      <ul id="fires-list" class="plain fires"></ul>
+      <details id="fires-quiet" class="fires-quiet" hidden><summary id="fires-quiet-title" class="muted"></summary><ul id="fires-quiet-list" class="plain fires"></ul></details>
+      <p id="fires-credit" class="muted small"></p>
+      <h2><label class="check"><input id="hotspots-on" type="checkbox"> <span data-i18n="hotspots.title">Satellite hotspots</span></label></h2>
+      <p id="hotspots-status" class="status" role="status"></p>
+      <p id="hotspots-legend" class="spot-legend muted small"><span data-i18n="hotspots.age_0">up to 6 h</span><span data-i18n="hotspots.age_1">6 to 24 h</span><span data-i18n="hotspots.age_2">24 to 48 h</span></p>
+      <p id="hotspots-credit" class="muted small"></p>
+      <h2><label class="check"><input id="perimeters-on" type="checkbox"> <span data-i18n="perimeters.title">Perimeters (experimental)</span></label></h2>
+      <p id="perimeters-status" class="status" role="status"></p>
+      <p id="perimeters-credit" class="muted small"></p>
     </section>
-    <section>
+    <section data-in="ignis">
       <h2 data-i18n="point.title">Point</h2>
       <p id="point-info" class="muted" data-i18n="point.hint">Click the map to choose a point.</p>
       <div id="weather-box" hidden>
@@ -43,7 +60,7 @@
         <p class="muted small"><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" data-i18n="weather.credit">Weather data by Open-Meteo.com</a></p>
       </div>
     </section>
-    <section>
+    <section data-in="ignis">
       <h2 data-i18n="sim.title">Simulate</h2>
       <fieldset class="modes">
         <legend data-i18n="sim.mode">Mode</legend>
@@ -73,14 +90,33 @@
       <p id="terrain-credit" class="muted small"></p>
     </section>
   </aside>
+  <button id="panel-toggle" type="button" class="panel-toggle" aria-controls="panel" aria-expanded="true"><span aria-hidden="true">&lsaquo;</span></button>
   <div class="map-area">
     <div id="map" class="map" aria-label="Map"></div>
     <div id="map-tools" class="map-tools" role="toolbar" data-i18n-aria-label="tools.title" aria-label="Map tools">
-      <button type="button" class="tool" data-tool="weather" aria-pressed="true" data-i18n-title="tools.weather">&#9729;</button>
-      <button type="button" class="tool" data-tool="ignition" aria-pressed="false" data-i18n-title="tools.ignition">&#9650;</button>
+      <button id="base-button" type="button" class="map-button" aria-expanded="false" aria-controls="base-menu" data-i18n-title="base.title" data-i18n-aria-label="base.title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg></button>
+      <button id="layers-button" type="button" class="map-button" aria-pressed="false" aria-expanded="false" aria-controls="layers-menu" data-i18n-title="layers.title" data-i18n-aria-label="layers.title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg></button>
+      <button id="syn-button" type="button" class="map-button" data-in="vigil" aria-pressed="false" aria-expanded="false" aria-controls="syn-picker" data-i18n-title="syn.button" data-i18n-aria-label="syn.button">&#8779;</button>
     </div>
-    <p id="tool-hint" class="tool-hint" role="status"></p>
-    <aside id="wx-dock" class="wx-dock" hidden aria-labelledby="wx-title">
+    <div id="base-menu" class="map-menu" role="group" data-i18n-aria-label="base.title" hidden></div>
+    <div id="layers-menu" class="map-menu" role="group" data-i18n-aria-label="layers.title" hidden></div>
+    <div id="syn-picker" class="map-menu" data-in="vigil" hidden></div>
+    <section id="syn-bar" class="syn-bar" data-in="vigil" aria-labelledby="syn-title" hidden>
+      <div class="syn-row">
+        <strong id="syn-title"></strong>
+        <span id="syn-status" class="muted" role="status"></span>
+        <button id="syn-close" type="button" data-i18n-title="syn.close" data-i18n-aria-label="syn.close">&times;</button>
+      </div>
+      <div class="syn-row">
+        <button id="syn-back" type="button" data-i18n-title="syn.back" data-i18n-aria-label="syn.back">&lsaquo;</button>
+        <button id="syn-play" type="button">&#9654;</button>
+        <button id="syn-next" type="button" data-i18n-title="syn.next" data-i18n-aria-label="syn.next">&rsaquo;</button>
+        <input id="syn-slider" type="range" value="0" data-i18n-aria-label="syn.time">
+        <span id="syn-when"></span>
+      </div>
+      <div id="syn-key" class="syn-key"></div>
+    </section>
+    <aside id="wx-dock" class="wx-dock" data-in="vigil" hidden aria-labelledby="wx-title">
       <div class="wx-head">
         <strong id="wx-title">Ensemble forecast</strong>
         <span class="wx-btns">
@@ -96,12 +132,13 @@
         <button type="button" aria-pressed="true" data-wx-tab="ensembles" data-i18n="ens.tab_ensembles">Ensembles</button>
         <button type="button" aria-pressed="false" data-wx-tab="fire" data-i18n="ens.tab_fire">Fire</button>
         <button type="button" aria-pressed="false" data-wx-tab="convection" data-i18n="ens.tab_convection">Convection</button>
+        <button type="button" aria-pressed="false" data-wx-tab="sounding" data-i18n="ens.tab_sounding">Sounding</button>
       </div>
       <div id="wx-models" class="wx-models">
         <button type="button" data-model="ecmwf_ifs025" aria-pressed="true">ECMWF</button>
-        <button type="button" data-model="ncep_gfs_seamless" disabled>GFS</button>
-        <button type="button" data-model="dwd_icon_seamless" disabled>ICON</button>
-        <button type="button" data-model="ipma_arome" disabled>AROME-PT</button>
+        <button type="button" data-model="ncep_gfs_seamless" aria-pressed="false">GFS</button>
+        <button type="button" data-model="dwd_icon_seamless" aria-pressed="false">ICON</button>
+        <button type="button" data-model="ipma_arome" hidden>AROME-PT</button>
       </div>
       <div id="wx-readout" class="wx-readout" aria-live="off"></div>
       <div id="wx-charts" class="wx-charts"></div>
@@ -111,7 +148,7 @@
       <p id="wx-pir-credit" class="muted small" hidden><span data-i18n="fire.pir_credit">Rural fire danger:</span> <a href="https://www.ipma.pt/pt/riscoincendio/" target="_blank" rel="noopener noreferrer">IPMA</a> <span data-i18n="fire.pir_outlines">· Municipality outlines:</span> <a href="https://www.dgterritorio.gov.pt/cartografia/cartografia-tematica/caop" target="_blank" rel="noopener noreferrer">DGT, CAOP 2025</a><span data-i18n="fire.pir_licence">, CC BY 4.0, simplified</span></p>
       <p id="wx-ipma-credit" class="muted small" hidden><span data-i18n="cmp.arome_credit">AROME-PT:</span> <a href="https://www.ipma.pt" target="_blank" rel="noopener noreferrer">IPMA</a></p>
     </aside>
-    <section id="fire-box" class="fire-box docked" aria-labelledby="behaviour-title" hidden>
+    <section id="fire-box" class="fire-box docked" data-in="ignis" aria-labelledby="behaviour-title" hidden>
       <div id="box-head" class="box-head">
         <strong id="behaviour-title"></strong>
         <button id="box-dock" type="button"></button>
@@ -144,15 +181,41 @@
         </table>
       </div>
     </section>
-    <button id="box-show" class="box-show" type="button" data-i18n="sim.box_show" hidden></button>
-    <div id="map-title" class="map-title" role="status" hidden>
+    <button id="box-show" class="box-show" data-in="ignis" type="button" data-i18n="sim.box_show" hidden></button>
+    <div id="map-title" class="map-title" data-in="ignis" role="status" hidden>
       <strong id="map-title-text"></strong>
       <div id="map-title-legend" class="legend"></div>
     </div>
   </div>
-  <div id="results" class="results" hidden></div>
+  <div id="results" class="results" data-in="ignis" hidden></div>
+  <p id="unbuilt" class="unbuilt" role="status" hidden></p>
+  <button id="live-warning" type="button" class="live-warning" data-in="vigil" data-i18n="ui.live_warning" hidden>Fire data incomplete</button>
   <p id="map-hint" class="map-hint" role="status" data-i18n="ui.hint_3d" hidden>Ctrl + drag to turn and tilt</p>
 </main>
+<footer class="foot">
+  <span role="note"><strong data-i18n="app.simulation_warning">SIMULATION ≠ REALITY</strong> · <span data-i18n="app.independent">Independent project</span> <span data-i18n="app.emergency">In an emergency call 112.</span></span>
+  <span class="grow"></span>
+  <button id="credits-open" type="button" data-i18n="credits.title">Credits</button>
+</footer>
+<dialog id="credits" class="credits" aria-labelledby="credits-title">
+  <div class="box-head"><strong id="credits-title" data-i18n="credits.title">Credits</strong><button id="credits-close" type="button" data-i18n-title="credits.close" data-i18n-aria-label="credits.close">&times;</button></div>
+  <div id="credits-body" class="credits-body"></div>
+</dialog>
+<dialog id="opening" class="opening" aria-labelledby="opening-title">
+  <div class="opening-frame">
+    <strong id="opening-title" class="brand" data-i18n="app.name">Argus</strong>
+    <div id="opening-boot">
+      <dl id="opening-list" class="opening-list"></dl>
+      <progress id="opening-bar" max="100" value="0" aria-labelledby="opening-title"></progress>
+      <div class="opening-foot"><span id="opening-percent">0 %</span><button id="opening-skip" type="button"></button></div>
+    </div>
+    <div id="opening-welcome" hidden>
+      <dl id="opening-rows" class="opening-rows"></dl>
+      <p class="opening-warning"><strong id="opening-warning"></strong><span id="opening-note"></span></p>
+      <div class="opening-foot"><button id="opening-go" type="button" class="primary"></button><button id="opening-lang" type="button"></button></div>
+    </div>
+  </div>
+</dialog>
 <div id="report" class="report" aria-hidden="true"></div>
 <script src="vendor/maplibre/maplibre-gl-csp.js"></script>
 <script type="module" src="js/app.js"></script>

@@ -3,7 +3,7 @@
 // Formats are described in docs/FORMATS.md.
 
 export const LANGS = Object.freeze(['en', 'pt']);
-export const LAYER_KINDS = Object.freeze(['wms', 'wmts', 'xyz', 'geojson', 'api', 'cog', 'static']);
+export const LAYER_KINDS = Object.freeze(['wms', 'wmts', 'xyz', 'vector', 'geojson', 'api', 'cog', 'static']);
 export const LAYER_ROLES = Object.freeze(['display', 'simulator']);
 export const SIM_VARIABLES = Object.freeze(['elevation', 'fuel', 'weather', 'fire']);
 export const REFRESH = Object.freeze(['static', 'daily', 'hourly', 'minutes', 'live']);
@@ -54,8 +54,12 @@ export function checkLayer(l) {
     need(access.via === 'action', `${name}: a secret key may only be used by a scheduled job, never in the page`);
   }
   if (l.kind === 'wms') need(isObj(l.params) && isStr(l.params.layers), `${name}: a WMS layer needs params.layers`);
+  if (l.kind === 'vector') need(isObj(l.params) && isHttpsUrl(l.params.glyphs), `${name}: a vector layer needs params.glyphs, the https address of its letters`);
   if (isObj(l.params) && l.params.format !== undefined) {
     need(['image/png', 'image/jpeg'].includes(l.params.format), `${name}: params.format must be image/png or image/jpeg`);
+  }
+  if (isObj(l.params) && l.params.maxzoom !== undefined) {
+    need(Number.isInteger(l.params.maxzoom) && l.params.maxzoom >= 0 && l.params.maxzoom <= 22, `${name}: params.maxzoom must be a whole number from 0 to 22`);
   }
   if (isObj(l.params) && l.params.dated !== undefined) {
     need(l.params.dated === true && l.kind === 'wms', `${name}: params.dated is true, and only for a WMS layer`);

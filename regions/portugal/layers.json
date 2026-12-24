@@ -15,7 +15,7 @@
     "refresh": "static",
     "status": "checked",
     "licence": {
-      "name": "Licence text not yet checked",
+      "name": "CC BY",
       "attribution": "Land cover: COS2025, Direção-Geral do Território."
     },
     "access": {
@@ -35,7 +35,8 @@
     "params": {
       "layers": "Ortos2025-RGB",
       "format": "image/jpeg",
-      "photo": true
+      "photo": true,
+      "maxzoom": 20
     },
     "role": "display",
     "refresh": "static",

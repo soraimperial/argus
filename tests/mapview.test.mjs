@@ -97,5 +97,10 @@ test('run notes: a fire cut off at the edge and missing data are said, a clean r
 
 test('Portuguese numbers are written the European way', () => {
   assert.equal(new Intl.NumberFormat(formatLocale('pt')).format(2000), '2000');
-  assert.equal(formatLocale('en'), 'en');
+});
+
+test('English dates have the day before the month', () => {
+  const f = new Intl.DateTimeFormat(formatLocale('en'), { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+  assert.equal(f.format(new Date(Date.UTC(2026, 11, 23))), '23/12');
+  assert.equal(new Intl.NumberFormat(formatLocale('en')).format(2000.5), '2,000.5');
 });

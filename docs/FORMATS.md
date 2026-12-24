@@ -26,7 +26,8 @@ Features not listed are off. This is how Argus starts as "layers + simulator" an
 
 | Field | Meaning |
 | --- | --- |
-| `kind` | `wms`, `wmts`, `xyz`, `geojson`, `api`, `cog`, `static` |
+| `kind` | `wms`, `wmts`, `xyz`, `vector` (a TileJSON address; needs `params.glyphs`, the address of its letters), `geojson`, `api`, `cog`, `static` |
+| `params.maxzoom` | Optional, 0 to 22: the closest zoom the service has pictures for; closer in, those are enlarged |
 | `role` | `display` (only shown) or `simulator` (the engine reads it) |
 | `variable` | For simulator layers: `elevation`, `fuel`, `weather`, `fire` |
 | `refresh` | `static`, `daily`, `hourly`, `minutes`, `live` |
@@ -107,3 +108,35 @@ simplified (about 500 m for Portugal and Spain, 2 km elsewhere).
 A crosswalk class may carry `"irrigable": true` (only a class that burns): the class mixes irrigated and rainfed land.
 A region may name a layer in its `fuel` entry, `"irrigated": "<layer id>"`: a WMS layer of a GeoServer whose
 `params.filter` (CQL) leaves only irrigated land drawn. Cells of an irrigable class under a drawn pixel do not burn.
+
+## Permanent heat sources: `regions/<id>/static-sites.json` (optional)
+
+Read by `site/js/static-sites.js`; a file with any problem is refused as a whole. Made by `tools/static-sites/build.mjs`. Fields:
+- `format` `"argus-static-sites"`, `version` 1, `name`, `source`, `period` (first and last day of the hotspots used).
+- `sites`: list of `{id, lon, lat, radiusM, days, months, kind, place}`. `radiusM` (up to 2000 m) is the circle that holds 95 % of the
+  site's hotspots, plus half a pixel; `days` and `months` count the different days and months on which it was seen; `kind` says what the site is, or is
+  `null` where that is not known; `place` is the municipality.
+
+The fire tracker leaves out a group of hotspots only when all of them lie on listed sites.
+
+## Satellite hotspots: `hotspots.json` on the branch `data`
+
+Made every hour by `tools/hotspots/make.mjs`. Fields:
+- `format` `"argus-hotspots"`, `version` 1, `made` (when, UTC), `hours` (how far back it goes), `source`.
+- `satellites`: list of `{id, ok}`; `ok` is `false` when that satellite's table did not come, or too many of its rows (more than 3, and more than 2 %) could not be read.
+- `leftOut`: how many hotspots of those hours are not in the file: `lowConfidence`, `knownSites` (groups that lie wholly on permanent heat sources), `outside` (more than 5 km
+  from mainland Portugal), and `unreadable` rows.
+- `hotspots`: newest first, each a list in the order given by `fields`: longitude, latitude, time (seconds since 1970, UTC), fire radiative
+  power (MW, or `null`), satellite, confidence (`n` nominal, `h` high).
+
+## Experimental perimeters: `perimeters.json` on the branch `data`
+
+Made every hour by `tools/hotspots/make.mjs`, with the hotspots; method in [PERIMETERS.md](../PERIMETERS.md). Read by `site/js/perimeters.js`; a file
+with any problem is refused as a whole. Fields:
+- `format` `"argus-perimeters"`, `version` 1, `made` (when, UTC), `days` (hotspots of how many days were used), `source`, `method`.
+- `satellites`: list of `{id, ok}`; `ok` is `false` when any part of that satellite's hotspots did not come, so that outlines may be too small.
+- `leftOut`: how many active fires have no outline: `small` (fewer than 5 hotspots), `tooLarge` (past the limits of the tracker) and `steady` (taken as a
+  permanent heat source by the density rule).
+- `fires`: largest first, each `{first, last, hotspots, areaHa, filledHa, outline, front}`. `first` and `last` are the times of the first and last hotspot
+  (seconds since 1970, UTC); `filledHa` is the part of `areaHa` that is filled gaps; `outline` holds the coordinates of a GeoJSON MultiPolygon and `front`
+  those of a MultiLineString, or `null`.

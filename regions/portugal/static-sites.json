@@ -1,0 +1,132 @@
+{
+  "format": "argus-static-sites",
+  "version": 1,
+  "name": "Permanent heat sources seen by VIIRS, mainland Portugal and surroundings",
+  "source": "Computed from NASA FIRMS VIIRS 375 m active fires, NOAA-20 and NOAA-21, standard processing (column type: 2 other static land source, 3 offshore), by tools/static-sites; kinds, and places the archive labels as vegetation, from satellite imagery.",
+  "period": [
+    "2025-10-01",
+    "2026-09-30"
+  ],
+  "sites": [
+    {
+      "id": "static-1",
+      "lon": -9.0114,
+      "lat": 38.9213,
+      "radiusM": 527,
+      "days": 200,
+      "months": 12,
+      "kind": "cement works",
+      "place": "Vila Franca de Xira"
+    },
+    {
+      "id": "static-2",
+      "lon": -8.9361,
+      "lat": 38.5014,
+      "radiusM": 451,
+      "days": 120,
+      "months": 11,
+      "kind": "cement works",
+      "place": "Setúbal"
+    },
+    {
+      "id": "static-3",
+      "lon": -8.4198,
+      "lat": 40.2886,
+      "radiusM": 486,
+      "days": 95,
+      "months": 11,
+      "kind": "cement works",
+      "place": "Coimbra"
+    },
+    {
+      "id": "static-4",
+      "lon": -9.0779,
+      "lat": 38.6292,
+      "radiusM": 634,
+      "days": 93,
+      "months": 12,
+      "kind": "steelworks and other industry",
+      "place": "Seixal"
+    },
+    {
+      "id": "static-5",
+      "lon": -8.9067,
+      "lat": 39.6858,
+      "radiusM": 518,
+      "days": 88,
+      "months": 11,
+      "kind": "cement works",
+      "place": "Leiria"
+    },
+    {
+      "id": "static-6",
+      "lon": -8.7994,
+      "lat": 37.9546,
+      "radiusM": 800,
+      "days": 72,
+      "months": 12,
+      "kind": "refinery",
+      "place": "Sines"
+    },
+    {
+      "id": "static-7",
+      "lon": -6.8959,
+      "lat": 37.1799,
+      "radiusM": 680,
+      "days": 25,
+      "months": 11,
+      "kind": "refinery and petrochemical works",
+      "place": "outside mainland Portugal"
+    },
+    {
+      "id": "static-8",
+      "lon": -6.6746,
+      "lat": 37.3595,
+      "radiusM": 487,
+      "days": 25,
+      "months": 8,
+      "kind": "cement works",
+      "place": "outside mainland Portugal"
+    },
+    {
+      "id": "static-9",
+      "lon": -6.7183,
+      "lat": 38.3221,
+      "radiusM": 391,
+      "days": 15,
+      "months": 9,
+      "kind": "steelworks",
+      "place": "outside mainland Portugal"
+    },
+    {
+      "id": "static-10",
+      "lon": -8.8175,
+      "lat": 37.9835,
+      "radiusM": 753,
+      "days": 12,
+      "months": 5,
+      "kind": "petrochemical works",
+      "place": "Sines"
+    },
+    {
+      "id": "static-11",
+      "lon": -6.4838,
+      "lat": 38.3791,
+      "radiusM": 435,
+      "days": 12,
+      "months": 6,
+      "kind": "cement works",
+      "place": "outside mainland Portugal"
+    },
+    {
+      "id": "static-12",
+      "lon": -8.5541,
+      "lat": 41.2536,
+      "radiusM": 582,
+      "days": 11,
+      "months": 7,
+      "kind": "steelworks",
+      "place": "Maia"
+    }
+  ]
+}

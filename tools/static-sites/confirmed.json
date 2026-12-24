@@ -1,0 +1,17 @@
+{
+  "note": "Permanent heat sources recognised on satellite imagery. Position and kind. A place that NASA's archive labels as vegetation becomes a site only through this file.",
+  "places": [
+    { "lon": -9.0114, "lat": 38.9214, "kind": "cement works" },
+    { "lon": -8.9362, "lat": 38.5013, "kind": "cement works" },
+    { "lon": -8.4199, "lat": 40.2886, "kind": "cement works" },
+    { "lon": -8.9067, "lat": 39.6860, "kind": "cement works" },
+    { "lon": -9.0780, "lat": 38.6290, "kind": "steelworks and other industry" },
+    { "lon": -8.7973, "lat": 37.9550, "kind": "refinery" },
+    { "lon": -8.8200, "lat": 37.9850, "kind": "petrochemical works" },
+    { "lon": -8.5550, "lat": 41.2550, "kind": "steelworks" },
+    { "lon": -6.7179, "lat": 38.3219, "kind": "steelworks" },
+    { "lon": -6.4839, "lat": 38.3789, "kind": "cement works" },
+    { "lon": -6.6745, "lat": 37.3594, "kind": "cement works" },
+    { "lon": -6.8955, "lat": 37.1796, "kind": "refinery and petrochemical works" }
+  ]
+}
