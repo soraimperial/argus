@@ -13,7 +13,7 @@ const ROOM = 0.05; // degrees: an outline reaches a little beyond its hotspots, 
 const bad = (why) => { throw new RangeError(`perimeter file: ${why}`); };
 const whole = (v) => Number.isInteger(v) && v >= 0;
 
-/** Returns { made, missing: [satellite names], fires: [{ id, first, last, hotspots, areaHa, outline, front }] }; times in ms, front may be null. */
+/** Returns { made, leftOut: { small, tooLarge, steady }: active fires without an outline, missing: [satellite names], fires: [{ id, first, last, hotspots, areaHa, outline, front }] }; times in ms, front may be null. */
 export function parsePerimeters(json, bbox) {
   if (!json || typeof json !== 'object' || json.format !== 'argus-perimeters' || json.version !== 1) bad('unknown format or version');
   const made = typeof json.made === 'string' ? Date.parse(json.made) : NaN;
@@ -37,7 +37,9 @@ export function parsePerimeters(json, bbox) {
     if (f.front !== null) for (const l of list(f.front)) line(l, 2);
     return { id, first, last, hotspots: f.hotspots, areaHa: f.areaHa, outline: f.outline, front: f.front };
   });
-  return { made, missing: json.satellites.filter((x) => !x.ok).map((x) => SATELLITE_NAMES[x.id]), fires };
+  const out = json.leftOut;
+  if (!out || ![out.small, out.tooLarge, out.steady].every(whole)) bad('no count of the fires without an outline');
+  return { made, unread: 0, leftOut: { small: out.small, tooLarge: out.tooLarge, steady: out.steady }, missing: json.satellites.filter((x) => !x.ok).map((x) => SATELLITE_NAMES[x.id]), fires };
 }
 
 export async function getPerimeters({ bbox, signal, fetchImpl } = {}) {
@@ -46,6 +48,11 @@ export async function getPerimeters({ bbox, signal, fetchImpl } = {}) {
 
 /** The fires that are still active now. */
 export const active = (file, now) => file.fires.filter((f) => now - f.last <= ACTIVE_MS);
+
+/** What the panel says of the active fires without an outline; empty when there are none. */
+export function describeLeftOut({ leftOut }, t) {
+  return Object.entries(leftOut).filter(([, n]) => n > 0).map(([why, n]) => t(`perimeters.left_${why.toLowerCase()}`, { n }));
+}
 
 /** Lines [{ label, value }] of the box of a perimeter. The area is an estimate: two figures are given, no more. */
 export function describePerimeter(f, { t, locale, now }) {

@@ -12,7 +12,7 @@ export const SATELLITE_NAMES = Object.freeze({ N20: 'NOAA-20', N21: 'NOAA-21' })
 
 const bad = (why) => { throw new RangeError(`hotspot file: ${why}`); };
 
-/** Returns { made, missing: [satellite names], spots: [{ id, lon, lat, time, frp, satellite }] }, newest first. */
+/** Returns { made, unread: rows that could not be read, missing: [satellite names], spots: [{ id, lon, lat, time, frp, satellite }] }, newest first. */
 export function parseHotspots(json, bbox) {
   if (!json || typeof json !== 'object' || json.format !== 'argus-hotspots' || json.version !== 1) bad('unknown format or version');
   const made = typeof json.made === 'string' ? Date.parse(json.made) : NaN;
@@ -30,7 +30,8 @@ export function parseHotspots(json, bbox) {
     if (!Object.hasOwn(SATELLITE_NAMES, satellite) || !['n', 'h'].includes(confidence)) bad('a hotspot has a bad satellite or confidence');
     return { id, lon, lat, time, frp, satellite: SATELLITE_NAMES[satellite] };
   });
-  return { made, missing: json.satellites.filter((x) => !x.ok).map((x) => SATELLITE_NAMES[x.id]), spots: spots.sort((a, b) => b.time - a.time) };
+  if (!Number.isInteger(json.leftOut?.unreadable) || json.leftOut.unreadable < 0) bad('no count of unreadable rows');
+  return { made, unread: json.leftOut.unreadable, missing: json.satellites.filter((x) => !x.ok).map((x) => SATELLITE_NAMES[x.id]), spots: spots.sort((a, b) => b.time - a.time) };
 }
 
 export async function getHotspots({ bbox, signal, fetchImpl } = {}) {

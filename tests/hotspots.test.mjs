@@ -55,7 +55,10 @@ test('no hotspots is a valid answer; a missing satellite is said; no satellite a
     assert.equal(problems.length, said);
   }
   assert.throws(() => build(null, null), /no satellite/);
-  assert.throws(() => build(csv(row({ conf: '?' }))), /no row could be read/);
+  assert.throws(() => build(csv(row({ conf: '?' }))), /1 of 1 rows could not be read/);
+  const many = build(csv(row(), ...Array(9).fill(row({ conf: '?' }))), csv());
+  assert.deepEqual(many.file.satellites.map((x) => x.ok), [false, true], 'one row in ten read: the table does not count as received');
+  assert.equal(many.file.hotspots.length, 1, 'what was read is still shown');
 });
 
 test('places just over the border are kept, far ones are not', () => {
@@ -85,7 +88,7 @@ test('perimeters: a fire is followed from its older hotspots; small, ended and d
   assert.deepEqual([f.first, f.last].map((t) => new Date(t * 1000).toISOString().slice(0, 16)), ['2026-08-06T01:35', '2026-08-09T01:35']);
   assert.ok(f.areaHa > 100 && f.areaHa < 250, `${f.areaHa} ha`);
   assert.ok(f.front.length >= 1);
-  assert.deepEqual(p.leftOut, { small: 1, tooLarge: 0 });
+  assert.deepEqual(p.leftOut, { small: 1, tooLarge: 0, steady: 0 });
   assert.deepEqual(p.satellites, [{ id: 'N20', ok: true }, { id: 'N21', ok: true }]);
 });
 

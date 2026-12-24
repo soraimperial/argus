@@ -7,6 +7,7 @@ import { TRACK, clusters, fireFront, fireOutline, fireProperties, stepStart, tra
 export const HOURS = 48; // the file holds the hotspots of the last 48 hours
 export const PIECE_DAYS = 5; // the most days FIRMS gives in one answer; the newest piece always covers 48 hours
 export const PIECES = 6; // 30 days: a fire is followed from its first hotspot, so its outline needs more than the last days
+export const MAX_UNREADABLE = Object.freeze({ rows: 3, share: 0.02 }); // a table past both, or without one good row, counts as not received
 export const MIN_HOTSPOTS = 5; // fires with fewer get no outline: most are farm burning
 export const BORDER_M = 5000; // hotspots this close to mainland Portugal are kept too: a fire does not stop at the border
 export const SATELLITES = Object.freeze([
@@ -88,10 +89,10 @@ export function readTables({ tables, now }) {
       if (text === null) return false;
       try {
         const table = parseTable(text);
-        if (table.unreadable > 0 && table.rows.length === 0) throw new RangeError('no row could be read');
-        const good = table.rows.filter((h) => h.time <= now + HOUR);
-        unreadable += table.unreadable + table.rows.length - good.length;
+        const good = table.rows.filter((h) => h.time <= now + HOUR), lost = table.unreadable + table.rows.length - good.length;
+        unreadable += lost;
         for (const h of good) rows.push({ ...h, id });
+        if (lost > 0 && (!good.length || (lost > MAX_UNREADABLE.rows && lost > MAX_UNREADABLE.share * (good.length + lost)))) throw new RangeError(`${lost} of ${good.length + lost} rows could not be read`);
         return true;
       } catch (err) { problems.push(`${id}: ${err.message}`); return false; }
     });
@@ -124,6 +125,7 @@ export function perimeterFile({ read, sites, concelhos, now }) {
   const all = trackAll(rows.map(({ lon, lat, time, frp, confidence }) => ({ lon, lat, time, frp, confidence })), undefined, { sites }).fires;
   const lastOf = (f) => f.pixels.reduce((m, p) => Math.max(m, p.t), -Infinity);
   const active = all.filter((f) => f.valid && now - lastOf(f) <= TRACK.activeMs);
+  const dropped = (reason) => all.filter((f) => f.reason === reason && now - lastOf(f) <= TRACK.activeMs).length;
   const fires = active.filter((f) => f.pixels.length >= MIN_HOTSPOTS).map((f) => {
     const p = fireProperties(f, now), front = fireFront(f);
     return {
@@ -135,7 +137,7 @@ export function perimeterFile({ read, sites, concelhos, now }) {
     format: 'argus-perimeters', version: 1, made: new Date(now).toISOString(), days: PIECES * PIECE_DAYS, source: SOURCE,
     method: 'Experimental: PERIMETERS.md, after Chen et al. (2022), doi 10.1038/s41597-022-01343-0',
     satellites: read.satellites.map((s) => ({ id: s.id, ok: s.whole })),
-    leftOut: { small: active.length - fires.length, tooLarge: all.filter((f) => f.reason === 'too-large' && now - lastOf(f) <= TRACK.activeMs).length },
+    leftOut: { small: active.length - fires.length, tooLarge: dropped('too-large'), steady: dropped('static') },
     fires: fires.sort((a, b) => b.areaHa - a.areaHa),
   };
 }

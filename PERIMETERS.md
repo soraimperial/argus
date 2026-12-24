@@ -30,7 +30,7 @@ An outline, an area and an active front are to be given for each fire burning in
 4. **Outline.** The outline is the alpha shape of all hotspots of the fire since its start, with α = 1 km, widened by half a pixel (187.5 m). Three hotspots give a triangle and one or two give circles, widened in the same way.
 5. **Gaps.** Ground wholly enclosed by an outline, where no hotspot was seen, is filled when it is at most 100 km² and at most 25 % of the area inside the outline, and when no hotspot of the latest step is inside it or within 500 m of its edge.
 6. **Active front.** The part of the outline within 500 m of the hotspots of the latest step.
-7. **False fires.** A fire smaller than 20 km² with more than 20 hotspots per km² is taken as a permanent heat source and dropped.
+7. **False fires.** A fire smaller than 20 km² with more than 20 hotspots per km² is taken as a permanent heat source and dropped. The density was published for one satellite and is used here with two. In the hotspots of Portugal from October 2025 to September 2026 it dropped one group, of 13 weak hotspots (about 1 MW each), and in those of 10 to 29 August 2025 none.
 
 The tracking starts again from the 30 days of hotspots in every run; nothing is remembered between runs.
 
@@ -44,7 +44,7 @@ The tracking starts again from the 30 days of hotspots in every run; nothing is 
 | Satellite | Suomi NPP | NOAA-20 and NOAA-21 |
 | Permanent heat sources | Density rule (step 7) | Density rule and a list of known places |
 
-**On the page.** Only fires with at least 5 hotspots, the last one seen within 5 days, are outlined; smaller ones are mostly farm burning and stay as single hotspots. The front is drawn while its hotspots are less than 24 hours old. The area is shown with two significant figures. These limits are choices of Argus.
+**On the page.** Only fires with at least 5 hotspots, the last one seen within 5 days, are outlined; smaller ones are mostly farm burning and stay as single hotspots. The front is drawn while its hotspots are less than 24 hours old. The area is shown with two significant figures. These limits are choices of Argus. The panel says how many active fires have no outline, and why.
 
 ## 4. Results
 

@@ -11,11 +11,11 @@ export const RENEW_MS = 10 * 60_000;
  * kind: { words: their part of the texts; source: id of the map source; layers(scheme): the map layers, the first one is clicked; pictures() (optional): [name, picture] the layers use; under: layers that
  *   stay above them, the lowest first; reach: pixels around the pointer; pick(scheme): colour of the box; get({ bbox }): asks for the file;
  *   items(file, now): what is shown now, each with an id; toMap(items, now): GeoJSON; describe(item, { t, locale, now }): lines of the box;
- *   place(item, lngLat): where the box points to }.
+ *   place(item, lngLat): where the box points to; notes(file, t) (optional): more sentences for the panel }.
  * page: { map, ml: the map and its library; dom: { on, status, legend (optional), credit }; t: () => texts; lang: () => language; scheme: () => 'dark'
- *   or 'light'; bbox: of the region; shown: is the switch on at first; onSwitch(on): to remember it; source: gets the file (for tests) }.
+ *   or 'light'; bbox: of the region; shown: is the switch on at first; onSwitch(on): to remember it; onState(): called after the words of the panel change; source: gets the file (for tests) }.
  */
-export function createLive(kind, { map, ml, dom, t, lang, scheme, bbox, shown = true, onSwitch = () => {}, source = kind.get, clock = Date.now, doc = document }) {
+export function createLive(kind, { map, ml, dom, t, lang, scheme, bbox, shown = true, onSwitch = () => {}, onState = () => {}, source = kind.get, clock = Date.now, doc = document }) {
   const s = { active: false, on: shown, styled: false, file: null, error: null, asked: -Infinity, busy: false, timer: null, popup: null };
   const visible = () => s.active && s.on, ids = kind.layers('dark').map((l) => l.id), there = () => Boolean(map.getLayer(ids[0]));
   const items = () => (s.file ? kind.items(s.file, clock()) : []);
@@ -71,19 +71,25 @@ export function createLive(kind, { map, ml, dom, t, lang, scheme, bbox, shown = 
     return true;
   }
 
+  /** Is there something wrong with what is shown, that the page must say even with the panel closed? */
+  const trouble = () => s.on && (['failed', 'kept', 'stale'].includes(condition(s, clock())) || Boolean(s.file?.missing.length || s.file?.unread));
+
   function render() {
     dom.on.checked = s.on;
     for (const part of [dom.status, dom.legend, dom.credit]) if (part) part.hidden = !s.on;
-    const now = clock(), is = condition(s, now), n = items().length, time = s.file ? when(s.file.made, now, formatLocale(lang())) : '', words = [];
+    const now = clock(), is = condition(s, now), n = items().length, time = s.file ? when(s.file.made, now, formatLocale(lang())) : '', words = [], notes = s.file && kind.notes ? kind.notes(s.file, t()) : [];
     if (is !== 'ok') words.push(say(is, { time }));
     if (n) words.push(say(n === 1 ? 'one' : 'many', { n }));
     // "None" is said only of a file that is whole and new.
-    else if (is === 'ok' && !s.file.missing.length) words.push(say('none'));
+    else if (is === 'ok' && !s.file.missing.length && !s.file.unread && !notes.length) words.push(say('none'));
     if (s.file?.missing.length) words.push(say('missing', { names: s.file.missing.join(', ') }));
+    if (s.file?.unread) words.push(say('unread', { n: s.file.unread }));
+    words.push(...notes);
     const text = words.join(' ');
     if (dom.status.textContent !== text) dom.status.textContent = text; // it is read aloud when it changes
     dom.status.classList.toggle('error', is === 'failed' || is === 'stale');
     dom.credit.textContent = s.file ? say('credit', { time }) : '';
+    onState();
   }
 
   async function renew() {
@@ -123,7 +129,7 @@ export function createLive(kind, { map, ml, dom, t, lang, scheme, bbox, shown = 
   doc.addEventListener('visibilitychange', () => { if (!doc.hidden) { render(); draw(); } plan(); });
 
   return {
-    open, close, render, restyle, over: (point) => find(point) !== null,
+    open, close, render, restyle, trouble, over: (point) => find(point) !== null,
     setActive(on) { s.active = on; update(); },
     styled() { s.styled = true; draw(); map.on('styledata', raise); },
   };

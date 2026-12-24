@@ -185,7 +185,7 @@
     "licence": {
       "name": "NASA open data; acknowledgment requested",
       "url": "https://www.earthdata.nasa.gov/earth-observation-data/data-use-policy",
-      "attribution": "Imagery from NASA's Global Imagery Browse Services (GIBS), part of NASA's ESDIS."
+      "attribution": "We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS)."
     },
     "access": {
       "key": "none",

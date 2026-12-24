@@ -1284,7 +1284,7 @@ along its fastest path (section 9.1) and draw the steps that lead on to at least
 cells; this is a display rule of Argus.
 
 **Intensity classes.** Fireline intensity is sorted into five classes, as in the fire danger interpretation used in
-Portugal alongside the FWI classes: low (below 500 kW/m), moderate (500 to 2 000), high (2 000 to 4 000), very high
+Portugal alongside the FWI classes (Fernandes, n.d.): low (below 500 kW/m), moderate (500 to 2 000), high (2 000 to 4 000), very high
 (4 000 to 10 000) and extreme (10 000 and above). A value on a limit belongs to the higher class. Burnt area and edge
 length are reported for each class. Only surface fire is modelled, so where the canopy would also burn the real class
 can be higher.
@@ -1747,6 +1747,8 @@ original reports (section 1.4).
   do Solo (COS) de Portugal Continental.* Relatório Técnico. Direção-Geral do Território.
 - Fernandes, P.A.M. 2001. Fire spread prediction in shrub fuels in Portugal. *Forest Ecology and
   Management* 144: 67–74.
+- Fernandes, P. n.d. *Classes de Perigo de Incêndio Florestal e sua Interpretação*. Table of FWI, fireline intensity
+  and flame length classes, made available by the ICNF; date and address not found.
 - Fernandes, P. 2025. *Modelos nacionais de combustível: documento de referência e ficheiros para
   simulação* (version v2). Zenodo. Licence CC BY 4.0. https://doi.org/10.5281/zenodo.15031117
 - Fernandes, P.; Gonçalves, H.; Loureiro, C.; Fernandes, M.; Costa, T.; Cruz, M.G.; Botelho, H. 2009.

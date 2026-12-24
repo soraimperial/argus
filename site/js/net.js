@@ -11,6 +11,20 @@ export function cacheFor(url, page = globalThis.location?.href) {
   try { return new URL(url, page).origin === new URL(page).origin ? 'no-cache' : 'default'; } catch { return 'default'; }
 }
 
+/** The text of an answer, given up as soon as it is larger than maxBytes. */
+async function readUpTo(res, maxBytes) {
+  if (!res.body?.getReader) return res.text();
+  const reader = res.body.getReader(), decoder = new TextDecoder();
+  let text = '', bytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    bytes += value.byteLength;
+    if (bytes > maxBytes) { reader.cancel().catch(() => {}); throw new NetError('TOO_LARGE', `more than ${maxBytes} bytes`); }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
 /** Fetch JSON safely. Throws NetError with code TIMEOUT, HTTP, TOO_LARGE, NOT_JSON or NETWORK. */
 export async function fetchJson(url, { timeoutMs = 15000, maxBytes = 5_000_000, signal, fetchImpl = globalThis.fetch } = {}) {
   const ctrl = new AbortController();
@@ -28,7 +42,7 @@ export async function fetchJson(url, { timeoutMs = 15000, maxBytes = 5_000_000, 
     if (!res.ok) throw Object.assign(new NetError('HTTP', `server answered ${res.status}`), { status: res.status });
     const len = Number(res.headers.get('content-length'));
     if (len && len > maxBytes) throw new NetError('TOO_LARGE', `${len} bytes`);
-    const text = await res.text();
+    const text = await readUpTo(res, maxBytes);
     if (text.length > maxBytes) throw new NetError('TOO_LARGE', `${text.length} bytes`);
     try { return JSON.parse(text); } catch { throw new NetError('NOT_JSON', 'answer is not valid JSON'); }
   } finally {

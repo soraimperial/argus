@@ -20,7 +20,8 @@
     "view_3d": "3D view (drag with the right button to turn and tilt)",
     "hint_3d": "Ctrl + drag to turn and tilt",
     "panel_open": "Open the side panel",
-    "panel_close": "Close the side panel"
+    "panel_close": "Close the side panel",
+    "live_warning": "Fire data incomplete"
   },
   "base": {
     "title": "Basemap",
@@ -112,7 +113,7 @@
     "failed": "The satellite hotspots did not load. Argus tries again every 10 minutes.",
     "kept": "The last update failed. These are the hotspots of {time}.",
     "stale": "The satellite hotspots stopped being updated at {time}.",
-    "none": "None in the last 48 h.",
+    "none": "None detected in the last 48 h.",
     "one": "1 in the last 48 h.",
     "many": "{n} in the last 48 h.",
     "missing": "No data from {names} in this update.",
@@ -128,7 +129,8 @@
       "power": "power",
       "satellite": "satellite",
       "src": "src"
-    }
+    },
+    "unread": "Rows that could not be read: {n}."
   },
   "perimeters": {
     "title": "Perimeters (experimental)",
@@ -136,7 +138,7 @@
     "failed": "The perimeters did not load. Argus tries again every 10 minutes.",
     "kept": "The last update failed. These are the perimeters of {time}.",
     "stale": "The perimeters stopped being updated at {time}.",
-    "none": "No fire to outline.",
+    "none": "No active fire detected.",
     "one": "1 fire outlined.",
     "many": "{n} fires outlined.",
     "missing": "Data missing from {names}: outlines may be too small.",
@@ -151,7 +153,10 @@
       "last": "last seen",
       "hotspots": "hotspots",
       "src": "src"
-    }
+    },
+    "left_small": "Without outline, fewer than 5 hotspots: {n}.",
+    "left_toolarge": "Without outline, too large to calculate: {n}.",
+    "left_steady": "Without outline, taken as a permanent heat source: {n}."
   },
   "ago": {
     "minutes": "{n} min ago",
@@ -172,7 +177,6 @@
     "credit": "Source: ANEPC, {time}",
     "no_place": "The list gives no valid position",
     "unknown": "unknown",
-    "unnamed": "Code {code}",
     "close": "Close",
     "label": {
       "type": "type",
@@ -201,7 +205,10 @@
       "resolving": "Being resolved",
       "finishing": "Finishing",
       "watch": "Under watch"
-    }
+    },
+    "other": "Unclassified rural fires: {n}.",
+    "unclassified": "Unclassified: {what}",
+    "clock": "The time of ANEPC's list is wrong, so its age is not known."
   },
   "building": {
     "label": {
@@ -292,7 +299,8 @@
     "program": "Program",
     "program_text": "Argus, © 2026 Soraya Imperial. GNU Affero General Public License, version 3 or later.",
     "code_link": "Source code",
-    "font": "Font: IBM Plex Mono, © 2017 IBM Corp., SIL Open Font License 1.1."
+    "font": "Font: IBM Plex Mono, © 2017 IBM Corp., SIL Open Font License 1.1.",
+    "contacts": "Your browser asks these services for data directly, so they receive your internet address: GitHub, ANEPC (ArcGIS), IPMA, Open-Meteo, ECMWF, NOAA (Amazon), Google Cloud, NASA, OpenFreeMap, OpenStreetMap, Mapterhorn, DGT and Terrascope. Each one only when what it provides is shown. Argus itself collects nothing about you."
   },
   "syn": {
     "button": "Weather maps",
@@ -919,5 +927,44 @@
     "note": "Model forecasts for one point on a grid, not measurements.",
     "nothing": "Nothing to put in the report yet.",
     "error": "Could not make the report."
+  },
+  "opening": {
+    "step": {
+      "languages": "Languages",
+      "region": "Region",
+      "fuels": "Fuel models",
+      "land": "Land, terrain",
+      "map": "Map",
+      "eyes": "Eyes"
+    },
+    "done": {
+      "languages": "EN, PT",
+      "region": "{place}",
+      "fuels": "{n} read",
+      "land": "Ready",
+      "map": "Drawn",
+      "eyes": "100 open"
+    },
+    "failed": "Not read",
+    "skip": "Click to skip",
+    "row": {
+      "function": "Function",
+      "area": "Area",
+      "vigil": "Vigil",
+      "ignis": "Ignis",
+      "visitor": "Visitor",
+      "status": "Status"
+    },
+    "is": {
+      "function": "Wildfire observation",
+      "area": "{place}",
+      "vigil": "Observe: real fires, satellite hotspots, weather",
+      "ignis": "Simulate: spread, flame, intensity",
+      "visitor": "Unidentified. No login required.",
+      "status": "Watching"
+    },
+    "go": "Continue",
+    "lang": "Português",
+    "again": "Show the opening screen again"
   }
 }

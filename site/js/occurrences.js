@@ -4,6 +4,7 @@ import { fetchJson } from './net.js';
 
 export const SERVICE = 'https://services-eu1.arcgis.com/VlrHb7fn5ewYhX6y/arcgis/rest/services/OcorrenciasSite/FeatureServer/0/query';
 export const STALE_MS = 30 * 60_000; // the list is renewed every few minutes: older than this, the page says that it stopped
+const AHEAD_MS = 5 * 60_000; // a list from further in the future than this has a wrong clock: its age is not known
 const MAX_RECORDS = 2000; // the most the service gives in one answer
 // The fields asked for. The list has street addresses too (Endereco): they are never requested.
 export const FIELDS = Object.freeze(['Numero', 'EstadoOcorrencia', 'EstadoAgrupado', 'CodNatureza', 'Natureza', 'Concelho', 'Freguesia', 'Localidade', 'DataOcorrencia',
@@ -86,14 +87,23 @@ export function parseList(list, age, bbox) {
   return { fires: all, unread, partial: list.exceededTransferLimit === true, updated: updated || whole };
 }
 
-export async function getOccurrences({ bbox, signal, fetchImpl } = {}) {
-  const [list, age] = await Promise.all([listUrl(), ageUrl()].map((url) => fetchJson(url, { signal, fetchImpl, timeoutMs: 20000, maxBytes: 3_000_000 })));
-  return parseList(list, age, bbox);
+/** An empty list is asked for a second time after `again` ms: the service empties and refills its table, and "no fire" must not come from that moment. */
+export async function getOccurrences({ bbox, signal, fetchImpl, again = 5000 } = {}) {
+  const ask = async () => {
+    const [list, age] = await Promise.all([listUrl(), ageUrl()].map((url) => fetchJson(url, { signal, fetchImpl, timeoutMs: 20000, maxBytes: 3_000_000 })));
+    return parseList(list, age, bbox);
+  };
+  const first = await ask();
+  if (first.fires.length || first.unread) return first;
+  await new Promise((r) => { setTimeout(r, again); });
+  return ask();
 }
 
-/** 'loading', 'failed' (nothing to show), 'kept' (the last try failed, an earlier list is shown), 'stale' (the list is not being renewed) or 'ok'. */
+/** 'loading', 'failed' (nothing to show), 'kept' (the last try failed, an earlier list is shown), 'clock' (the list says it comes from the
+ * future), 'stale' (the list is not being renewed) or 'ok'. */
 export function condition({ list, error }, now) {
   if (!list) return error ? 'failed' : 'loading';
+  if (list.updated - now > AHEAD_MS) return 'clock';
   if (now - list.updated > STALE_MS) return 'stale';
   return error ? 'kept' : 'ok';
 }
@@ -106,7 +116,7 @@ export function when(ms, now, locale) {
 }
 
 /** The kind of occurrence and the state in the language of the page; ANEPC's own words where there is no translation. */
-export const natureWord = (fire, t) => (fire.kind !== 'other' ? t(`fires.nature.${fire.code}`) : fire.nature || t('fires.unnamed', { code: fire.code }));
+export const natureWord = (fire, t) => (fire.kind !== 'other' ? t(`fires.nature.${fire.code}`) : t('fires.unclassified', { what: fire.nature || fire.code }));
 export const stateWord = (fire, t) => (fire.state ? t(`fires.state.${fire.state}`) : fire.stateText || t('fires.unknown'));
 
 export const placeName = ({ place }) => [place.town, place.parish].filter((p, i, all) => p && all.indexOf(p) === i).join(', ');

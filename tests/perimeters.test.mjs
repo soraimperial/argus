@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PERIMETERS, createPerimeters, layersOf } from '../site/js/perimeters-view.js';
-import { active, describePerimeter, getPerimeters, parsePerimeters, toShapes } from '../site/js/perimeters.js';
+import { active, describeLeftOut, describePerimeter, getPerimeters, parsePerimeters, toShapes } from '../site/js/perimeters.js';
 import { HOTSPOTS } from '../site/js/hotspots-view.js';
 import { FIRES } from '../site/js/fires-view.js';
 import { makeT } from '../site/js/i18n.js';
@@ -15,7 +15,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
 const texts = (l) => makeT(JSON.parse(read(`site/locales/${l}.json`)));
 const RING = [[-8, 40], [-7.9, 40], [-7.9, 40.1], [-8, 40]];
 const fire = (more = {}) => ({ first: (NOW - 30 * HOUR) / 1000, last: (NOW - 2 * HOUR) / 1000, hotspots: 1234, areaHa: 1263, filledHa: 0, outline: [[RING]], front: [[[-8, 40], [-7.9, 40]]], ...more });
-const file = (fires = [], more = {}) => ({ format: 'argus-perimeters', version: 1, made: new Date(NOW - 600_000).toISOString(), days: 30, satellites: ['N20', 'N21'].map((id) => ({ id, ok: true })), fires, ...more });
+const file = (fires = [], more = {}) => ({ format: 'argus-perimeters', version: 1, made: new Date(NOW - 600_000).toISOString(), days: 30, leftOut: { small: 0, tooLarge: 0, steady: 0 }, satellites: ['N20', 'N21'].map((id) => ({ id, ok: true })), fires, ...more });
 const parse = (...a) => parsePerimeters(file(...a), BBOX);
 
 test('the file the job makes is the file the page reads', () => {
@@ -29,7 +29,7 @@ test('the file the job makes is the file the page reads', () => {
 });
 
 test('a file with any problem is refused as a whole', async () => {
-  const files = [{ format: 'argus-hotspots' }, { version: 2 }, { made: 'x' }, { satellites: [] }, { satellites: [{ id: 'SNPP', ok: true }] }, { fires: null }, { fires: [null] }].map((x) => file([], x));
+  const files = [{ format: 'argus-hotspots' }, { version: 2 }, { made: 'x' }, { satellites: [] }, { satellites: [{ id: 'SNPP', ok: true }] }, { fires: null }, { fires: [null] }, { leftOut: null }, { leftOut: { small: 1, tooLarge: 0 } }].map((x) => file([], x));
   const fires = [{ first: null }, { last: '5' }, { first: NOW / 1000 }, { last: (NOW + 9 * HOUR) / 1000 }, { hotspots: 1.5 }, { areaHa: -1 }, { outline: null }, { outline: [] }, { outline: [[]] }, { outline: [[RING.slice(0, 3)]] },
     { outline: [[[...RING.slice(0, 3), [-8, 40.05]]]] }, { outline: [[[[0, 0], [1, 0], [1, 1], [0, 0]]]] }, { outline: [[RING.map(([x]) => [x, null])]] }, { front: [] }, { front: [[[-8, 40]]] }, { front: undefined }].map((x) => file([fire(), fire(x)]));
   for (const f of [null, [], ...files, ...fires]) assert.throws(() => parsePerimeters(f, BBOX), RangeError, JSON.stringify(f));
@@ -113,4 +113,10 @@ test('on the map: together under hotspots and fires, the box where the map was c
 
 test('the page has every part the perimeters need', () => {
   for (const id of ['on', 'status', 'credit']) assert.ok(read('site/index.html').includes(`id="perimeters-${id}"`), id);
+});
+
+test('active fires without an outline are told, each with its reason', () => {
+  assert.deepEqual(describeLeftOut(parse(), texts('en')), []);
+  assert.deepEqual(describeLeftOut(parse([], { leftOut: { small: 2, tooLarge: 1, steady: 1 } }), texts('en')),
+    ['Without outline, fewer than 5 hotspots: 2.', 'Without outline, too large to calculate: 1.', 'Without outline, taken as a permanent heat source: 1.']);
 });

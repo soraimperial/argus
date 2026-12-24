@@ -162,3 +162,28 @@ test('colours for both maps, and the page has every part the list needs', () => 
   const html = read('index.html');
   for (const id of ['status', 'list', 'quiet', 'quiet-title', 'quiet-list', 'credit']) assert.ok(html.includes(`id="fires-${id}"`), id);
 });
+
+test('a rural fire of an unknown kind is in the open list, and the page does not say that there are none', async () => {
+  const p = page([listOf(record({ Natureza: '3103 - Incêndio em mato' }), record({ Numero: 'b', CodNatureza: 3104, Natureza: '' }))]);
+  p.fires.setActive(true);
+  await settle();
+  assert.equal(p.dom.status.textContent, 'Unclassified rural fires: 2.');
+  assert.equal(p.dom.list.children.length, 2);
+  assert.match(p.dom.list.words, /Unclassified: Incêndio em mato/);
+  assert.equal(p.dom.quiet.hidden, true);
+  assert.equal(p.fires.trouble(), false);
+  p.stop();
+});
+
+test('trouble: a list that failed, stopped, has a wrong clock or is not whole', async () => {
+  const at = (ms) => ({ ...listOf(), updated: Date.now() + ms });
+  for (const [answer, bad] of [[at(0), false], [at(-7200000), true], [at(7200000), true], [new Error('down'), true], [{ ...at(0), unread: 1 }, true], [{ ...at(0), partial: true }, true]]) {
+    const p = page([answer]);
+    assert.equal(p.fires.trouble(), false, 'loading is not trouble');
+    p.fires.setActive(true);
+    await settle();
+    assert.equal(p.fires.trouble(), bad);
+    if (bad) assert.doesNotMatch(p.dom.status.textContent, /No active/);
+    p.stop();
+  }
+});

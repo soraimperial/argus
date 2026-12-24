@@ -14,4 +14,7 @@ node tools/hotspots/make.mjs     # writes hotspots.json and perimeters.json into
   on the permanent heat sources of `static-sites.json`.
 - Perimeters: worked out anew in each run from the hotspots of the last 30 days, asked for in six pieces of 5 days per satellite.
 - If part of a satellite's table does not come, the files say so. If the newest days of both are missing, nothing is written and the previous files stay, with its true age.
+- If the outlines cannot be worked out, the hotspots are still published and the last perimeters stay, with their true age.
+- A table with more than 3 rows, and more than 2 % of its rows, that cannot be read counts as not received.
+- GitHub switches off scheduled jobs of a public repository after 60 days without activity in it: start the job again under Actions.
 - A hotspot is heat seen by a satellite, not a confirmed fire.

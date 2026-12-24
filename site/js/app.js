@@ -40,6 +40,7 @@ import { createHotspots } from './hotspots-view.js';
 import { createPerimeters } from './perimeters-view.js';
 import { TABS, isBuilt, placeOf, toolFor } from './tabs.js';
 import * as store from './storage.js';
+import { createOpening } from './opening.js';
 
 const REGION = 'portugal';
 const DATA = Object.freeze({
@@ -119,6 +120,7 @@ function setLang(lang) {
   $('lang').textContent = state.lang === 'en' ? 'PT' : 'EN';
   if (state.region) $('region-name').textContent = state.region.name[state.lang];
   closeBoxes(); // their texts are in the other language
+  state.opening.render();
   if (state.fires) state.fires.render();
   if (state.hotspots) state.hotspots.render();
   if (state.perimeters) state.perimeters.render();
@@ -164,6 +166,7 @@ function showTab(tab, sub) {
   if (state.fires) state.fires.setActive(state.tab === 'vigil');
   if (state.hotspots) state.hotspots.setActive(state.tab === 'vigil');
   if (state.perimeters) state.perimeters.setActive(state.tab === 'vigil');
+  warnLive();
   showFire();
   if (state.tab !== 'ignis') { removeThumbnail(); return; }
   if (state.view === 'results') showResults();
@@ -189,6 +192,11 @@ function renderTabs() {
   $('unbuilt').textContent = state.built ? '' : state.t('tabs.unbuilt', { name: [state.t(`tabs.${state.tab}`), state.sub && state.t(`tabs.${state.tab}_${state.sub}`)].filter(Boolean).join(' / ') });
   if (focus) document.querySelector(`[data-place="${focus}"]`)?.focus();
   $('map').classList.toggle('pointing', toolFor(state.tab) === 'ignition'); // the pointer is a cross where a plain click sets a point
+}
+
+/** With the panel closed, a small button on the map says that fire data did not come whole. */
+function warnLive() {
+  $('live-warning').hidden = state.tab !== 'vigil' || panelIsOpen() || ![state.fires, state.hotspots, state.perimeters].some((x) => x?.trouble());
 }
 
 /** One box at a time over the map: of a fire, a hotspot, a building or a perimeter. */
@@ -230,11 +238,14 @@ function openCredits() {
   const used = state.layers.filter((l) => l.status === 'checked');
   const lines = [...new Set(used.map((l) => l.licence.attribution))].map((text) => el('p', text));
   const link = (key, href) => { const p = el('p'), a = el('a', state.t(key)); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; p.append(a); return p; };
+  const again = el('button', state.t('opening.again'));
+  again.type = 'button';
+  again.addEventListener('click', () => { $('credits').close(); state.opening.open(); });
   $('credits-body').replaceChildren(
     el('h3', state.t('credits.maps')), ...lines,
     el('h3', state.t('credits.fires')), el('p', state.t('credits.fires_text')), el('p', state.t('credits.hotspots_text')), link('credits.perimeters_link', 'https://github.com/soraimperial/argus/blob/main/PERIMETERS.md'), link('credits.hotspots_link', 'https://www.earthdata.nasa.gov/data/projects/lance/disclaimer'),
     el('h3', state.t('credits.weather')), el('p', state.t('credits.weather_text')), link('credits.data_link', 'https://github.com/soraimperial/argus/blob/main/DATA.md'),
-    el('h3', state.t('credits.program')), el('p', state.t('credits.program_text')), link('credits.code_link', 'https://github.com/soraimperial/argus'), el('p', state.t('credits.font')));
+    el('h3', state.t('credits.program')), el('p', state.t('credits.program_text')), el('p', state.t('credits.contacts')), link('credits.code_link', 'https://github.com/soraimperial/argus'), el('p', state.t('credits.font')), again);
   $('credits').showModal();
 }
 
@@ -402,6 +413,7 @@ function setPanel(open) {
   button.setAttribute('aria-expanded', String(open));
   button.title = state.t(open ? 'ui.panel_close' : 'ui.panel_open');
   button.setAttribute('aria-label', button.title);
+  warnLive();
 }
 const panelIsOpen = () => document.body.dataset.panel !== 'closed';
 
@@ -1725,16 +1737,35 @@ function drawOverlay(px, nx, ny, corners) {
 
 // ---------- start ----------
 
+/** The opening screen: by itself on the first visit only (js/first-visit.js), and from the credits. */
+function setUpOpening() {
+  const ids = ['boot', 'list', 'bar', 'percent', 'skip', 'welcome', 'rows', 'warning', 'note', 'go', 'lang'];
+  state.opening = createOpening({
+    dom: { dialog: $('opening'), ...Object.fromEntries(ids.map((id) => [id, $(`opening-${id}`)])) },
+    t: () => state.t, place: () => state.region?.name[state.lang] ?? '',
+    still: () => matchMedia('(prefers-reduced-motion: reduce)').matches,
+    onLang: () => $('lang').click(), onClose: () => store.save('opened', true),
+  });
+}
+
 async function init() {
+  setUpOpening();
   const loc = (l) => fetchJson(new URL(`../locales/${l}.json`, import.meta.url).href, { timeoutMs: 10000 });
   const [en, pt] = await Promise.all([loc('en'), loc('pt')]);
   state.dicts = { en, pt };
   state.t = makeT(en);
+  if (document.documentElement.dataset.opening) state.opening.open();
+  delete document.documentElement.dataset.opening; // the plain cover is no longer needed
 
   const loaded = await loadRegion(REGION);
   if (loaded.problems.length) console.warn('Region data problems:', loaded.problems);
   state.region = loaded.region;
   state.layers = loaded.layers;
+  const lang = store.load('lang', state.region.defaultLanguage);
+  state.lang = LANGS.includes(lang) ? lang : 'en';
+  state.t = makeT(state.dicts[state.lang], en);
+  state.opening.done('languages');
+  state.opening.done('region');
   state.terrain = loaded.layers.find((l) => l.variable === 'elevation' && l.status === 'checked') || null;
   const irrigatedId = state.region.fuel?.irrigated;
   const fuelLayers = loaded.layers.filter((l) => l.variable === 'fuel' && l.status === 'checked');
@@ -1758,6 +1789,8 @@ async function init() {
     console.error(err);
     state.dataError = String((err && err.message) || err);
   }
+  state.opening.done('fuels', { n: state.choices?.fuels.length }, Boolean(state.choices));
+  state.opening.done('land', {}, Boolean(state.land && state.terrain));
   if (state.region.fwiClasses) {
     try { // without the class file the page simply shows no Fire Weather Index table
       const file = await fetchJson(new URL(`../../regions/${REGION}/${state.region.fwiClasses}`, import.meta.url).href, { timeoutMs: 10000 });
@@ -1788,10 +1821,12 @@ async function init() {
     map: state.map, ml, t: () => state.t, lang: () => state.lang, colour: () => (schemeOf(state.basemap) === 'light' ? '#0a0a0a' : '#e8eef0'),
   });
   state.fires = createFires({
+    onState: warnLive,
     map: state.map, ml, t: () => state.t, lang: () => state.lang, scheme: () => schemeOf(state.basemap), bbox: state.region.bbox, onShow: () => { for (const x of [state.building, state.hotspots, state.perimeters]) x.close(); },
     dom: Object.fromEntries(Object.entries({ status: 'status', list: 'list', quiet: 'quiet', quietTitle: 'quiet-title', quietList: 'quiet-list', credit: 'credit' }).map(([k, id]) => [k, $(`fires-${id}`)])),
   });
   const live = (name) => ({
+    onState: warnLive,
     map: state.map, ml, t: () => state.t, lang: () => state.lang, scheme: () => schemeOf(state.basemap), bbox: state.region.bbox,
     shown: store.load(`layer.${name}`, true) !== false, onSwitch: (on) => store.save(`layer.${name}`, on),
     dom: Object.fromEntries(['on', 'status', 'legend', 'credit'].map((k) => [k, $(`${name}-${k}`)])),
@@ -1812,6 +1847,7 @@ async function init() {
   state.map.on('error', onMapError);
   state.map.once('style.load', () => { state.mapReady = true; renderMapMenus(); for (const x of [state.perimeters, state.hotspots, state.fires]) x.styled(); });
   state.map.once('load', () => {
+    state.opening.done('map');
     $('view3d').disabled = !state.terrain;
     setTimeout(() => foldCredits(), CREDITS_MS);
     const dom = Object.fromEntries(Object.entries({ button: 'button', picker: 'picker', bar: 'bar', title: 'title', time: 'when', slider: 'slider', play: 'play',
@@ -1834,6 +1870,7 @@ async function init() {
     if (state.mapReady && basemap !== state.basemap) chooseBasemap(basemap);
   });
   $('panel-toggle').addEventListener('click', () => { setPanel(!panelIsOpen()); store.save('panel', panelIsOpen()); });
+  $('live-warning').addEventListener('click', () => setPanel(true));
   $('view3d').addEventListener('click', toggle3d);
   $('sim-run').addEventListener('click', runSimulation);
   $('sim-cancel').addEventListener('click', cancelSimulation);
@@ -1878,6 +1915,8 @@ async function init() {
 
 init().catch((err) => {
   console.error(err);
+  delete document.documentElement.dataset.opening;
+  state.opening?.abandon();
   $('start-error').textContent = 'Argus could not start: ' + String((err && err.message) || err);
   $('start-error').hidden = false;
   document.body.dataset.panel = 'open'; // the message is in it

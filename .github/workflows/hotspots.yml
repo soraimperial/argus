@@ -33,6 +33,11 @@ jobs:
           git init -q -b data
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          repo="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # No new perimeters: the last ones stay, with their true age.
+          if [ ! -f perimeters.json ] && git fetch -q --depth 1 "$repo" data; then
+            git show FETCH_HEAD:perimeters.json > perimeters.json || rm -f perimeters.json
+          fi
           git add .
           git commit -q -m "Satellite hotspots"
-          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+          git push -q --force "$repo" data

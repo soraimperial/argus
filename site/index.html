@@ -7,6 +7,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Argus</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script src="js/first-visit.js"></script>
 <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="css/app.css">
 </head>
@@ -188,6 +189,7 @@
   </div>
   <div id="results" class="results" data-in="ignis" hidden></div>
   <p id="unbuilt" class="unbuilt" role="status" hidden></p>
+  <button id="live-warning" type="button" class="live-warning" data-in="vigil" data-i18n="ui.live_warning" hidden>Fire data incomplete</button>
   <p id="map-hint" class="map-hint" role="status" data-i18n="ui.hint_3d" hidden>Ctrl + drag to turn and tilt</p>
 </main>
 <footer class="foot">
@@ -198,6 +200,21 @@
 <dialog id="credits" class="credits" aria-labelledby="credits-title">
   <div class="box-head"><strong id="credits-title" data-i18n="credits.title">Credits</strong><button id="credits-close" type="button" data-i18n-title="credits.close" data-i18n-aria-label="credits.close">&times;</button></div>
   <div id="credits-body" class="credits-body"></div>
+</dialog>
+<dialog id="opening" class="opening" aria-labelledby="opening-title">
+  <div class="opening-frame">
+    <strong id="opening-title" class="brand" data-i18n="app.name">Argus</strong>
+    <div id="opening-boot">
+      <dl id="opening-list" class="opening-list"></dl>
+      <progress id="opening-bar" max="100" value="0" aria-labelledby="opening-title"></progress>
+      <div class="opening-foot"><span id="opening-percent">0 %</span><button id="opening-skip" type="button"></button></div>
+    </div>
+    <div id="opening-welcome" hidden>
+      <dl id="opening-rows" class="opening-rows"></dl>
+      <p class="opening-warning"><strong id="opening-warning"></strong><span id="opening-note"></span></p>
+      <div class="opening-foot"><button id="opening-go" type="button" class="primary"></button><button id="opening-lang" type="button"></button></div>
+    </div>
+  </div>
 </dialog>
 <div id="report" class="report" aria-hidden="true"></div>
 <script src="vendor/maplibre/maplibre-gl-csp.js"></script>

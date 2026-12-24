@@ -3,7 +3,7 @@
 import { FIRES } from './fires-view.js';
 import { HOTSPOTS } from './hotspots-view.js';
 import { createLive } from './live-view.js';
-import { active, describePerimeter, getPerimeters, toShapes } from './perimeters.js';
+import { active, describeLeftOut, describePerimeter, getPerimeters, toShapes } from './perimeters.js';
 
 export const PERIMETERS = 'perimeters';
 // Red: edge of a real fire. A thin edge in the colour of the ground keeps the line readable on aerial photos.
@@ -22,7 +22,7 @@ export function layersOf(scheme) {
 
 const KIND = Object.freeze({
   words: 'perimeters', source: PERIMETERS, under: [HOTSPOTS, FIRES], reach: 1, pick: (scheme) => colours(scheme).red, get: getPerimeters, items: active,
-  toMap: toShapes, describe: describePerimeter, layers: layersOf, place: (_f, clicked) => clicked,
+  toMap: toShapes, describe: describePerimeter, notes: describeLeftOut, layers: layersOf, place: (_f, clicked) => clicked,
 });
 
 /** page: see createLive in live-view.js. */

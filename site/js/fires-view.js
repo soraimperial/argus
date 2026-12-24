@@ -22,9 +22,9 @@ export function paintOf(scheme) {
 
 /**
  * map, ml: the map and its library; dom: { status, list, quiet, quietTitle, quietList, credit }; t: () => texts; lang: () => language;
- * scheme: () => 'dark' or 'light', the map underneath; bbox: of the region; onShow: called before a box opens; source: gets the list (for tests).
+ * scheme: () => 'dark' or 'light', the map underneath; bbox: of the region; onShow: called before a box opens; onState: called after the words of the panel change; source: gets the list (for tests).
  */
-export function createFires({ map, ml, dom, t, lang, scheme, bbox, onShow = () => {}, source = getOccurrences, clock = Date.now, doc = document }) {
+export function createFires({ map, ml, dom, t, lang, scheme, bbox, onShow = () => {}, onState = () => {}, source = getOccurrences, clock = Date.now, doc = document }) {
   const s = { active: false, styled: false, list: null, error: null, asked: -Infinity, busy: false, timer: null, popup: null, shown: null };
   const locale = () => formatLocale(lang());
 
@@ -110,27 +110,33 @@ export function createFires({ map, ml, dom, t, lang, scheme, bbox, onShow = () =
     return item;
   }
 
+  /** Is there something wrong with what is shown, that the page must say even with the panel closed? */
+  const trouble = () => ['failed', 'kept', 'clock', 'stale'].includes(condition(s, clock())) || Boolean(s.list?.unread || s.list?.partial);
+
   function render() {
     const now = clock(), is = condition(s, now), fires = s.list?.fires ?? [];
-    const wild = fires.filter((f) => f.kind === 'fire'), quiet = fires.filter((f) => f.kind !== 'fire');
+    // A rural fire of a kind that Argus does not know stays in the open list, and is never passed over by "no active wildfires".
+    const wild = fires.filter((f) => f.kind === 'fire'), other = fires.filter((f) => f.kind === 'other'), quiet = fires.filter((f) => f.kind !== 'fire' && f.kind !== 'other');
     const age = s.list ? when(s.list.updated, now, locale()) : '';
     const say = [];
     if (is !== 'ok') say.push(t()(`fires.${is}`, { time: age }));
     // "No active fires" is said only of a list that is whole and new.
     if (wild.length) say.push(t()(wild.length === 1 ? 'fires.one' : 'fires.many', { n: wild.length }));
-    else if (is === 'ok' && !s.list.unread && !s.list.partial) say.push(t()('fires.none'));
+    else if (is === 'ok' && !s.list.unread && !s.list.partial && !other.length) say.push(t()('fires.none'));
+    if (other.length) say.push(t()('fires.other', { n: other.length }));
     if (s.list?.unread) say.push(t()('fires.unread', { n: s.list.unread }));
     if (s.list?.partial) say.push(t()('fires.partial'));
     const words = say.join(' ');
     if (dom.status.textContent !== words) dom.status.textContent = words; // it is read aloud when it changes
-    dom.status.classList.toggle('error', is === 'failed' || is === 'stale');
+    dom.status.classList.toggle('error', ['failed', 'clock', 'stale'].includes(is));
     const focus = doc.activeElement?.dataset?.fire; // the rows are made anew: the keyboard stays where it was
-    dom.list.replaceChildren(...wild.map(row));
+    dom.list.replaceChildren(...wild.map(row), ...other.map(row));
     dom.quiet.hidden = !quiet.length;
     dom.quietTitle.textContent = t()('fires.quiet', { n: quiet.length });
     dom.quietList.replaceChildren(...quiet.map(row));
     if (focus) [...dom.list.children, ...dom.quietList.children].map((li) => li.children[0]).find((b) => b.dataset.fire === focus)?.focus();
     dom.credit.textContent = s.list ? t()('fires.credit', { time: age }) : '';
+    onState();
   }
 
   // ---------- the list ----------
@@ -172,7 +178,7 @@ export function createFires({ map, ml, dom, t, lang, scheme, bbox, onShow = () =
   doc.addEventListener('visibilitychange', () => { if (!doc.hidden) render(); plan(); });
 
   return {
-    open, close, setActive, render, restyle, over: (point) => find(point) !== null,
+    open, close, setActive, render, restyle, trouble, over: (point) => find(point) !== null,
     styled() { s.styled = true; draw(); map.on('styledata', raise); },
   };
 }

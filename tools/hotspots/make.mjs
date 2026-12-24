@@ -47,9 +47,11 @@ async function main() {
   console.log(`hotspots in the last ${hot.hours} hours: ${hot.hotspots.length}${hot.hotspots.length ? `, newest ${new Date(hot.hotspots[0][2] * 1000).toISOString()}` : ''}`);
   console.log(`left out: ${l.knownSites} at known heat sites, ${l.lowConfidence} of low confidence, ${l.outside} outside Portugal, ${l.unreadable} unreadable`);
   write('hotspots.json', hot);
-  const per = perimeterFile({ read: got, sites, concelhos, now });
-  console.log(`perimeters: ${per.fires.length} fires outlined, ${per.leftOut.small} too small, ${per.leftOut.tooLarge} too large`);
-  write('perimeters.json', per);
+  try { // an error in the outlines must not hold back the hotspots
+    const per = perimeterFile({ read: got, sites, concelhos, now }), o = per.leftOut;
+    console.log(`perimeters: ${per.fires.length} fires outlined; without outline: ${o.small} too small, ${o.tooLarge} too large, ${o.steady} taken as permanent heat`);
+    write('perimeters.json', per);
+  } catch (err) { console.error(hide(`perimeters not made: ${err.message}`)); }
 }
 
 if (!/^[0-9a-f]{32}$/i.test(key)) {

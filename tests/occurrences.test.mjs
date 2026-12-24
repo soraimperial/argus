@@ -90,7 +90,7 @@ test('condition: loading, failed, kept, stale, ok', () => {
 test('two requests, and one that fails fails the whole', async () => {
   const reply = (body, status = 200) => ({ ok: status === 200, status, headers: new Headers(), text: async () => JSON.stringify(body) });
   const good = async (url) => reply(url.includes('outStatistics') ? age() : answer(record()));
-  assert.equal((await getOccurrences({ bbox: BBOX, fetchImpl: good })).fires.length, 1);
+  assert.equal((await getOccurrences({ bbox: BBOX, again: 0, fetchImpl: good })).fires.length, 1);
   await assert.rejects(getOccurrences({ bbox: BBOX, fetchImpl: async (url) => (url.includes('outStatistics') ? reply({}, 500) : good(url)) }), /500/);
 });
 
@@ -106,7 +106,7 @@ test('the box: words of the page, ANEPC\'s own as the hint, source and hour', ()
   assert.deepEqual(lines(en, 'en-GB').map((x) => x.value), ['SHRUBLAND', 'ONGOING', 'ARGANIL, PIÓDÃO, CHÃS', '06:00', '1,240', '380', '12', 'ANEPC, 15:38']);
   assert.deepEqual(lines(pt, 'pt-PT').slice(0, 2).map((x) => x.value), ['MATO', 'EM CURSO']);
   assert.deepEqual(lines(en, 'en-GB').slice(0, 2).map((x) => x.hint), ['Mato', 'Em Curso']);
-  assert.equal(natureWord(parseRecord(record({ CodNatureza: 3104, Natureza: '' }), BBOX), en), 'Code 3104');
+  assert.equal(natureWord(parseRecord(record({ CodNatureza: 3104, Natureza: '' }), BBOX), en), 'Unclassified: 3104');
 });
 
 test('every code, state and label has its text in both languages', () => {
@@ -115,4 +115,17 @@ test('every code, state and label has its text in both languages', () => {
   assert.deepEqual(paths(a), paths(b));
   assert.deepEqual(Object.keys(a.nature).map(Number), [...NATURE_CODES]);
   assert.deepEqual(Object.keys(a.state).sort(), [...STATE_KEYS].sort());
+});
+
+test('an empty list is asked for twice: a table being refilled is not "no fire"', async () => {
+  let n = 0;
+  const reply = (body) => ({ ok: true, status: 200, headers: new Headers(), text: async () => JSON.stringify(body) });
+  const fetchImpl = async (url) => (url.includes('outStatistics') ? reply(age()) : reply((n += 1) === 1 ? answer() : answer(record())));
+  assert.equal((await getOccurrences({ bbox: BBOX, again: 0, fetchImpl })).fires.length, 1);
+  assert.equal(n, 2);
+});
+
+test('a list from the future has a wrong clock, a few minutes are allowed', () => {
+  assert.equal(condition({ list: { updated: NOW + 4 * 60000 } }, NOW), 'ok');
+  assert.equal(condition({ list: { updated: NOW + 60 * 60000 } }, NOW), 'clock');
 });

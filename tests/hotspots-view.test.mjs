@@ -13,7 +13,7 @@ const BBOX = [-9.6, 36.9, -6.1, 42.2], HOUR = 3600_000, NOW = Date.parse('2026-0
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const texts = (l) => makeT(JSON.parse(read(`site/locales/${l}.json`)));
 const spot = (hours, more = {}) => Object.values({ lon: -8, lat: 40.2, time: (NOW - hours * HOUR) / 1000, frp: 2.84, satellite: 'N21', confidence: 'n', ...more });
-const file = (hotspots = [], more = {}) => ({ format: 'argus-hotspots', version: 1, made: new Date(NOW - 600_000).toISOString(), hours: 48, fields: ['lon', 'lat', 'time', 'frp', 'satellite', 'confidence'],
+const file = (hotspots = [], more = {}) => ({ format: 'argus-hotspots', version: 1, made: new Date(NOW - 600_000).toISOString(), hours: 48, leftOut: { unreadable: 0 }, fields: ['lon', 'lat', 'time', 'frp', 'satellite', 'confidence'],
   satellites: ['N20', 'N21'].map((id) => ({ id, ok: true })), hotspots, ...more });
 const parse = (...a) => parseHotspots(file(...a), BBOX);
 
@@ -29,7 +29,7 @@ test('the file the job makes is the file the page reads', () => {
 
 test('a file with any problem is refused as a whole', async () => {
   const wrong = [{ format: 'x' }, { version: 2 }, { made: 'today' }, { made: 5 }, { fields: ['lat', 'lon'] }, { satellites: [] }, { satellites: [{ id: 'X', ok: true }] }, { satellites: [null] }, { satellites: [{ id: 'N20' }] },
-    { hotspots: null }, { hotspots: [null] }, { hotspots: [[1, 2]] }].map((x) => file([], x));
+    { hotspots: null }, { leftOut: undefined }, { leftOut: { unreadable: '1' } }, { hotspots: [null] }, { hotspots: [[1, 2]] }].map((x) => file([], x));
   const rows = [{ lon: 0 }, { lat: '40' }, { time: null }, { time: (NOW + 9 * HOUR) / 1000 }, { time: 5 }, { frp: -1 }, { frp: 'x' }, { satellite: 'constructor' }, { confidence: 'l' }].map((x) => file([spot(1), spot(1, x)]));
   for (const f of [null, [], 'x', ...wrong, ...rows]) assert.throws(() => parseHotspots(f, BBOX), RangeError, JSON.stringify(f));
   await assert.rejects(getHotspots({ bbox: BBOX, fetchImpl: async () => new Response('Not found', { status: 404 }) }));
@@ -129,13 +129,17 @@ test('dots, count, credit and box; the switch hides them, is remembered and stop
 });
 
 test('"none" is said only of a whole, new file; failures and a missing satellite are said', async () => {
-  const cases = [[[parse()], /^None in the last 48 h\.$/, false], [[new Error('down')], /^The satellite hotspots did not load/, true], [[parse([], { satellites: [{ id: 'N20', ok: true }, { id: 'N21', ok: false }] })], /^No data from NOAA-21/, false],
+  const cases = [[[parse()], /^None detected in the last 48 h\.$/, false], [[new Error('down')], /^The satellite hotspots did not load/, true], [[parse([], { satellites: [{ id: 'N20', ok: true }, { id: 'N21', ok: false }] })], /^No data from NOAA-21/, false],
+    [[parse([], { leftOut: { unreadable: 3 } })], /^Rows that could not be read: 3\.$/, false],
     [[parse([], { made: new Date(NOW - 5 * HOUR).toISOString() })], /^The satellite hotspots stopped being updated at 08:00\.$/, true]];
   for (const [answers, says, error] of cases) {
     const p = page(answers);
     await p.start();
     assert.match(p.dom.status.textContent, says);
     assert.equal(p.dom.status.classes.has('error'), error);
+    assert.equal(p.view.trouble(), !says.source.startsWith('^None'));
+    p.press(false);
+    assert.equal(p.view.trouble(), false, 'switched off by choice');
     p.view.setActive(false);
   }
 });
