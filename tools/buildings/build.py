@@ -3,7 +3,9 @@
 The country is cut into blocks of about 15 km (map squares of zoom 11). Each block is worked out with a margin around it, and keeps the
 buildings whose centre is inside, so the edges give the same result as the middle. Finished blocks are kept: a stopped run goes on where it was.
 
-Reads from FOLDER the files of fetch.py and the LiDAR building map. Uses come from OpenStreetMap only. Writes in FOLDER/OUT:
+Reads from FOLDER the files of fetch.py and the LiDAR building map, and from OUT-places.json, made by fetch_uses.py, the lists
+that may be published (PUBLISHED). The other uses come from OpenStreetMap,
+and from the land use map COS 2025 (land.py) where nothing else says it. Writes in FOLDER/OUT:
     blocks/*.gpkg            one file for each block
     tiles/13/x/y.pbf         map squares for the web page (vector tiles, layer "buildings")
     buildings-portugal.gpkg  everything
@@ -11,6 +13,7 @@ Reads from FOLDER the files of fetch.py and the LiDAR building map. Uses come fr
 
     python tools/buildings/build.py FOLDER OUT [WEST SOUTH EAST NORTH]
 """
+import functools
 import glob
 import json
 import math
@@ -29,6 +32,7 @@ from osgeo import gdal, ogr
 from shapely.geometry import box as make_box
 
 import fetch
+import land
 import merge
 import uses
 
@@ -39,6 +43,7 @@ EXTENT = 8192  # steps across a map square: about 0.45 m
 MARGIN = 0.004  # degrees, 300 to 450 m
 WORKERS = 8
 OSM_CACHE = 'osm-portugal.gpkg'
+PUBLISHED = ('schools', 'hotels', 'local lodging')  # README.md, table of licences
 LAYERS = {
     'multipolygons': 'SELECT building, amenity, landuse, leisure, natural, other_tags FROM multipolygons WHERE building IS NOT NULL'
                      ' OR amenity IS NOT NULL OR leisure IS NOT NULL OR natural IS NOT NULL OR landuse IS NOT NULL',
@@ -69,7 +74,18 @@ def take_osm(folder):
         uses.take_osm(source, places)
 
 
-def work_out(folder, area):
+@functools.lru_cache(maxsize=1)
+def official(path):
+    """The places that may be published, and an index of their positions. Read once by each process."""
+    places = [p for p in uses.read_official(path) if p['src'] in PUBLISHED]
+    return places, shapely.STRtree([p['geom'] for p in places])
+
+
+def places_file(folder, out):
+    return os.path.join(folder, os.path.basename(out) + '-places.json')
+
+
+def work_out(folder, area, listed):
     """All shapes that touch the area, with their uses. The same steps as merge.py and uses.py."""
     files = [f for f in (fetch.microsoft_path(folder, k) for k in fetch.quadkeys(area)) if os.path.exists(f)]
     cache = os.path.join(folder, OSM_CACHE)
@@ -81,8 +97,11 @@ def work_out(folder, area):
     result = merge.add_parts(result, lidar, out)
     if result:
         merge.mark_doubt(result, merge.read_places(cache, area))
-        places = uses.shape_places(uses.read_osm_places(os.path.join(folder, uses.OSM_PLACES), area))
+        known, tree = official(listed)
+        here = [dict(known[k]) for k in sorted(tree.query(make_box(*area), predicate='intersects'))]
+        places = uses.shape_places(uses.read_osm_places(os.path.join(folder, uses.OSM_PLACES), area) + here)
         uses.give_uses(result, uses.attach(places, result))
+        land.give_land(result, land.read(os.path.join(folder, land.FILE), shapely.total_bounds([b['plane'] for b in result])))
     return result, bad
 
 
@@ -92,7 +111,7 @@ def write_tiles(result, x, y, target):
         source, made = os.path.join(tmp, 'b.gpkg'), os.path.join(tmp, 't')
         ds = ogr.GetDriverByName('GPKG').CreateDataSource(source)
         rows = [{**b, 'doubt': b.get('doubt'), 'part': b.get('part') or None} for b in result]
-        merge.write_layer(ds, 'buildings', rows, [('src', ogr.OFTString), ('use', ogr.OFTString), ('name', ogr.OFTString), ('height', ogr.OFTReal), ('floors', ogr.OFTInteger),
+        merge.write_layer(ds, 'buildings', rows, [('src', ogr.OFTString), ('use', ogr.OFTString), ('name', ogr.OFTString), ('capacity', ogr.OFTInteger), ('height', ogr.OFTReal), ('floors', ogr.OFTInteger),
                                                   ('part', ogr.OFTInteger), ('doubt', ogr.OFTString)])
         del ds
         gdal.VectorTranslate(made, source, options=gdal.VectorTranslateOptions(format='MVT', dstSRS='EPSG:3857', datasetCreationOptions=[
@@ -115,7 +134,7 @@ def block(job):
     if os.path.exists(note):
         return name, 0
     start, (w, s, e, n) = time.time(), bounds(x, y, BLOCK_ZOOM)
-    result, bad = work_out(folder, (w - MARGIN, s - MARGIN, e + MARGIN, n + MARGIN))
+    result, bad = work_out(folder, (w - MARGIN, s - MARGIN, e + MARGIN, n + MARGIN), places_file(folder, out))
     own = []
     for b in result:
         c = b['geom'].centroid
@@ -126,12 +145,14 @@ def block(job):
         counts['bytes'] = write_tiles(result, x, y, os.path.join(out, 'tiles', str(TILE_ZOOM)))
         ds = merge.new_file(final)
         merge.write_layer(ds, 'buildings', own, [
-            ('use', ogr.OFTString), ('name', ogr.OFTString), ('use_src', ogr.OFTString), ('use_how', ogr.OFTString), ('src', ogr.OFTString), ('kind', ogr.OFTString),
+            ('use', ogr.OFTString), ('name', ogr.OFTString), ('capacity', ogr.OFTInteger), ('places', ogr.OFTInteger), ('use_src', ogr.OFTString), ('use_how', ogr.OFTString), ('land', ogr.OFTString), ('src', ogr.OFTString), ('kind', ogr.OFTString),
             ('height', ogr.OFTReal), ('floors', ogr.OFTInteger), ('area_m2', ogr.OFTReal), ('lidar', ogr.OFTReal), ('part', ogr.OFTInteger), ('doubt', ogr.OFTString), ('check', ogr.OFTInteger)])
         del ds
         counts['src'] = Counter(b['src'] + (' part' if b['part'] else '') for b in own)
         counts['doubt'] = Counter(b['doubt'] for b in own if b.get('doubt'))
         counts['use'] = Counter(b['use'] for b in own if b.get('use'))
+        counts['land'] = Counter(b['land'] for b in own if b.get('land'))
+        counts['use_src'] = Counter(b['use_src'] for b in own if b.get('use_src'))
         counts['no_microsoft'] = int(not all(os.path.exists(fetch.microsoft_path(folder, k)) for k in fetch.quadkeys((w + 1e-9, s + 1e-9, e - 1e-9, n - 1e-9))))
     with open(note, 'w', encoding='utf8') as fh:
         json.dump(counts, fh)
@@ -165,7 +186,7 @@ def with_buildings(folder, blocks):
 
 def put_together(out):
     """One GeoPackage and one summary from the finished blocks."""
-    total = {'shapes': 0, 'bytes': 0, 'bad': 0, 'no_microsoft': 0, 'src': Counter(), 'doubt': Counter(), 'use': Counter()}
+    total = {'shapes': 0, 'bytes': 0, 'bad': 0, 'no_microsoft': 0, 'src': Counter(), 'doubt': Counter(), 'use': Counter(), 'use_src': Counter(), 'land': Counter()}
     for note in sorted(glob.glob(os.path.join(out, 'blocks', '*.json'))):
         with open(note, encoding='utf8') as fh:
             for key, value in json.load(fh).items():
@@ -193,6 +214,9 @@ def main(argv):
     for need in (fetch.OSM_FILE, merge.LIDAR_FILE):
         if not os.path.exists(os.path.join(folder, need)):
             raise SystemExit(f'{need} is missing in {folder}: see README.md')
+    if not os.path.exists(places_file(folder, out)):
+        raise SystemExit(f'{places_file(folder, out)} is missing: run fetch_uses.py with the name {argv[2]} first')
+    land.unpack(folder)
     take_osm(folder)
     blocks = with_buildings(folder, blocks_of(area))
     absent = sorted({k for x, y in blocks for k in fetch.quadkeys(tuple(v + d for v, d in zip(bounds(x, y, BLOCK_ZOOM), (1e-9, 1e-9, -1e-9, -1e-9))))
@@ -218,7 +242,7 @@ def main(argv):
     print('putting the blocks together', flush=True)
     total = put_together(out)
     print(f'Shapes {total["shapes"]}   map squares {total["bytes"] / 1e6:.1f} MB')
-    for key in ('src', 'doubt', 'use'):
+    for key in ('src', 'doubt', 'use', 'use_src', 'land'):
         print(f'{key}: ' + ', '.join(f'{k} {v}' for k, v in total[key].most_common()))
     print(f'Open in QGIS: {os.path.abspath(os.path.join(out, "buildings-portugal.gpkg"))}')
 

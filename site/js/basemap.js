@@ -32,7 +32,7 @@ export function buildingTiles(page) {
   const base = here ? new URL('../sources/buildings/portugal/', page).href : PUBLISHED;
   return {
     type: 'vector', tiles: [base + 'tiles/{z}/{x}/{y}.pbf'], minzoom: 13, maxzoom: 13, bounds: [-9.6, 36.9, -6.1, 42.2],
-    attribution: 'Buildings: © OpenStreetMap contributors, Microsoft, DGT',
+    attribution: 'Buildings: © OpenStreetMap contributors, Microsoft, DGT, Turismo de Portugal, Rede Escolar',
   };
 }
 

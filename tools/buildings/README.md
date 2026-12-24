@@ -37,12 +37,18 @@ The rules are in `merge.py`. The limit of 30 % is a choice of this tool; the cou
 
 ```
 python tools/buildings/fetch.py sources/buildings -9.6 36.9 -6.1 42.2
+python tools/buildings/fetch_uses.py sources/buildings portugal -9.6 36.9 -6.1 42.2
 python tools/buildings/build.py sources/buildings portugal
 python tools/buildings/test_build.py
 ```
 
-The first command downloads about 490 MB more. The second needs about 10 GB of free disk; it can be stopped and started again, and goes on where it was. To start from zero, delete the folder
-`sources/buildings/portugal`. It writes `buildings-portugal.gpkg` (fields as above, with `floors` and the uses of OpenStreetMap), `tiles/` (map squares for the web page) and `summary.json`.
+Before that, download by hand the land use map COS 2025 ([zip, 876 MB](https://geo2.dgterritorio.gov.pt/cos/S2/COS2025/COS2025v1-S2-gpkg.zip)) into the same folder; it does not need to be unzipped.
+The first command downloads about 490 MB more. The second reads the lists of schools, hotels and local accommodation. The build uses only the lists named in `PUBLISHED` (`build.py`), and
+local accommodation has no name, because many are homes and the name can be that of a person. The third needs about 10 GB of free disk; it can be stopped and started again, and goes on where it was. To start from zero, delete the folder
+`sources/buildings/portugal`. It writes `buildings-portugal.gpkg` (fields as above, with `floors`, `use`, `name`, `capacity`, `places`, and `land`, the kind of area of COS 2025), `tiles/` (map squares for the web page) and `summary.json`.
+
+`python tools/buildings/pack.py sources/buildings/portugal CREDITS` makes the file to publish, `buildings-portugal.gpkg.zip`: corners rounded to about 1 cm and zipped, with the text file CREDITS inside.
+The published data are in a repository of their own, `wildfire-exposed-assets`: `tiles/` in its root, the zip in its releases.
 
 ## Uses, names and capacity
 
@@ -90,10 +96,11 @@ The result is `energy-sites.gpkg` (method and numbers: EXPOSURE.md 3.8 and 4.4):
 | [Microsoft GlobalMLBuildingFootprints](https://github.com/microsoft/GlobalMLBuildingFootprints), index of 12 November 2026 | CDLA Permissive 2.0, as stated in its repository | Microsoft |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright), daily file of Portugal by [Geofabrik](https://download.geofabrik.de/europe/portugal.html) | ODbL 1.0 | © OpenStreetMap contributors |
 | [Mapa de Construções LiDAR 2024](https://dados.gov.pt/pt/datasets/mapa-de-construcoes-lidar-2024) | CC BY | Direção-Geral do Território |
-| Schools, `RedeEscolar_mapa` | not stated: not to be published until it is known | `agse.esri` |
+| Schools, `RedeEscolar_mapa` | none stated, and no notice against reuse; reuse of what public bodies publish online needs no authorisation ([Law 26/2016](https://www.pgdlisboa.pt/leis/lei_mostra_articulado.php?nid=2591&tabela=leis), article 21) | Rede Escolar (`agse.esri`), with the date read |
 | [Hotels](https://dados.gov.pt/pt/datasets/empreendimentos-turisticos-existentes-6) | CC BY | Turismo de Portugal |
-| Local accommodation | not confirmed: not to be published until it is known | Turismo de Portugal |
+| [Local accommodation](https://www.arcgis.com/home/item.html?id=4e62eb1977564991bd01e61d7aa8266f) | CC BY 4.0 | Turismo de Portugal |
 | [COS 2025](https://dados.gov.pt/pt/datasets/carta-de-uso-e-ocupacao-do-solo-cos-serie-2-2018v4-2025v1) | CC BY | Direção-Geral do Território |
-| Energy plants, DGEG | CC BY for wind; the others not confirmed | Direção-Geral de Energia e Geologia |
+| [COS 2025](https://dados.gov.pt/pt/datasets/carta-de-uso-e-ocupacao-do-solo-cos-serie-2-2018v4-2025v1), land use | CC BY | Direção-Geral do Território |
+| Energy plants, DGEG: [solar](https://dados.gov.pt/pt/datasets/centrais-solares), [hydro](https://dados.gov.pt/pt/datasets/centrais-hidricas), [wind](https://dados.gov.pt/pt/datasets/centrais-eolicas), [thermal](https://dados.gov.pt/pt/datasets/centrais-termicas), [cogeneration](https://dados.gov.pt/pt/datasets/centrais-de-cogeracao) | CC BY | Direção-Geral de Energia e Geologia |
 
 A file that contains OpenStreetMap data is shared under the ODbL.

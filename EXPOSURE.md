@@ -96,16 +96,16 @@ DGT's base map of buildings from the same survey (BDNC) is not published yet. It
 
 | What | Source | Records | Geometry | Useful columns | Licence |
 |---|---|---|---|---|---|
-| **Schools and kindergartens**, public and private | Rede Escolar, map published by the account `agse.esri`; the publishing body is to be confirmed ([service](https://services-eu1.arcgis.com/pXkWEYl9JkoX4UHe/arcgis/rest/services/RedeEscolar_mapa/FeatureServer/0?f=json)) | 8 677 in use, of which 812 without coordinates | Point | Name, address, type, level, public or private; direct | Not stated |
+| **Schools and kindergartens**, public and private | Rede Escolar, map published by the account `agse.esri`; the publishing body is to be confirmed ([service](https://services-eu1.arcgis.com/pXkWEYl9JkoX4UHe/arcgis/rest/services/RedeEscolar_mapa/FeatureServer/0?f=json)) | 8 677 in use; on the mainland 8 364, of which 754 without a usable position (24 December 2026) | Point | Name, address, type, level, public or private; direct | None stated, and no notice against reuse; reuse allowed by [Law 26/2016](https://www.pgdlisboa.pt/leis/lei_mostra_articulado.php?nid=2591&tabela=leis), article 21 |
 | Hotels, rural tourism, camp sites | [Empreendimentos Turísticos Existentes](https://dados.gov.pt/pt/datasets/empreendimentos-turisticos-existentes-6), Turismo de Portugal, also shown in [SIGTUR](https://sigtur.turismodeportugal.pt/) | 5 726 | Polygon and point | Name, type, beds, camp site capacity, reliability of the position | CC BY |
-| Blue Flag beaches; spas; golf courses; marinas | Turismo de Portugal ([services](https://geo.turismodeportugal.pt/server/rest/services/TDP)) | 334; 38; 91; 58 | Point; golf as polygon | Name; berths for marinas | Not confirmed |
-| Local accommodation | Alojamento Local, Turismo de Portugal ([service](https://geo.turismodeportugal.pt/server/rest/services/TDP/OpenData_AL/MapServer), [portal](https://dadosabertos.turismodeportugal.pt/)) | 111 656 | Point | Name, type, number of guests, reliability of the position | Not confirmed for this layer |
+| Blue Flag beaches; spas; golf courses; marinas | Turismo de Portugal ([services](https://geo.turismodeportugal.pt/server/rest/services/TDP)) | 334; 38; 91; 58 | Point; golf as polygon | Name; berths for marinas | CC BY 4.0, stated on the entry of each layer (account `turismodeportugalSIG`, read 24 December 2026) |
+| Local accommodation | Alojamento Local, Turismo de Portugal ([service](https://geo.turismodeportugal.pt/server/rest/services/TDP/OpenData_AL/MapServer), [portal](https://dadosabertos.turismodeportugal.pt/)) | 111 656 | Point | Name, type, number of guests, reliability of the position | CC BY 4.0, stated by Turismo de Portugal on the [entry of this layer](https://www.arcgis.com/home/item.html?id=4e62eb1977564991bd01e61d7aa8266f) (read 24 December 2026) |
 | Wind turbines, by wind farm | [DGEG](https://www.dgeg.gov.pt/pt/servicos-online/informacao-geografica/energia/energia-eletrica/) ([service](https://servergeo.dgeg.gov.pt/arcgis/rest/services/Visualizadores/CE/MapServer?f=json)) | 2 886 | Circle of 10 m radius around each | Name, power, licence state; direct | [CC BY](https://dados.gov.pt/pt/datasets/centrais-eolicas) |
-| Solar plants | DGEG ([service](https://servergeo.dgeg.gov.pt/arcgis/rest/services/Visualizadores/CS/MapServer?f=json)) | 751 | 684 outlines, 67 circles | As above; direct | Not confirmed |
-| Hydroelectric plants | DGEG ([service](https://servergeo.dgeg.gov.pt/arcgis/rest/services/Visualizadores/CH/MapServer?f=json)) | 189 | Circle of 50 m radius around each | As above; direct | Not confirmed |
-| Thermal plants, biomass included | DGEG ([service](https://servergeo.dgeg.gov.pt/arcgis/rest/services/Visualizadores/CT/MapServer?f=json)) | 17 | Polygon | As above, and fuel; direct | Not confirmed |
-| Cogeneration plants | DGEG ([service](https://servergeo.dgeg.gov.pt/arcgis/rest/services/Visualizadores/CC/MapServer?f=json)) | 24 | Polygon | As above; direct | Not confirmed |
-| Quarries | DGEG ([service](https://servergeo.dgeg.gov.pt/arcgis/rest/services/Visualizadores/PedreirasSIG/MapServer?f=json)) | 1 301 | Polygon | Name, state, class, rock; direct | Not confirmed |
+| Solar plants | DGEG ([service](https://servergeo.dgeg.gov.pt/arcgis/rest/services/Visualizadores/CS/MapServer?f=json)) | 751 | 684 outlines, 67 circles | As above; direct | [CC BY](https://dados.gov.pt/pt/datasets/centrais-solares) |
+| Hydroelectric plants | DGEG ([service](https://servergeo.dgeg.gov.pt/arcgis/rest/services/Visualizadores/CH/MapServer?f=json)) | 189 | Circle of 50 m radius around each | As above; direct | [CC BY](https://dados.gov.pt/pt/datasets/centrais-hidricas) |
+| Thermal plants, biomass included | DGEG ([service](https://servergeo.dgeg.gov.pt/arcgis/rest/services/Visualizadores/CT/MapServer?f=json)) | 17 | Polygon | As above, and fuel; direct | [CC BY](https://dados.gov.pt/pt/datasets/centrais-termicas) |
+| Cogeneration plants | DGEG ([service](https://servergeo.dgeg.gov.pt/arcgis/rest/services/Visualizadores/CC/MapServer?f=json)) | 24 | Polygon | As above; direct | [CC BY](https://dados.gov.pt/pt/datasets/centrais-de-cogeracao) |
+| Quarries | DGEG ([service](https://servergeo.dgeg.gov.pt/arcgis/rest/services/Visualizadores/PedreirasSIG/MapServer?f=json)) | 1 301 | Polygon | Name, state, class, rock; direct | [CC BY](https://dados.gov.pt/pt/datasets/exploracao-de-massas-minerais) |
 | Fuel stations | [DGEG](https://dados.gov.pt/pt/datasets/postos-de-abastecimento-de-combustiveis-para-veiculos-rodoviarios) | 3 380 | Point | Brand; direct | CC BY |
 | Electricity: transformer stations | [E-REDES](https://e-redes.opendatasoft.com/explore/dataset/postos-transformacao-distribuicao/) | 72 434 | Point | Power, number of customers; direct | CC BY 4.0 |
 | Electricity: high-voltage network | DGT, [collection](https://ogcapi.dgterritorio.gov.pt/collections/srup_rede_eletrica) `srup_rede_eletrica` | 2 456 | Polygon | Voltage class, municipality; direct | Not confirmed |
@@ -262,6 +262,11 @@ This is a join by location. Each place (a school, a hotel) is compared with the 
 | None | Nothing fits: it stays a point |
 | Unreliable | Several places with different postcodes share exactly the same point, so the position cannot be theirs; not attached |
 
+**Land use.** Each shape also takes the kind of area it stands in, from the DGT land use map [COS 2025](https://dados.gov.pt/pt/datasets/carta-de-uso-e-ocupacao-do-solo-cos-serie-2-2018v4-2025v1); a point inside the shape decides. Where no other source gives a use, and the class names an activity (industry, trade, tourism, farm
+buildings, education, health, culture, sport, power, water, waste, military, mining, ports and airports), the class becomes the use, marked `use_how` = `land use`. Shapes in doubt get no use this way. A residential area does not make a shape a dwelling, because shops, garages and sheds stand there too.
+The map has areas from 0.5 ha, so a single warehouse in a field takes the class of the field. In Covilhã all 7 020 shapes took a kind of area, and those with a use rose from 1 038 (14.8 %) to 1 567 (22.3 %). Of the 26 shapes known as hospital, 25 stand in an area of health; of the 116 known as school,
+97 stand in an area of education.
+
 When a building holds several places, the one where people need most time comes first: care home, hospital, kindergarten, school, health centre, camp site, lodging, and then the others. An official name is preferred to that of
 OpenStreetMap when both are attached in the same way. Capacity is the sum over the places of the chosen use, and is given to a building only when the place is not a whole plot. A school or a hospital with several buildings appears in each, so places are counted from the
 list of places, not from the buildings. An outline smaller than 10 m² is a symbol, and is treated as a point. Official points carry their own statement of positional reliability where the
@@ -273,7 +278,7 @@ source gives one. Large sites such as airports, quarries and solar plants stay a
 2. The point falls outside, but one outline of a fitting kind lies within the set distance: the same, marked "nearest".
 3. Nothing fits: the record stays a point and is drawn as a symbol. No outline is invented.
 
-A wind turbine is a point by nature and stays one. A point with an address and no coordinates, such as 812 of the schools, first needs its address turned into a position, which is a
+A wind turbine is a point by nature and stays one. A point with an address and no coordinates, such as 754 schools of the mainland, first needs its address turned into a position, which is a
 separate step with its own error.
 
 ### 3.4 Settlements (planned)
@@ -405,7 +410,7 @@ The outlines exist already, so no new classification of satellite images is need
 
 ### 4.5 The national map
 
-The whole mainland was built on 23 December 2026: 467 blocks in 21 minutes with 8 processes, with no failed block and no unreadable Microsoft outline.
+The whole mainland was built on 24 December 2026: 467 blocks in 31 minutes with 8 processes, with no failed block and no unreadable Microsoft outline.
 
 **Table 11b. Shapes of the national map, by source.**
 
@@ -419,12 +424,27 @@ The whole mainland was built on 23 December 2026: 467 blocks in 21 minutes with 
 | **All** | **9 061 242** | |
 
 The number is of shapes, not of buildings: a part is a piece of a roof, and a building can have several. In doubt (rule 6) are 126 006 shapes, or 1.4 %: road 82 010, green 22 107, cemetery 9 054, parking 6 713, water 6 122.
-OpenStreetMap alone gives a use to 695 819 shapes (7.7 %), 416 265 of them only as dwellings. A use given to the grounds of a place, such as a school or a camp site, is given to every shape in them.
+A use is known for 1 218 003 shapes (13.4 %).
+
+**Table 11c. Shapes with a use, by the source of the use.**
+
+| Source of the use | Shapes | Of all |
+|---|---:|---:|
+| OpenStreetMap | 656 687 | 7.2 % |
+| Land use, COS 2025 | 476 756 | 5.3 % |
+| Local accommodation | 44 285 | 0.5 % |
+| Hotels, rural tourism, camp sites | 33 885 | 0.4 % |
+| Schools | 6 390 | 0.1 % |
+
+The most frequent are dwelling (407 818), industry (239 068), farm (118 500), lodging (86 844), trade and services (43 717) and school (40 418). Among the others are hospital (4 064), health centre (2 692), care home (2 198), fire station (1 764) and police (1 640). These are shapes, not places: a hospital with
+ten buildings counts ten times, and a use given to the grounds of a place, such as a camp site, is given to every shape in them.
+
+The kind of area is known for 9 050 216 shapes (99.9 %): settlement 33.3 %, town 27.2 %, farmland 13.5 %, scattered houses 10.6 %. In forest or shrubland stand 457 205 shapes (5.0 %).
 
 Of all shapes, 9 620 (0.1 %) lie more than about 150 m outside the outlines of the municipalities, which are simplified to 100 m; they stand along the coast and the border and are kept.
 
-**Weight.** The map squares (vector tiles, zoom 13) are 6 599 files with 288 MB, or about 160 MB packed (estimated from one square in twenty). Half of them are below 18 KB. The heaviest has 1.15 MB, or 0.61 MB packed. A browser loads only the squares in view.
-The GeoPackage of the whole country has 2.9 GB. GitHub Pages allows
+**Weight.** The map squares (vector tiles, zoom 13) are 6 599 files with 290 MB, or about 160 MB packed (estimated from one square in twenty). Half of them are below 18 KB. The heaviest has 1.15 MB, or 0.61 MB packed. A browser loads only the squares in view.
+The GeoPackage of the whole country has 3.0 GB. GitHub Pages allows
 [1 GB for a site and about 100 GB of traffic a month](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits).
 
 ### 4.6 A height source that was rejected
@@ -441,7 +461,7 @@ The GeoPackage of the whole country has 2.9 GB. GitHub Pages allows
 | No. | Missing | Why it matters | What exists | Where it might be |
 |---|---|---|---|---|
 | M1 | **Care homes** and other residential care, with capacity | Residents need help and time | OpenStreetMap, far from complete (Table 4) | [Carta Social](https://www.cartasocial.pt/inicio) (GEP/MTSSS): reports found, no open list with positions |
-| M2 | Schools: **number of pupils**; coordinates of 812 schools; licence of the list | Many children in one place, at known hours | National list with positions (Table 3) | The education administration that publishes the list; [dados.gov.pt](https://dados.gov.pt) |
+| M2 | Schools: **number of pupils**; coordinates of 754 schools of the mainland | Many children in one place, at known hours | National list with positions (Table 3) | The education administration that publishes the list; [dados.gov.pt](https://dados.gov.pt) |
 | M3 | **Health centres** and hospitals without emergency service | Patients; also needed as services | OpenStreetMap; hospitals with emergency service (Table 3) | SNS |
 | M4 | **Residents and dwellings** by place | People, not only roofs; needed for the legal term *área edificada* | INE 2021, service not reachable when checked | INE |
 | M5 | **Shelters and meeting points** of village safety programmes | Where people are told to go | None found | ANEPC, municipalities |
@@ -469,7 +489,7 @@ The last column names the body likely to hold the information. It does not mean 
 - **Absence proves nothing.** "Unknown" and "not on the map" must not be read as "empty" or "safe".
 - **Services limit requests.** DGT's service gave 100 records for each request and refused fast repetition, so whole layers must be downloaded once and kept as files, not asked for by every
   visitor.
-- **Licences combine.** A file that contains OpenStreetMap data is shared under the ODbL. Sources whose licence is "not confirmed" or "not stated" in Tables 3 and 5 are not to be published in Argus until it is.
+- **Licences combine.** A file that contains OpenStreetMap data is shared under the ODbL. What a Portuguese public body makes available on the Internet can be reused without authorisation, unless there is a notice against it or it is clearly under copyright ([Law 26/2016](https://www.pgdlisboa.pt/leis/lei_mostra_articulado.php?nid=2591&tabela=leis), article 21). Sources with such a notice, and those of other owners without a licence, are not published.
 
 ## 7. Next steps
 

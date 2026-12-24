@@ -93,6 +93,9 @@ class Lists(unittest.TestCase):
             return {'features': rows[start:start + 2]}
         self.assertEqual(len(list(fetch_uses.pages('https://x.org/0', AREA, get, 0))), 5)
         self.assertEqual(len(asked), 4)
+        list(fetch_uses.pages('https://x.org/0', AREA, get, 0, **fetch_uses.LARGE['local lodging']))
+        self.assertIn('outFields=OBJECTID%2CNrUtentes%2CCodigoPostal&', asked[-1])
+        self.assertIn('resultRecordCount=10000&', asked[-1])
         with self.assertRaises(SystemExit):
             list(fetch_uses.pages('https://x.org/0', AREA, lambda _: {'error': {'code': 400}}, 0))
 

@@ -23,6 +23,8 @@ LISTS = {
     'local lodging': TOURISM + 'OpenData_AL/MapServer/6',
 }
 PAGE = 1000
+# The lodging service drops some connections: fewer, larger pages, with only the columns that are used (no names or addresses).
+LARGE = {'local lodging': {'fields': 'OBJECTID,NrUtentes,CodigoPostal', 'page': 10_000}}
 MAX_PAGES = 300
 PAUSE = 0.3  # seconds between pages
 
@@ -48,7 +50,8 @@ def hotel(p):
 
 
 def lodging(p):
-    return {'use': 'lodging', 'name': text(p.get('Denominacao')), 'capacity': whole(p.get('NrUtentes')) or None, 'postcode': text(p.get('CodigoPostal'))}
+    """Without the name: many are homes, and the name can be that of a person."""
+    return {'use': 'lodging', 'name': None, 'capacity': whole(p.get('NrUtentes')) or None, 'postcode': text(p.get('CodigoPostal'))}
 
 
 READ = {'schools': school, 'hotels': hotel, 'local lodging': lodging}
@@ -74,9 +77,9 @@ def ask(url):
         return json.loads(reply.read(50_000_000))
 
 
-def pages(url, area, get=ask, pause=PAUSE, number='OBJECTID'):
+def pages(url, area, get=ask, pause=PAUSE, number='OBJECTID', fields='*', page=PAGE):
     query = {'where': '1=1', 'geometry': ','.join(map(str, area)), 'geometryType': 'esriGeometryEnvelope', 'inSR': 4326, 'outSR': 4326,
-             'spatialRel': 'esriSpatialRelIntersects', 'outFields': '*', 'orderByFields': number, 'resultRecordCount': PAGE, 'f': 'geojson'}
+             'spatialRel': 'esriSpatialRelIntersects', 'outFields': fields, 'orderByFields': number, 'resultRecordCount': page, 'f': 'geojson'}
     seen = set()
     for n in range(MAX_PAGES):
         reply = fetch.patient(get, f'{url}/query?{urllib.parse.urlencode({**query, "resultOffset": len(seen)})}')
@@ -96,7 +99,7 @@ def collect(area, get=ask, pause=PAUSE):
     found, bad = [], {}
     for source, url in LISTS.items():
         count = bad[source] = 0
-        for row in pages(url, area, get, pause):
+        for row in pages(url, area, get, pause, **LARGE.get(source, {})):
             if in_range(row.get('geometry'), area):
                 found.append({**READ[source](row['properties']), 'src': source, 'geometry': row['geometry']})
                 count += 1
