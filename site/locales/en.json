@@ -39,7 +39,7 @@
     "on": "On the map now",
     "off": "Available",
     "names": "Place names",
-    "buildings": "3D buildings (zoom in; where the height is unknown, 5 m is assumed)",
+    "buildings": "3D buildings",
     "opacity": "Opacity: {name}"
   },
   "point": {
@@ -106,7 +106,81 @@
   "vigil": {
     "title": "Fires",
     "no_fires": "Live fires are not on the page yet.",
-    "weather": "Right-click the map for the weather of a point. On a touch screen, tap."
+    "weather": "Click a building to see what it is (zoom in). Right-click the map for the weather of a point. On a touch screen, tap either."
+  },
+  "building": {
+    "label": {
+      "name": "name",
+      "type": "type",
+      "area": "area",
+      "guests": "guests",
+      "height": "height",
+      "floors": "floors",
+      "src": "src",
+      "note": "note"
+    },
+    "unknown": "unknown",
+    "doubtful": "maybe not a building: on",
+    "part": "fragment",
+    "close": "Close",
+    "hint": {
+      "perhaps": "The type can be that of the area around, and not of this building.",
+      "only_area": "Only the kind of area is known, not what the building is.",
+      "unknown": "No source says what this building is.",
+      "doubtful": "Only one source shows it, and most of it lies on something that is not a building.",
+      "part": "A piece that no other source shows. It can belong to the building beside it."
+    },
+    "src": {
+      "osm": "OSM",
+      "microsoft": "Microsoft",
+      "lidar": "LiDAR DGT"
+    },
+    "doubt": {
+      "road": "road",
+      "green": "green area",
+      "cemetery": "cemetery",
+      "parking": "car park",
+      "water": "water"
+    },
+    "use": {
+      "care_home": "Care home",
+      "hospital": "Hospital",
+      "kindergarten": "Kindergarten",
+      "school": "School",
+      "health_centre": "Health centre",
+      "camp_site": "Camp site",
+      "lodging": "Tourist lodging",
+      "fire_station": "Fire station",
+      "police": "Police",
+      "social_facility": "Social facility",
+      "community": "Community building",
+      "worship": "Place of worship",
+      "fuel": "Fuel station",
+      "power": "Electricity",
+      "pharmacy": "Pharmacy",
+      "food": "Café or restaurant",
+      "shop": "Shop",
+      "industry": "Industry",
+      "farm": "Farm building",
+      "dwelling": "Dwelling",
+      "garage": "Garage",
+      "parking": "Car park",
+      "ruin": "Ruin"
+    },
+    "area": {
+      "trade_and_services": "trade and services",
+      "sport": "sport",
+      "other_facilities": "public facilities",
+      "mine_or_quarry": "mine or quarry",
+      "culture": "culture",
+      "education": "education",
+      "military": "military use",
+      "transport": "port or airport",
+      "water_and_sewage": "water supply or sewage",
+      "waste": "waste treatment",
+      "leisure": "leisure",
+      "health": "health"
+    }
   },
   "credits": {
     "title": "Credits",

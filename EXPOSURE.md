@@ -10,9 +10,10 @@
 > | Part | Status |
 > |---|---|
 > | Buildings on the map, flat and in three dimensions (3.1) | Built |
+> | What a building is, by clicking it (3.2) | Built |
 > | Energy sites on the map | Planned; the file is published (2) |
-> | Buildings and settlements reached by a simulated fire, by hour (3.2) | Planned |
-> | Roads that lead out of a settlement, and when a simulated fire cuts them (3.3) | Planned; needs the road network |
+> | Buildings and settlements reached by a simulated fire, by hour (3.3) | Planned |
+> | Roads that lead out of a settlement, and when a simulated fire cuts them (3.4) | Planned; needs the road network |
 
 How the fire itself is computed is in [SPREAD_MODEL.md](SPREAD_MODEL.md). Every source of the page, with its terms, is in [DATA.md](DATA.md).
 
@@ -54,12 +55,28 @@ Buildings are drawn flat from zoom 13, and can be drawn in three dimensions from
 
 About 97 % of the shapes have neither height nor floors, and are drawn with 5 m. Shapes marked as doubtful in the data are drawn flat and fainter; car parks are drawn flat.
 
-### 3.2 Reached by a simulated fire (planned)
+### 3.2 What a building is (built)
+
+> **In plain words.** A click on a building opens a small box with what the sources say of it. When they say nothing, the box says so.
+
+The box gives the name, the use, the number of guests, the height, the floors and the source of the outline, each only when it is known. The published map squares do not carry the source of the use. It is read from the value itself:
+
+**Table 2. How a use is shown.**
+
+| Use in the data | Origin | Shown as |
+|---|---|---|
+| School, hospital, shop, dwelling and others | Only from places and official lists | The use of the building |
+| Trade and services, sport, health, education, military and others | Only from the land use map | The kind of area; the box says that the building itself is not known |
+| Industry, farm, lodging, camp site, electricity | From both | The use of the building; without a name or a number of guests, with the warning that it can be that of the area |
+
+The box also says when a shape may not be a building, and when it is a piece that no other source shows.
+
+### 3.3 Reached by a simulated fire (planned)
 
 A building is reached at the earliest arrival time of the simulated fire in the cells its outline touches. The result is a count by hour, by settlement and by use. Shapes in doubt, parts of larger shapes and car parks are to be counted apart, because a shape is not always a building.
 It inherits every limit of the simulation (see [SPREAD_MODEL.md](SPREAD_MODEL.md)): spotting, the behaviour of fire among houses and the resistance of a building are not modelled.
 
-### 3.3 Routes out of a settlement (planned)
+### 3.4 Routes out of a settlement (planned)
 
 The roads of OpenStreetMap form a network. For each settlement, the ways out are the roads that cross its edge and reach the main network. Two things are then read: whether there is more than one independent
 way out, and the earliest hour at which the simulated fire reaches each. Travel time, traffic, smoke and closed roads are not modelled, so the result shows roads that *could be cut*, never a road that is safe.
@@ -74,9 +91,9 @@ way out, and the earliest hour at which the simulated fire reaches each. Travel 
 
 ## 5. Next steps
 
-1. Show the use of a building, and the energy sites, on the map.
-2. Count what a simulated fire reaches (3.2).
-3. Add settlements and roads to the data, then the routes (3.3).
+1. Add the source of the use and the kind of area to the map squares, at the next build of the data; show the energy sites.
+2. Count what a simulated fire reaches (3.3).
+3. Add settlements and roads to the data, then the routes (3.4).
 
 ## References
 

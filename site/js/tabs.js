@@ -15,12 +15,13 @@ const BUILT = new Set(['vigil', 'ignis/ignition']);
 export const DEFAULT_TAB = 'vigil';
 
 /**
- * What a click on the map does in a tab: 'weather', 'ignition' or null. In Vigil the left button is kept for moving the map
- * and choosing fires, so the weather of a point is on the right button; a finger has no right button, so a tap asks for it.
+ * What a click on the map does in a tab: 'thing' (says what is under the pointer), 'weather', 'thing-or-weather', 'ignition' or null.
+ * In Vigil the left button chooses things and the right button asks for the weather of a point; a finger has no right button, so a tap
+ * asks for the thing, or for the weather where there is none. In Ignis the left button sets the ignition, so things are on the right button.
  */
 export function toolFor(tab, { right = false, touch = false } = {}) {
-  if (tab === 'vigil') return right || touch ? 'weather' : null;
-  if (tab === 'ignis') return right ? null : 'ignition';
+  if (tab === 'vigil') return right ? 'weather' : touch ? 'thing-or-weather' : 'thing';
+  if (tab === 'ignis') return right ? 'thing' : 'ignition';
   return null;
 }
 

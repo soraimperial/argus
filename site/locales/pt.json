@@ -39,7 +39,7 @@
     "on": "No mapa agora",
     "off": "Disponíveis",
     "names": "Nomes dos lugares",
-    "buildings": "Edifícios em 3D (aproxime; onde a altura é desconhecida, assumem-se 5 m)",
+    "buildings": "Edifícios 3D",
     "opacity": "Opacidade: {name}"
   },
   "point": {
@@ -106,7 +106,81 @@
   "vigil": {
     "title": "Fogos",
     "no_fires": "Os fogos reais ainda não estão na página.",
-    "weather": "Clique com o botão direito no mapa para ver a meteorologia de um ponto. Num ecrã tátil, toque."
+    "weather": "Clique num edifício para ver o que é (aproxime o mapa). Clique com o botão direito no mapa para ver a meteorologia de um ponto. Num ecrã tátil, toque num ou noutro."
+  },
+  "building": {
+    "label": {
+      "name": "nome",
+      "type": "tipo",
+      "area": "zona",
+      "guests": "hóspedes",
+      "height": "altura",
+      "floors": "pisos",
+      "src": "fonte",
+      "note": "nota"
+    },
+    "unknown": "desconhecido",
+    "doubtful": "talvez não seja edifício: sobre",
+    "part": "fragmento",
+    "close": "Fechar",
+    "hint": {
+      "perhaps": "O tipo pode ser o da zona à volta, e não o deste edifício.",
+      "only_area": "Só se conhece o tipo de zona, não o que o edifício é.",
+      "unknown": "Nenhuma fonte diz o que é este edifício.",
+      "doubtful": "Só uma fonte o mostra, e a maior parte está sobre algo que não é um edifício.",
+      "part": "Um pedaço que mais nenhuma fonte mostra. Pode pertencer ao edifício ao lado."
+    },
+    "src": {
+      "osm": "OSM",
+      "microsoft": "Microsoft",
+      "lidar": "LiDAR DGT"
+    },
+    "doubt": {
+      "road": "estrada",
+      "green": "zona verde",
+      "cemetery": "cemitério",
+      "parking": "estacionamento",
+      "water": "água"
+    },
+    "use": {
+      "care_home": "Lar",
+      "hospital": "Hospital",
+      "kindergarten": "Jardim de infância",
+      "school": "Escola",
+      "health_centre": "Centro de saúde",
+      "camp_site": "Parque de campismo",
+      "lodging": "Alojamento turístico",
+      "fire_station": "Quartel de bombeiros",
+      "police": "Polícia",
+      "social_facility": "Equipamento social",
+      "community": "Edifício comunitário",
+      "worship": "Local de culto",
+      "fuel": "Posto de combustível",
+      "power": "Eletricidade",
+      "pharmacy": "Farmácia",
+      "food": "Café ou restaurante",
+      "shop": "Loja",
+      "industry": "Indústria",
+      "farm": "Edifício agrícola",
+      "dwelling": "Habitação",
+      "garage": "Garagem",
+      "parking": "Estacionamento",
+      "ruin": "Ruína"
+    },
+    "area": {
+      "trade_and_services": "comércio e serviços",
+      "sport": "desporto",
+      "other_facilities": "equipamentos públicos",
+      "mine_or_quarry": "mina ou pedreira",
+      "culture": "cultura",
+      "education": "educação",
+      "military": "uso militar",
+      "transport": "porto ou aeroporto",
+      "water_and_sewage": "abastecimento de água ou esgotos",
+      "waste": "tratamento de resíduos",
+      "leisure": "lazer",
+      "health": "saúde"
+    }
   },
   "credits": {
     "title": "Créditos",

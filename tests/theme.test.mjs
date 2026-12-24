@@ -56,3 +56,11 @@ test('every font file the page asks for is in the repository, with its licence',
   assert.ok(files.length > 0);
   for (const f of [...files, 'fonts/OFL.txt']) assert.ok(readFileSync(new URL(`../site/${f}`, import.meta.url)).length > 1000, f);
 });
+
+test('boxes over the map are not fully solid: a solid one leaves a mirrored copy of itself on the map', () => {
+  for (const box of ['.building-popup .maplibregl-popup-content', '.map-hint', '.fire-box', '.map-title', '.map-menu', '.map-button', '.syn-bar']) {
+    const at = css.indexOf(`\n${box} {`);
+    assert.ok(at >= 0, box);
+    assert.match(css.slice(at, css.indexOf('}', at)), /background: var\(--glass\)/, box);
+  }
+});

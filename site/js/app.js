@@ -34,6 +34,7 @@ import { MAP_LAYERS, layerPicture, fillKey, drawContours, drawPaths, fireThumbna
 import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
 import { renderResults, CLASS_COLOURS } from './results.js';
 import { fetchJson } from './net.js';
+import { createBuildingBox } from './building-box.js';
 import { TABS, isBuilt, placeOf, toolFor } from './tabs.js';
 import * as store from './storage.js';
 
@@ -114,6 +115,7 @@ function setLang(lang) {
   applyTranslations(document, state.t);
   $('lang').textContent = state.lang === 'en' ? 'PT' : 'EN';
   if (state.region) $('region-name').textContent = state.region.name[state.lang];
+  if (state.building) state.building.close(); // its texts are in the other language
   renderMapMenus();
   renderThemeButton();
   setPanel(panelIsOpen());
@@ -149,6 +151,7 @@ function showTab(tab, sub) {
   document.body.dataset.built = String(state.built);
   renderTabs();
   if (state.menus) state.menus.close();
+  if (state.building) state.building.close();
   if (!state.map) return;
   state.map.resize();
   if (state.weatherMaps) state.weatherMaps.setActive(state.tab === 'vigil');
@@ -176,14 +179,29 @@ function renderTabs() {
   $('unbuilt').hidden = state.built;
   $('unbuilt').textContent = state.built ? '' : state.t('tabs.unbuilt', { name: [state.t(`tabs.${state.tab}`), state.sub && state.t(`tabs.${state.tab}_${state.sub}`)].filter(Boolean).join(' / ') });
   if (focus) document.querySelector(`[data-place="${focus}"]`)?.focus();
-  $('map').classList.toggle('pointing', toolFor(state.tab) !== null); // the pointer is a cross where a plain click does something
+  $('map').classList.toggle('pointing', toolFor(state.tab) === 'ignition'); // the pointer is a cross where a plain click sets a point
 }
 
 function clickMap(ev, right) {
   if (state.menus.close()) return; // a click beside an open menu only closes it
   const tool = toolFor(state.tab, { right, touch: ev.originalEvent?.pointerType === 'touch' });
+  if (tool === 'thing' || tool === 'thing-or-weather') {
+    if (!state.building.open(ev) && tool === 'thing-or-weather') pickWeather(ev.lngLat);
+    return;
+  }
+  state.building.close();
   if (tool === 'weather') pickWeather(ev.lngLat);
   else if (tool === 'ignition') pickPoint(ev.lngLat);
+}
+
+/** In Vigil the pointer becomes a hand over a building. At most one look for each picture drawn. */
+function watchPointer(ev) {
+  if (state.looking) return;
+  state.looking = true;
+  requestAnimationFrame(() => {
+    state.looking = false;
+    $('map').classList.toggle('over-thing', state.tab === 'vigil' && !state.map.isMoving() && state.building.over(ev.point));
+  });
 }
 
 /** The sources of the data, the font and the program, in one place. */
@@ -269,6 +287,7 @@ function drawBasemap() {
 }
 
 function chooseBasemap(id, { save = true, note = '' } = {}) {
+  if (state.building) state.building.close(); // the building may not be drawn on the other map
   state.basemap = id;
   state.baseNote = note;
   if (save) store.save('basemap', id);
@@ -1740,6 +1759,11 @@ async function init() {
   state.map.addControl(new ml.ScaleControl({ unit: 'metric' }), 'bottom-right');
   state.view3d = createView3d(state.map, { source: 'terrain-3d', pitch: PITCH_3D });
   state.menus = createMenus([['base-button', 'base-menu'], ['layers-button', 'layers-menu'], ['syn-button', 'syn-picker']].map(([b, m]) => ({ button: $(b), menu: $(m) })));
+  state.building = createBuildingBox({
+    map: state.map, ml, t: () => state.t, lang: () => state.lang, colour: () => (schemeOf(state.basemap) === 'light' ? '#0a0a0a' : '#e8eef0'),
+  });
+  state.map.on('mousemove', watchPointer);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') state.building.close(); });
   state.map.on('click', (ev) => clickMap(ev, false));
   state.map.on('contextmenu', (ev) => clickMap(ev, true)); // not sent after the map was turned with the right button
   $('wx-close').addEventListener('click', closeWeather);

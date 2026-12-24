@@ -13,13 +13,14 @@ test('tabs: six, with Vigil and Ignis / Ignition built', () => {
   assert.deepEqual(TABS.ignis.filter((s) => isBuilt('ignis', s)), ['ignition']);
 });
 
-test('map clicks: right button or a tap for the weather in Vigil, left button for the ignition in Ignis, nothing elsewhere', () => {
-  assert.equal(toolFor('vigil'), null);
+test('map clicks: things and weather in Vigil, ignition and things in Ignis, nothing elsewhere', () => {
+  assert.equal(toolFor('vigil'), 'thing');
   assert.equal(toolFor('vigil', { right: true }), 'weather');
-  assert.equal(toolFor('vigil', { touch: true }), 'weather');
+  assert.equal(toolFor('vigil', { touch: true }), 'thing-or-weather');
   assert.equal(toolFor('ignis'), 'ignition');
   assert.equal(toolFor('ignis', { touch: true }), 'ignition');
-  assert.equal(toolFor('ignis', { right: true }), null);
+  assert.equal(toolFor('ignis', { right: true }), 'thing');
+  assert.equal(toolFor('vigil', { right: true, touch: true }), 'weather'); // a long press
   for (const tab of ['panorama', 'indicia', 'probatio', 'eyes', 'nope', undefined]) {
     for (const how of [undefined, { right: true }, { touch: true }]) assert.equal(toolFor(tab, how), null, String(tab));
   }
