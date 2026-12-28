@@ -7,7 +7,7 @@ Makes the two small files with the newest satellite hotspots of mainland Portuga
 node tools/hotspots/make.mjs     # writes hotspots.json and perimeters.json into sources/live (needs FIRMS_MAP_KEY)
 ```
 
-- `.github/workflows/hotspots.yml` runs it every hour, with the key from the repository's secrets, and puts the two files alone on the branch
+- `.github/workflows/hotspots.yml` is asked for four times an hour (GitHub delays or drops many scheduled runs; one an hour is enough), with the key from the repository's secrets, and puts the two files alone on the branch
   `data`. Each run replaces that branch, so it never grows. GitHub starts scheduled jobs only from the main branch, and may start them late.
 - Kept: VIIRS 375 m hotspots (NOAA-20 and NOAA-21) of the last 48 hours, of nominal or high confidence, in mainland Portugal or
   within 5 km of it. Left out, and counted in the file: low confidence, and groups of hotspots that all lie
