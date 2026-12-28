@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TILE_SIZE } from '../site/js/elevation.js';
-import { gridElevation, canvasIsFaithful, MAX_TILE_BYTES } from '../site/js/elevation-load.js';
+import { gridElevation, MAX_TILE_BYTES } from '../site/js/elevation-load.js';
 import { gridAround } from '../site/js/geo.js';
 
 const { corners } = gridAround(-8, 40, 20, 20, 30);
@@ -65,18 +65,4 @@ test('a tile that goes past the size limit is stopped before it has all arrived'
   const endless = () => new ReadableStream({ pull(c) { sent += 1; c.enqueue(new Uint8Array(500_000)); } });
   await assert.rejects(gridElevation({ ...grid, readPixels, fetchImpl: async () => new Response(endless()) }), (e) => e.code === 'TOO_LARGE');
   assert.ok(sent < 40);
-});
-
-test('a canvas that alters pixels is noticed', () => {
-  const canvas = (alter) => {
-    let stored;
-    const g = {
-      createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
-      putImageData: (img) => { stored = img.data.slice(); },
-      getImageData: () => { const data = stored.slice(); alter(data); return { data }; },
-    };
-    return { getContext: () => g };
-  };
-  assert.equal(canvasIsFaithful(canvas(() => {})), true);
-  assert.equal(canvasIsFaithful(canvas((d) => { d[4000] ^= 1; })), false);
 });

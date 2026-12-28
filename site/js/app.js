@@ -238,14 +238,15 @@ function openCredits() {
   const used = state.layers.filter((l) => l.status === 'checked');
   const lines = [...new Set(used.map((l) => l.licence.attribution))].map((text) => el('p', text));
   const link = (key, href) => { const p = el('p'), a = el('a', state.t(key)); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; p.append(a); return p; };
+  const about = el('p', `${state.t('app.simulation_warning')} · ${state.t('app.independent')} ${state.t('app.emergency')}`);
   const again = el('button', state.t('opening.again'));
   again.type = 'button';
   again.addEventListener('click', () => { $('credits').close(); state.opening.open(); });
-  $('credits-body').replaceChildren(
+  $('credits-body').replaceChildren(about,
     el('h3', state.t('credits.maps')), ...lines,
     el('h3', state.t('credits.fires')), el('p', state.t('credits.fires_text')), el('p', state.t('credits.hotspots_text')), link('credits.perimeters_link', 'https://github.com/soraimperial/argus/blob/main/PERIMETERS.md'), link('credits.hotspots_link', 'https://www.earthdata.nasa.gov/data/projects/lance/disclaimer'),
     el('h3', state.t('credits.weather')), el('p', state.t('credits.weather_text')), link('credits.data_link', 'https://github.com/soraimperial/argus/blob/main/DATA.md'),
-    el('h3', state.t('credits.program')), el('p', state.t('credits.program_text')), el('p', state.t('credits.contacts')), link('credits.code_link', 'https://github.com/soraimperial/argus'), el('p', state.t('credits.font')), again);
+    el('h3', state.t('credits.program')), el('p', state.t('credits.program_text')), el('p', state.t('sim.sample_note')), el('p', state.t('credits.contacts')), link('credits.code_link', 'https://github.com/soraimperial/argus'), el('p', state.t('credits.font')), again);
   $('credits').showModal();
 }
 
@@ -1209,7 +1210,7 @@ function coverText() {
   return c.fuel === null ? state.t('point.cover_no_fuel', { name: c.name }) : state.t('point.cover', { name: c.name, fuel: c.fuel });
 }
 
-/** Land cover where a fire started at the clicked point would begin: a class, 'outside', 'blocked' or 'error'. */
+/** Land cover where a fire started at the clicked point would begin: a class, 'outside' or 'error'. */
 async function showCover(lon, lat, signal) {
   if (!state.land) return;
   const hours = $('sim-hours').value, { cs } = GRIDS[hours];
@@ -1222,7 +1223,7 @@ async function showCover(lon, lat, signal) {
   } catch (err) {
     if (signal.aborted) return;
     console.warn(err);
-    cover = err.code === 'ALTERED' ? 'blocked' : 'error';
+    cover = 'error';
   }
   if (signal.aborted || $('sim-hours').value !== hours) return; // another point or duration since
   state.cover = cover;
@@ -1246,7 +1247,7 @@ async function showSlope(lon, lat, signal) {
   renderPointInfo();
 }
 
-/** Ground height at the clicked point: a number, 'none' (no data there), 'blocked' (browser) or 'error'. */
+/** Ground height at the clicked point: a number, 'none' (no data there) or 'error'. */
 async function showHeight(lon, lat, signal) {
   if (!state.terrain) return;
   let h;
@@ -1257,7 +1258,7 @@ async function showHeight(lon, lat, signal) {
   } catch (err) {
     if (signal.aborted) return;
     console.warn(err);
-    h = err.code === 'ALTERED' ? 'blocked' : 'error';
+    h = 'error';
   }
   if (signal.aborted) return;
   state.height = h;
@@ -1371,7 +1372,7 @@ async function runSimulation() {
   state.terrainCtrl = new AbortController();
   const { signal } = state.terrainCtrl;
   // Heights and land cover are fetched together; the first failure says which one is missing.
-  const failed = (key) => (err) => { err.messageKey = err.code === 'ALTERED' ? 'sim.terrain_altered' : key; throw err; };
+  const failed = (key) => (err) => { err.messageKey = key; throw err; };
   let terrain, land;
   try {
     [terrain, land] = await Promise.all([
@@ -1462,7 +1463,7 @@ function onWorkerMessage(e) {
   startFwi(state.result);
   setStatus(runNotes(state.result, state.t).join(' '));
   markStart();
-  Object.assign(state.box, { open: true, minimised: false });
+  Object.assign(state.box, { open: true, minimised: matchMedia('(max-width: 760px)').matches });
   renderResult();
   zoomToFire();
 }
@@ -1771,7 +1772,6 @@ async function init() {
   const fuelLayers = loaded.layers.filter((l) => l.variable === 'fuel' && l.status === 'checked');
   const landLayer = fuelLayers.find((l) => l.id !== irrigatedId) || null;
   const wetLayer = fuelLayers.find((l) => l.id === irrigatedId) || null;
-  $('terrain-credit').textContent = [state.terrain, landLayer, wetLayer].filter(Boolean).map((l) => l.licence.attribution).join(' ');
 
   try {
     const [pt, sc] = await Promise.all([DATA.portugalFuels, DATA.scenarios].map((u) => fetchJson(u, { timeoutMs: 10000 })));

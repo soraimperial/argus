@@ -1,43 +1,11 @@
 // Fetches the elevation tiles a grid needs and turns them into cell heights (elevation.js). The fetch and the picture
 // reading can be replaced, so the handling of errors is tested without a browser.
-import { TILE_SIZE, decodeTerrarium, tileUrl, tilesFor, sampleElevation } from './elevation.js';
+import { decodeTerrarium, tileUrl, tilesFor, sampleElevation } from './elevation.js';
 import { NetError } from './net.js';
+import { readPixels as filePixels } from './picture-reader.js';
 
 export const MAX_TILE_BYTES = 2_000_000;
 export const CACHE_TILES = 64; // about 1 MB of memory each
-
-/**
- * True if pixels written to the canvas are read back unchanged. Some browsers alter what a page reads from a canvas,
- * to hinder fingerprinting; heights read that way would be wrong with nothing to show it.
- */
-export function canvasIsFaithful(canvas) {
-  canvas.width = TILE_SIZE; canvas.height = TILE_SIZE;
-  const g = canvas.getContext('2d', { willReadFrequently: true });
-  const sent = g.createImageData(TILE_SIZE, TILE_SIZE);
-  for (let i = 0; i < sent.data.length; i += 4) {
-    const p = i / 4;
-    sent.data.set([p & 255, (p >> 8) & 255, (p * 7) & 255, 255], i);
-  }
-  g.putImageData(sent, 0, 0);
-  const got = g.getImageData(0, 0, TILE_SIZE, TILE_SIZE).data;
-  return got.length === sent.data.length && sent.data.every((v, i) => got[i] === v);
-}
-
-let faithful; // tested once, on the first tile
-
-/** Pixels of a picture, exactly as stored: no colour conversion and no alpha premultiplying (browser only). */
-export async function browserReadPixels(blob) {
-  if (faithful === undefined) faithful = canvasIsFaithful(document.createElement('canvas'));
-  if (!faithful) throw new NetError('ALTERED', 'this browser changes what is read from a canvas');
-  const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-  try {
-    const canvas = document.createElement('canvas');
-    canvas.width = bmp.width; canvas.height = bmp.height;
-    const g = canvas.getContext('2d', { willReadFrequently: true });
-    g.drawImage(bmp, 0, 0);
-    return g.getImageData(0, 0, bmp.width, bmp.height).data;
-  } finally { bmp.close(); }
-}
 
 // The answer as a Blob, stopping the download as soon as it passes the size limit.
 export async function readCapped(res, ctrl, maxBytes = MAX_TILE_BYTES) {
@@ -110,7 +78,7 @@ function cachedTile(url, cache, options) {
  * cache: a Map kept by the caller, so a second run over the same area asks the server nothing.
  */
 export async function gridElevation({ template, corners, nx, ny, z, signal, cache = new Map(), timeoutMs = 20000,
-  fetchImpl = globalThis.fetch, readPixels = browserReadPixels }) {
+  fetchImpl = globalThis.fetch, readPixels = filePixels }) {
   const list = tilesFor(corners, nx, ny, z);
   const tiles = new Map();
   await Promise.all(list.map(async (t) => {

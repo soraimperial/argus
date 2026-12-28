@@ -1,0 +1,85 @@
+{
+  "about": "RGBA pixels of each picture as decoded by Pillow 13 (libwebp, libpng); the pictures are made up",
+  "pictures": {
+    "ground.webp": {
+      "width": 160,
+      "height": 160,
+      "sha256": "e8380310605ea489e015837b801b662e27c235c50138eba9a43a711e69713234"
+    },
+    "smooth1006.webp": {
+      "width": 131,
+      "height": 97,
+      "sha256": "cc2730db6980b1e7ea81232af92b7dc046b43544ce122782fc6bcfbfdf186acc"
+    },
+    "smooth00.webp": {
+      "width": 131,
+      "height": 97,
+      "sha256": "cc2730db6980b1e7ea81232af92b7dc046b43544ce122782fc6bcfbfdf186acc"
+    },
+    "noise00.webp": {
+      "width": 53,
+      "height": 37,
+      "sha256": "59352f6542aa5456e3ea58bc535c8a7a91669f5c0cf6836142e1786260c19b7e"
+    },
+    "pal2.webp": {
+      "width": 67,
+      "height": 41,
+      "sha256": "5c53f711af3c884040b1df04ded2395ba86ccd3f4b3069c3085b9b6ff465a55e"
+    },
+    "pal4.webp": {
+      "width": 67,
+      "height": 41,
+      "sha256": "8db092deeee68457a88239200ead747ac1d574a990f30a2e69a848bb65057dff"
+    },
+    "pal16.webp": {
+      "width": 67,
+      "height": 41,
+      "sha256": "10f905e5f6bd55f9607e294b9b54487277693cf541f84cf3081832ae194ff029"
+    },
+    "pal200.webp": {
+      "width": 67,
+      "height": 41,
+      "sha256": "b1a2f9e21c10dfe8d75709a658561cd428e3e270d4fa6f06b87d52f6de280e50"
+    },
+    "one.webp": {
+      "width": 1,
+      "height": 1,
+      "sha256": "b451d8a7cc6defde9cb05a0bdc0b13e9c01860479d86fce7db4d093e0793b349"
+    },
+    "row.webp": {
+      "width": 131,
+      "height": 1,
+      "sha256": "c4ccd262fd5f2182be41d5bca26e3edfb80838ee286cec93e9dc2ed1ce774dbd"
+    },
+    "rgba.png": {
+      "width": 131,
+      "height": 97,
+      "sha256": "cc2730db6980b1e7ea81232af92b7dc046b43544ce122782fc6bcfbfdf186acc"
+    },
+    "rgb.png": {
+      "width": 131,
+      "height": 97,
+      "sha256": "6b3a3a391755c2a8e8c64477a853dd6f75830862e0776497f5d4d10ce78362ea"
+    },
+    "grey.png": {
+      "width": 131,
+      "height": 97,
+      "sha256": "41bf3fa6265f4e06aff6c05622dd8a504e709c170452c6c9a272d66cd63f5aa0"
+    },
+    "la.png": {
+      "width": 131,
+      "height": 97,
+      "sha256": "8836fa5cd255c5708564f01b07dd4cfc13edeaec9f041f2e161d5ffc4b5ba053"
+    },
+    "bit.png": {
+      "width": 131,
+      "height": 97,
+      "sha256": "9ae72e94fd28130832ffcfe5cfa5252e1d3d16a10e607ce064e1d4be6894c9e3"
+    },
+    "palt9.png": {
+      "width": 67,
+      "height": 41,
+      "sha256": "fc20dde3be711509963bd1d40a3ec3c1653e4bd984d93b07e4c1881a6efa76b0"
+    }
+  }
+}

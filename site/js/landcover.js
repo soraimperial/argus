@@ -2,7 +2,8 @@
 // legend colour of its class (crosswalk file, see docs/FORMATS.md). The fetch and the picture reading can be replaced,
 // so everything is tested without a browser.
 import { maskIrrigated, withIrrigated } from './irrigation.js';
-import { browserReadPixels, readCapped } from './elevation-load.js';
+import { readCapped } from './elevation-load.js';
+import { readPixels as filePixels } from './picture-reader.js';
 import { NetError } from './net.js';
 
 export const PIXEL_M = 30; // ask for pixels no larger than this, where MAX_PIXELS allows
@@ -159,7 +160,7 @@ async function fetchPicture(url, { fetchImpl, signal, timeoutMs }) {
  * the end of crosswalk.classes, those of withIrrigated(). If that map fails, noIrrigation is true and nothing changes.
  */
 export async function gridLandcover({ url, crosswalk, irrigated, corners, nx, ny, cs, signal, timeoutMs = 20000,
-  fetchImpl = globalThis.fetch, readPixels = browserReadPixels }) {
+  fetchImpl = globalThis.fetch, readPixels = filePixels }) {
   const n = pixelsPerCell(nx, ny, cs);
   const picture = async (address) => readPixels(await fetchPicture(address, { fetchImpl, signal, timeoutMs }));
   const [rgba, wet] = await Promise.all([

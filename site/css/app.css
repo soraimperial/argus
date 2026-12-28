@@ -313,19 +313,41 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .legend .sw { width: 18px; height: 12px; }
 table.compact .sw { display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
 .legend .lab { margin: 0 6px 0 2px; color: var(--muted); }
-@media (max-width: 760px) {
-  .layout { flex-direction: column-reverse; }
-  .panel { width: auto; border-right: 0; border-top: 1px solid var(--line); max-height: 50vh; }
-  .panel-toggle { width: 100%; height: 26px; border-right: 0; border-top: 1px solid var(--line); }
-  .panel-toggle span { transform: rotate(-90deg); } body[data-panel="closed"] .panel-toggle span { transform: rotate(90deg); }
-  .map-area { min-height: 50vh; }
-  .map { min-height: 50vh; }
-  #region-name { display: none; }
-  .top { flex-wrap: wrap; }
+.foot .short { display: none; }
+@media screen and (max-width: 760px), screen and (max-height: 480px) { /* one line; the whole text is in the opening screen and the credits */
+  .foot { flex-wrap: nowrap; padding: 2px 10px 2px 8px; font-size: 12px; }
+  .foot [role="note"] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .foot button { flex: none; }
+  .foot .long { display: none; } .foot .short { display: inline; }
+}
+/* Phone: the map on top, the panel under it with its own scroll, and nothing of the page outside the screen. */
+@media screen and (max-width: 760px) {
+  html, body { height: 100dvh; overflow: hidden; }
+  .top { flex-wrap: wrap; gap: 4px 8px; padding: 6px 10px 0; }
   .top .tabs { order: 1; width: 100%; margin-left: 0; }
+  .top button { padding: 4px 8px; font-size: 13px; }
+  .tabs { scrollbar-width: none; } .tabs::-webkit-scrollbar { display: none; }
+  .subbar { flex-wrap: nowrap; gap: 8px; min-height: 0; padding: 0 10px; }
+  .subbar .tabs { flex: 1; min-width: 0; } .subbar .views { flex: none; padding: 3px 0; }
+  .subbar .tabs button { padding: 6px 8px; }
+  #tab-about, #region-name, .subbar .grow { display: none; }
+  .layout { flex-direction: column-reverse; }
+  .map-area { min-height: 0; }
+  .map { min-height: 0; }
+  .panel { flex: none; width: auto; height: 42%; border-right: 0; border-top: 1px solid var(--line); padding: 2px 12px 0; }
+  body[data-tab="ignis"] .panel { height: 48%; }
+  .panel-toggle { width: 100%; height: 28px; border-right: 0; border-top: 1px solid var(--line); }
+  .panel-toggle span { transform: rotate(-90deg); } body[data-panel="closed"] .panel-toggle span { transform: rotate(90deg); }
+  /* Run, and what it answers, stay in view while the settings scroll. */
+  .run-bar { position: sticky; bottom: 0; z-index: 2; margin: 0 -12px; padding: 6px 12px; background: var(--panel); border-top: 1px solid var(--line); }
+  .run-bar .row { margin: 0; } .run-bar .status { min-height: 0; margin: 4px 0 0; } .run-bar .status:empty { display: none; }
+  .run-bar button { min-height: 40px; padding: 6px 22px; }
+  /* The weather of a point takes the whole place of the map and the panel. */
+  .wx-dock, .wx-dock.wide { position: absolute; inset: 0; z-index: 6; width: auto; border-left: 0; }
+  #wx-wide { display: none; }
+  body[data-tab="vigil"] .layout:has(#wx-dock:not([hidden])) > :is(.panel, .panel-toggle) { display: none; }
   .map-hint { left: 50%; }
   .box-show { top: 58px; left: 12px; }
-  .top button { padding: 4px 8px; font-size: 13px; }
 }
 .modes { display: flex; gap: 14px; align-items: center; border: 0; padding: 0; margin: 6px 0; }
 .modes legend { float: left; padding: 0 10px 0 0; color: var(--muted); }
