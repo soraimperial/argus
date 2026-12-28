@@ -1,21 +1,24 @@
 // Page helpers for a Rothermel run: the lists the controls offer, the job sent to the worker, and the numbers read
 // back from the arrival times. No page code here, so each part is tested on its own (SPREAD_MODEL.md, sections 9 and 11).
 import { loadFuelModels } from './fuels.js';
-import { loadMoistureScenarios, scenarioMoisture } from './moisture.js';
+import { loadMoistureScenarios, loadMoistureTables, scenarioMoisture } from './moisture.js';
+import { moistureFromWeather, RAIN } from './moisture-hourly.js';
 import { slopeAspect } from './terrain.js';
 
 export const MODES = Object.freeze(['reference', 'argus']);
 export const HOURS = Object.freeze([3, 6, 12, 24]);
+export const FROM_WEATHER = 'weather'; // dead fuel moisture worked out from the forecast, instead of a scenario
 const FAR = 1e8; // arrival times from the engine: 1e9 = never
 
 function invalid(msg) { throw new RangeError(msg); }
 
 /**
  * Checks the three data files and returns what the controls offer.
- * fuelFiles: [{ group: 'portugal', file, variant }, { group: 'scott-burgan', file }]; scenarios: the moisture scenario file.
+ * fuelFiles: [{ group: 'portugal', file, variant }, { group: 'scott-burgan', file }]; scenarios: the moisture scenario file;
+ * tables: the Rothermel moisture tables (without them, moisture from the weather is not offered).
  * Every file is checked whole; a bad one stops the page with a message naming the problem.
  */
-export function loadChoices(fuelFiles, scenariosFile) {
+export function loadChoices(fuelFiles, scenariosFile, tablesFile) {
   if (!Array.isArray(fuelFiles) || fuelFiles.length < 1) invalid('no fuel model files');
   const fuels = [];
   const seen = new Set();
@@ -30,7 +33,7 @@ export function loadChoices(fuelFiles, scenariosFile) {
     }
   }
   const scenarios = loadMoistureScenarios(scenariosFile);
-  return { fuels, scenarios };
+  return { fuels, scenarios, tables: tablesFile === undefined ? null : loadMoistureTables(tablesFile) };
 }
 
 /** The moisture values a pair of scenarios stands for, in percent, for showing next to the menus. */
@@ -101,16 +104,37 @@ function fuelFromLandcover({ cls, classes, group }, choices, noData, start) {
   return { models, fuel, noTrees };
 }
 
+// Moisture from the forecast, cell by cell. A forecast without the rain or cloud it needs is refused with its own code: neither is guessed.
+function weatherMoisture({ choice, choices, grid, weather, startIndex, place }, Z, ground) {
+  if (!choices.tables) invalid('the moisture tables are not loaded');
+  const { herb, woody } = scenarioMoisture(choices.scenarios, 'D2', choice.live);
+  const forest = ground.noTrees.map((none) => 1 - none);
+  const known = (list, from, to) => Array.isArray(list) && from >= 0 && list.length >= to && list.slice(from, to).every((v) => typeof v === 'number');
+  const argus = choice.mode === 'argus';
+  const enough = argus
+    ? !forest.some((f, i) => f === 1 && ground.fuel[i] > 0) || (startIndex >= RAIN.historyHours && known(weather.rain, 0, startIndex + choice.hours))
+    : known(weather.cloud, startIndex, startIndex + 1);
+  if (!enough) {
+    const err = new RangeError(argus ? 'the forecast has no complete rain record for the days before the fire' : 'the forecast has no cloud cover for the first hour');
+    err.code = 'NO_MOISTURE_WEATHER';
+    throw err;
+  }
+  return moistureFromWeather({ mode: choice.mode, tables: choices.tables, place, weather, start: startIndex, hours: choice.hours, grid, Z,
+    stationM: weather.elevation ?? null, fuel: ground.fuel, forest, live: { herb, woody } });
+}
+
 /**
  * The job for the worker's `rothermel` kind.
  *   choice: { mode, fuelId, dead, live, hours, noTrees (true: no trees over the fuel; some models have a second wind adjustment for that) }; choices: from loadChoices; grid: { nx, ny, cs, centreCell };
  *   terrain: { Z, noData } from gridElevation; a cell with no height cannot burn.
  *   weather: parseForecast result; startIndex: first forecast hour of the run.
+ *   choice.dead: D1 to D4, or FROM_WEATHER: then place { latitude, longitude } is needed, and the forecast must hold the days before the run.
  *   landcover: optional { cls (from gridLandcover), classes (of the crosswalk), group (fuel file group of its models) }.
  *   With it, fuel and tree cover come from the map, and choice.fuelId and choice.noTrees are not used.
+ * moistureNotes: what the page must tell about moisture from the weather (moisture-hourly.js), or null with a scenario.
  * The month is the UTC month of the first hour. Reference mode takes the first hour of weather only (the engine does that).
  */
-export function buildJob({ choice, choices, grid, terrain, weather, startIndex, landcover }) {
+export function buildJob({ choice, choices, grid, terrain, weather, startIndex, landcover, place }) {
   if (!choice || !MODES.includes(choice.mode)) invalid('mode must be reference or argus');
   if (!HOURS.includes(choice.hours)) invalid(`hours must be one of ${HOURS.join(', ')}`);
   if (!grid || !(grid.nx >= 1) || !(grid.ny >= 1) || !(grid.cs > 0) || !Array.isArray(grid.centreCell)) invalid('grid is not valid');
@@ -123,16 +147,21 @@ export function buildJob({ choice, choices, grid, terrain, weather, startIndex, 
   const end = startIndex + choice.hours;
   const [cx, cy] = grid.centreCell;
   const ground = landcover ? fuelFromLandcover(landcover, choices, terrain.noData, cy * grid.nx + cx) : oneFuel(choice, choices, terrain.noData);
+  const Z = fillGaps(terrain.Z, terrain.noData, grid.nx, grid.ny);
+  const { moisture, notes } = choice.dead === FROM_WEATHER
+    ? weatherMoisture({ choice, choices, grid, weather, startIndex, place }, Z, ground)
+    : { moisture: scenarioMoisture(choices.scenarios, choice.dead, choice.live), notes: null };
   return {
     mode: choice.mode,
     models: ground.models,
     nx: grid.nx, ny: grid.ny, cs: grid.cs,
-    Z: fillGaps(terrain.Z, terrain.noData, grid.nx, grid.ny),
+    Z,
     fuel: ground.fuel,
     noTrees: ground.noTrees,
     src: [grid.centreCell],
     weather: { wind10Kmh: weather.speed.slice(startIndex, end), windFromDeg: weather.wdir.slice(startIndex, end) },
-    moisture: scenarioMoisture(choices.scenarios, choice.dead, choice.live),
+    moisture,
+    moistureNotes: notes,
     month,
     minutes: choice.hours * 60,
   };

@@ -22,7 +22,7 @@ This document is about simulated fires. The outlines of real fires drawn from sa
 > | Grid growth with Rothermel behaviour in every cell, both modes (9, 11) | Built and used by the web page |
 > | Behaviour, intensity classes, head, flanks and back, size and shape of a simulated fire (8) | Built and used by the web page |
 > | Dead fuel moisture estimates against measurements (4.7) | Tested: pine and eucalyptus leaves in Portugal, grass in Spain, shrubs in the United Kingdom, day and night in Hawaii; rain term for forest litter calibrated in Portugal and confirmed in Australia |
-> | Moisture in grid runs (4, 11) | The web page offers the standard scenarios only, constant in time. The hourly estimate by cell (4.5) is built and tested in the engine; it is not yet connected to the page |
+> | Moisture in grid runs (4, 11) | The web page offers the standard scenarios only, constant in time. The hourly estimate by cell (4.5) is built and tested in the engine and in the simulation job; it is not yet offered on the page |
 > | Model details listed with each result (11) | Planned; results are labelled with the mode |
 > | Stencil error against the analytic ellipse (C1, 12.2) | Measured for 16 and 32 steps |
 > | Fire Weather Index, FWI2025 (4.6): calculation and browser-saved weather history | Built; checked against the official sample season. Shown on the results page as the run's class |
@@ -779,7 +779,7 @@ conditions (Finney 2006, p. 213). In **Argus mode** the dead fuel moisture is co
 cell and each forecast hour, with the parts listed in Table 4.7-10:
 
 - *Forest*, in percent, between 1 and 35: $M = M_{\text{tables, shaded}} + 7.54 \ln(1 + R)$, with $R$ the rain remembered (4.7.9). The rain of at least the
-  120 hours before the run is needed. From 20:00 to 07:59 solar time the table value is not allowed below that of the last daytime hour, unless the vapour pressure deficit is higher than
+  120 hours before the run is needed; if an hour is missing, the estimate is refused and the moisture must be entered. From 20:00 to 07:59 solar time the table value is not allowed below that of the last daytime hour, unless the vapour pressure deficit is higher than
   it was then.
 - *Shrubland and grassland*, in percent, between 1 and 35: MK5 (4.7.3), with the temperature and humidity of the hour. Below 0 °C the value at 0 °C is used, because the equation has no
   meaning near −6 °C.
@@ -1754,7 +1754,8 @@ the conditions of the hour in which fire reaches the start of the segment (secti
 
 **Which forecast drives the run.** The hourly wind (speed and direction at 10 m), temperature and relative
 humidity come from one weather model of the user's choice, through the Open-Meteo Forecast API: DWD ICON
-(default), ECMWF IFS 0.25° or NCEP GFS. The run never blends models. The Fire Weather Index shown with the results is
+(default), ECMWF IFS 0.25° or NCEP GFS. The same request brings the hourly rain and cloud cover and the five days before today, which the
+fuel moisture needs (4.5). The run never blends models. The Fire Weather Index shown with the results is
 calculated from the same model.
 
 The API's own default, "best match", is a rule by location (not an average of models): regional models are

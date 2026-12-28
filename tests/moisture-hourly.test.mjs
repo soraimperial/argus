@@ -82,7 +82,7 @@ test('Argus mode: shrubs and grass take MK5, forest takes the tables, each hour,
     assert.equal(list.length, 24);
     for (const m of list) { near(m.h10 - m.h1, 0.01); near(m.h100 - m.h1, 0.02); assert.equal(m.herb, 0.6); assert.equal(m.woody, 0.9); }
   }
-  assert.deepEqual(r.notes, { farCells: 0, noStation: false, atLeast: false });
+  assert.deepEqual(r.notes, { wetOpen: false, farCells: 0, noStation: false, atLeast: false });
   // Rain changes forest only.
   const w2 = week(); w2.rain[125] = 6;
   const wet = moistureFromWeather(run({ forest, weather: w2 }));

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { parseForecast, forecastUrl, currentHourIndex, cleanWeatherModel, WEATHER_MODELS, DEFAULT_WEATHER_MODEL } from '../site/js/weather.js';
+import { parseForecast, forecastUrl, currentHourIndex, cleanWeatherModel, PAST_DAYS, WEATHER_MODELS, DEFAULT_WEATHER_MODEL } from '../site/js/weather.js';
 import { makeT, compass } from '../site/js/i18n.js';
 import { gridAround } from '../site/js/geo.js';
 import { arrivalPixels, probabilityPixels, rampColour } from '../site/js/render.js';
@@ -238,4 +238,21 @@ test('outside the map: a broken outline file is refused', () => {
 test('outside the map: the Portuguese jokes are European Portuguese, addressed with "tu"', () => {
   const { sim } = JSON.parse(readFileSync(new URL('../site/locales/pt.json', import.meta.url), 'utf8'));
   for (const line of [sim.outside_country, sim.outside_sea]) assert.match(line, /^Porque é que estás /);
+});
+
+test('weather: rain and cloud come with the past days, a missing hour stays missing and does not stop the forecast', () => {
+  const p = new URL(forecastUrl(38.7, -9.1)).searchParams;
+  assert.equal(p.get('past_days'), '5'); assert.equal(p.get('forecast_days'), '3'); assert.equal(PAST_DAYS, 5);
+  for (const v of ['precipitation', 'cloud_cover', 'temperature_2m']) assert.ok(p.get('hourly').split(',').includes(v), v);
+  const w = parseForecast(hourly(5, { precipitation: [0, 1.5, null, -1, 'x'], cloud_cover: [0, 100, 101, null, 50] }));
+  assert.deepEqual(w.rain, [0, 1.5, null, null, null]);
+  assert.deepEqual(w.cloud, [0, 100, null, null, 50]);
+  assert.equal(w.filled, 0);
+  for (const bad of [undefined, null, [1], 'rain']) assert.deepEqual(parseForecast(hourly(3, { precipitation: bad })).rain, [null, null, null]);
+});
+
+test('weather: the limit on missing hours does not loosen because past days were added', () => {
+  const holes = (n) => ({ wind_speed_10m: Array.from({ length: 192 }, (_, i) => (i >= 192 - n ? null : 20)) });
+  assert.equal(parseForecast(hourly(192, holes(14))).filled, 14);
+  assert.throws(() => parseForecast(hourly(192, holes(15))), /missing hours/);
 });

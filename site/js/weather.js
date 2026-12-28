@@ -3,6 +3,10 @@ import { fetchJson } from './net.js';
 
 const BASE = 'https://api.open-meteo.com/v1/forecast';
 const VARS = ['wind_speed_10m', 'wind_direction_10m', 'relative_humidity_2m', 'temperature_2m'];
+// Only the fuel moisture needs these two: a missing value stays missing and never stops the forecast.
+const MOISTURE_VARS = ['precipitation', 'cloud_cover'];
+// Days before today in the request: the fuel moisture remembers the rain of the last 120 hours (SPREAD_MODEL.md, 4.7.9).
+export const PAST_DAYS = 5;
 
 // The models a run can be driven by (the same three as in the weather dock). ICON is the default: for mainland Portugal it is what
 // Open-Meteo's own "best match" uses (ICON EU, then ICON global; checked 2026-12-22 at four places, 4 variables, 10 days).
@@ -20,19 +24,21 @@ export function forecastUrl(lat, lon, days = 3, model = DEFAULT_WEATHER_MODEL) {
   const u = new URL(BASE);
   u.searchParams.set('latitude', lat.toFixed(4));
   u.searchParams.set('longitude', lon.toFixed(4));
-  u.searchParams.set('hourly', VARS.join(','));
+  u.searchParams.set('hourly', [...VARS, ...MOISTURE_VARS].join(','));
   u.searchParams.set('models', model);
   u.searchParams.set('wind_speed_unit', 'kmh');
   u.searchParams.set('timeformat', 'unixtime');
   u.searchParams.set('timezone', 'GMT');
   u.searchParams.set('forecast_days', String(days));
+  u.searchParams.set('past_days', String(PAST_DAYS));
   return u.href;
 }
 
 /**
  * Checks an Open-Meteo answer and returns clean arrays. Hours with a missing value are filled
- * from the nearest good hour; more than 20% missing is refused.
- * Returns { time (ms), speed (km/h), wdir (deg, from), rh (%), temp (°C), elevation (m or null), filled }.
+ * from the nearest good hour; more than 20% missing (counted on 3 days at most) is refused.
+ * Returns { time (ms), speed (km/h), wdir (deg, from), rh (%), temp (°C), elevation (m or null), filled,
+ *   rain (mm in the hour before each time), cloud (%) }. In rain and cloud a missing hour is null: rain is never guessed.
  */
 export function parseForecast(json) {
   const h = json && json.hourly;
@@ -46,7 +52,7 @@ export function parseForecast(json) {
     const [lo, hi] = ranges[v];
     const raw = h[v].map((x) => (typeof x === 'number' && x >= lo && x <= hi ? x : null));
     const good = raw.map((x, i) => (x === null ? -1 : i)).filter((i) => i >= 0);
-    if (good.length < n * 0.8) throw new Error(`too many missing hours in ${v}`);
+    if (n - good.length > 0.2 * Math.min(n, 72)) throw new Error(`too many missing hours in ${v}`);
     clean[v] = raw.map((x, i) => {
       if (x !== null) return x;
       filled++;
@@ -55,6 +61,10 @@ export function parseForecast(json) {
       return raw[best];
     });
   }
+  const orNull = (v, lo, hi) => Array.from({ length: n }, (_, i) => {
+    const x = Array.isArray(h[v]) && h[v].length === n ? h[v][i] : null;
+    return typeof x === 'number' && x >= lo && x <= hi ? x : null;
+  });
   const time = h.time.map((t) => {
     if (!Number.isFinite(t)) throw new Error('weather answer has a bad time');
     return t * 1000;
@@ -63,7 +73,8 @@ export function parseForecast(json) {
   const e = json.elevation;
   const elevation = typeof e === 'number' && e >= -500 && e <= 9000 ? e : null;
   return { time, speed: clean.wind_speed_10m, wdir: clean.wind_direction_10m, rh: clean.relative_humidity_2m,
-    temp: clean.temperature_2m, elevation, filled };
+    temp: clean.temperature_2m, elevation, filled,
+    rain: orNull('precipitation', 0, 500), cloud: orNull('cloud_cover', 0, 100) };
 }
 
 /** Index of the hour that contains `now` (ms), or -1 if the forecast does not cover it. */

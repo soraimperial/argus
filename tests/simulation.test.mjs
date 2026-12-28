@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds, pointSlope, HOURS } from '../site/js/simulation.js';
+import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds, pointSlope, HOURS, FROM_WEATHER } from '../site/js/simulation.js';
 import { simulateRothermel } from '../site/js/engine.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url)));
@@ -184,4 +184,63 @@ test('land cover: a fire cannot start where nothing burns, and bad input is refu
 
 test('land cover: every burnable class of the COS2025 crosswalk has a loaded model', () => {
   for (const c of classes.filter((k) => k.fuel !== null)) assert.equal(mapped(cover(c.code)).models[0].code, c.fuel, c.code);
+});
+
+// Moisture from the weather: eight days of forecast, the run starting at 13:00 of the sixth day.
+const withTables = loadChoices(files(), scenarios(), read('tables/rothermel-1983-fine-dead-moisture.json'));
+const D0 = Date.UTC(2026, 6, 10);
+const eight = (over = {}) => ({ time: Array.from({ length: 192 }, (_, i) => D0 + i * 3600e3), speed: Array(192).fill(15), wdir: Array(192).fill(270),
+  temp: Array(192).fill(30), rh: Array(192).fill(30), rain: Array(192).fill(0), cloud: Array(192).fill(0), elevation: 0, ...over });
+const fromWeather = (over = {}, c = {}) => buildJob({ choice: { ...choice, mode: 'argus', dead: FROM_WEATHER, ...c }, choices: withTables, grid, terrain, weather: eight(),
+  startIndex: 133, place: { latitude: 40, longitude: -8 }, ...over });
+const dead1 = (job, i = 0) => job.moisture.series[job.moisture.classOf[i]][0].h1 * 100;
+
+test('job: moisture from the weather, open ground and forest, runs in both modes and keeps the live scenario', () => {
+  const open = fromWeather({}, { noTrees: true }), forest = fromWeather({}, { noTrees: false });
+  assert.ok(Math.abs(dead1(open) - ((97.7 + 4.06 * 30) / 36 - 0.00854 * 30)) < 1e-9);
+  assert.ok(dead1(forest) > dead1(open));
+  assert.equal(open.moisture.series[0].length, 3);
+  assert.deepEqual([open.moisture.series[0][0].herb, open.moisture.series[0][0].woody], [0.6, 0.9]);
+  assert.deepEqual(open.moistureNotes, { wetOpen: false, farCells: 0, noStation: false, atLeast: false });
+  const reference = fromWeather({}, { mode: 'reference' });
+  assert.equal(reference.moisture.series[0].length, 1);
+  for (const job of [open, forest, reference]) assert.ok(simulateRothermel(job).some((t) => t > 0 && t < 1e9));
+  const scenario = buildJob({ choice, choices, grid, terrain, weather, startIndex: 0 });
+  assert.equal(scenario.moistureNotes, null);
+  assert.equal(scenario.moisture.h1, 0.06);
+});
+
+test('job: rain in the days before moistens the forest and gives a warning for shrubs and grass', () => {
+  const rain = Array(192).fill(0); rain[110] = 4;
+  const wet = eight({ rain });
+  assert.ok(dead1(fromWeather({ weather: wet })) > dead1(fromWeather()) + 5);
+  assert.equal(fromWeather({ weather: wet }).moistureNotes.wetOpen, false, 'no open ground');
+  assert.equal(fromWeather({ weather: wet }, { noTrees: true }).moistureNotes.wetOpen, true);
+  const old = Array(192).fill(0); old[60] = 4; // more than 48 hours before
+  assert.equal(fromWeather({ weather: eight({ rain: old }) }, { noTrees: true }).moistureNotes.wetOpen, false);
+  const during = Array(192).fill(0); during[135] = 1; // in the last hour of the run
+  assert.equal(fromWeather({ weather: eight({ rain: during }) }, { noTrees: true }).moistureNotes.wetOpen, true);
+  assert.equal(fromWeather({ weather: eight({ rain: undefined }) }, { noTrees: true }).moistureNotes.wetOpen, null, 'unknown is said, not guessed');
+});
+
+test('job: land cover decides which cells take the forest reading', () => {
+  const classes = [{ fuel: 'M-PIN', trees: 'forest' }, { fuel: 'V-MAa', trees: 'sparse' }];
+  const cls = Int16Array.from({ length: 961 }, (_, i) => (i % 31 < 16 ? 0 : 1));
+  const job = fromWeather({ landcover: { cls, classes, group: 'portugal' } });
+  assert.equal(job.moisture.series.length, 2);
+  assert.ok(dead1(job, 0) > dead1(job, 30));
+});
+
+test('job: weather without the rain or cloud it needs is refused with its own code, never guessed', () => {
+  const refused = (over, c) => assert.throws(() => fromWeather(over, c), (e) => e.code === 'NO_MOISTURE_WEATHER');
+  const hole = Array(192).fill(0); hole[90] = null;
+  refused({ weather: eight({ rain: hole }) });
+  refused({ weather: eight({ rain: undefined }) });
+  refused({ startIndex: 100 });
+  refused({ weather: eight({ cloud: Array(192).fill(null) }) }, { mode: 'reference' });
+  assert.doesNotThrow(() => fromWeather({ weather: eight({ rain: hole }) }, { noTrees: true }), 'open ground does not use the rain');
+  assert.throws(() => fromWeather({ choices }), /tables are not loaded/);
+  assert.throws(() => fromWeather({ place: undefined }), /place/);
+  assert.throws(() => fromWeather({}, { live: 'L9' }), /live/);
+  assert.throws(() => loadChoices(files(), scenarios(), { format: 'other' }));
 });

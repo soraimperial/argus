@@ -15,6 +15,8 @@ const LEVEL_M = 1000 * 0.3048;
 export const RAIN = Object.freeze({ gain: 7.54, memoryHours: 24, historyHours: 120 });
 // Range of the measurements the estimates were tested on: above about 35 % fuel holds free water.
 export const PERCENT = Object.freeze({ min: 1, max: 35 });
+// Rain after which MK5 was found too dry (4.7.11).
+const WET_MM = 1, WET_HOURS = 48;
 const clamp = (v) => Math.min(PERCENT.max, Math.max(PERCENT.min, v));
 
 const number = (v, name, lo, hi) => { if (typeof v !== 'number' || !(v >= lo && v <= hi)) invalid(`${name} must be a number from ${lo} to ${hi}`); return v; };
@@ -44,6 +46,14 @@ export function rainMemory(rain) {
 
 /** Points of moisture added in forest for the rain remembered. */
 export const rainTerm = (mm) => RAIN.gain * Math.log(1 + number(mm, 'rain remembered', 0, 1e5));
+
+// True if 48 hours up to any hour of the run hold WET_MM of rain or more; null if an hour of rain is missing.
+function recentRain(rain, start, end) {
+  const from = start - WET_HOURS + 1;
+  if (!Array.isArray(rain) || from < 0 || !rain.slice(from, end).every((mm) => typeof mm === 'number' && mm >= 0)) return null;
+  for (let i = start; i < end; i++) if (rain.slice(i - WET_HOURS + 1, i + 1).reduce((a, b) => a + b, 0) >= WET_MM - 1e-9) return true;
+  return false;
+}
 
 function checkWeather(w, withRain) {
   if (w === null || typeof w !== 'object') invalid('weather must be an object');
@@ -93,7 +103,7 @@ const moistureSet = (percent, live) => ({ h1: percent / 100, h10: (percent + 1) 
  *     before the run in it; start: position of the first hour of the run; hours: length of the run. Forest in argus mode needs RAIN.historyHours before start.
  *   grid: { nx, ny, cs }; Z: heights (m); stationM: height of the weather point, or null if unknown (then every cell counts as level with it);
  *   fuel: 0 = cannot burn; forest: 1 where trees stand over the fuel, 0 elsewhere. live: { herb, woody } as fractions.
- * notes: { farCells: burnable cells beyond the height limit of the tables, read with the nearest height class; noStation; atLeast: a table value was "25 or more" }.
+ * notes: { wetOpen: shrubs or grass burn within 48 hours of 1 mm of rain or more, which MK5 does not see (null: rain not known; argus only); farCells: burnable cells beyond the height limit of the tables, read with the nearest height class; noStation; atLeast: a table value was "25 or more" }.
  */
 export function moistureFromWeather({ mode, tables, place, weather, start, hours, grid, Z, stationM, fuel, forest, live }) {
   if (mode !== 'argus' && mode !== 'reference') invalid('mode must be reference or argus');
@@ -118,7 +128,7 @@ export function moistureFromWeather({ mode, tables, place, weather, start, hours
 
   const { slope, aspect } = slopeAspect({ Z, nx: grid.nx, ny: grid.ny, csx: grid.cs, csy: grid.cs });
   const classOf = new Uint8Array(cells), series = [], known = new Map();
-  const notes = { farCells: 0, noStation: stationM === null, atLeast: false };
+  const notes = { wetOpen: false, farCells: 0, noStation: stationM === null, atLeast: false };
   const seriesOf = (cell) => {
     if (argus) {
       const percents = cell === null
@@ -148,5 +158,6 @@ export function moistureFromWeather({ mode, tables, place, weather, start, hours
     classOf[i] = n;
   }
   if (!series.length) invalid('no cell of the grid can burn');
+  if (argus && known.has('open')) notes.wetOpen = recentRain(weather.rain, start, start + hours);
   return { moisture: { classOf, series }, notes };
 }

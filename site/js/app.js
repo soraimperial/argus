@@ -3,7 +3,7 @@ import { makeT, applyTranslations, compass, formatLocale, LANGS } from './i18n.j
 import { loadRegion, toRasterSource, toReliefSource, toDatedSource, isDated } from './layers.js';
 import { findPictureDay, shiftDate } from './pictures.js';
 import { placeAt } from './countries.js';
-import { getForecast, currentHourIndex, cleanWeatherModel } from './weather.js';
+import { getForecast, currentHourIndex, cleanWeatherModel, PAST_DAYS } from './weather.js';
 import { askEnsemble, cleanEnsembleModel, ENSEMBLE_OF } from './ensemble.js';
 import { fwiWindow, fireHours, fireSources, withValues } from './fwi-series.js';
 import { getAir, alignAir } from './air.js';
@@ -1269,7 +1269,7 @@ function renderWeather() {
   const w = state.weather, rows = $('weather-rows');
   rows.replaceChildren();
   // Before a run, the next six hours; after it, every hour the run used.
-  const i0 = state.run ? state.run.start : Math.max(0, currentHourIndex(w.time));
+  const now = currentHourIndex(w.time), i0 = state.run ? state.run.start : now < 0 ? PAST_DAYS * 24 : now; // never the days before today
   const shown = state.run ? state.run.hours : 6;
   $('weather-model').textContent = state.t('weather.model', { name: state.t(`cmp.model_${state.weatherModel}`) });
   const fmt = new Intl.DateTimeFormat(formatLocale(state.lang), { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
