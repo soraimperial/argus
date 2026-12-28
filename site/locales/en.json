@@ -155,6 +155,7 @@
       "src": "src"
     },
     "look_active": "active",
+    "look_unconfirmed": "no occurrence",
     "look_burn": "burn",
     "look_old": "no hotspot in 24 h",
     "match_hint": "Probable: an open occurrence within 2 km",

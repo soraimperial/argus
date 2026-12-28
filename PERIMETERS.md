@@ -54,8 +54,8 @@ The tracking starts again from the 30 days of hotspots in every run; nothing is 
 |---|---|---|
 | Open wildfire near | While it is open, up to 30 days after the last hotspot | Red; grey after 24 hours without a hotspot |
 | Open burn or fuel work near | The same | Violet; grey after 24 hours without a hotspot |
-| None near | 24 hours after the last hotspot | Red |
-| The list failed, is old or is not complete | 5 days after the last hotspot; one that matches the last list received stays | As above |
+| None near | 24 hours after the last hotspot | Red, dashed line |
+| The list failed, is old or is not complete | 5 days after the last hotspot; one that matches the last list received stays | As above; dashed without a match |
 
 A perimeter without an open occurrence is not thereby a burn: the occurrence may be closed, not reported yet, or in Spain. The 2 km, 12 hours and 24 hours are choices of Argus, not yet tested on many fires. A fire that pauses for more than 5 days is two fires for the tracker, and both outlines are shown for the one occurrence.
 

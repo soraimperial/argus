@@ -155,6 +155,7 @@
       "src": "fonte"
     },
     "look_active": "ativo",
+    "look_unconfirmed": "sem ocorrência",
     "look_burn": "queima",
     "look_old": "sem focos há 24 h",
     "match_hint": "Provável: ocorrência aberta a menos de 2 km",

@@ -41,9 +41,15 @@ export function matchOccurrence(fire, occurrences) {
   return near[0]?.o ?? null;
 }
 
+function lookOf(match, age) {
+  if (age > FRONT_MS) return 'old';
+  if (!match) return 'unconfirmed';
+  return match.kind === 'burn' ? 'burn' : 'active';
+}
+
 /**
- * The perimeters to show now, each with `match` (its probable open occurrence or null), `look` ('active', 'burn', or 'old': no hotspot in
- * the last 24 hours) and `list` (what is known of the list: 'whole', 'waiting' for its first answer, or 'unsure').
+ * The perimeters to show now, each with `match` (its probable open occurrence or null), `look` ('active' or 'burn', by its
+ * occurrence; 'unconfirmed': no occurrence is known; 'old': no hotspot in the last 24 hours) and `list` (what is known of the list: 'whole', 'waiting' for its first answer, or 'unsure').
  * list: { fires, state }, the last list received and its state. An open occurrence keeps its perimeter, however long without a hotspot.
  * Without one, it goes 24 hours after its last hotspot; if the list cannot tell, after 5 days.
  */
@@ -52,6 +58,6 @@ export function shownPerimeters(file, now, list = null) {
   return file.fires.flatMap((f) => {
     const match = matchOccurrence(f, occurrences), age = now - f.last;
     if (!match && age > (state === 'unsure' ? ENDED_MS : FRONT_MS)) return [];
-    return [{ ...f, match, list: state, look: age > FRONT_MS ? 'old' : match?.kind === 'burn' ? 'burn' : 'active' }];
+    return [{ ...f, match, list: state, look: lookOf(match, age) }];
   });
 }

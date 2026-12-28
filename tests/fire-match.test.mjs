@@ -47,7 +47,8 @@ test('an open occurrence keeps its perimeter after 5 days without a hotspot; whe
 
 test('without an occurrence: shown for 24 hours, never called a burn', () => {
   const [f] = show(fire(23));
-  assert.deepEqual([f.look, f.match], ['active', null]);
+  assert.deepEqual([f.look, f.match], ['unconfirmed', null]);
+  assert.equal(show(fire(23), [], 'unsure')[0].look, 'unconfirmed');
   assert.deepEqual(show(fire(25)), []);
 });
 
@@ -63,9 +64,13 @@ test('colours: burn, wildfire, and grey after 24 hours', () => {
   assert.equal(show(fire(2), [occurrence({ kind: 'burn', code: 3111 })])[0].look, 'burn');
   assert.equal(show(fire(30), [occurrence({ kind: 'burn', code: 3111 })])[0].look, 'old');
   for (const kind of ['fire', 'other', 'mopup']) assert.equal(show(fire(2), [occurrence({ kind })])[0].look, 'active', kind);
-  assert.equal(toShapes(show(fire(2)), NOW).features[0].properties.look, 'active');
+  assert.equal(toShapes(show(fire(2)), NOW).features[0].properties.look, 'unconfirmed');
   const used = JSON.stringify(layersOf('dark')[0].paint['fill-color']);
   assert.equal(new Set(used.match(/#[0-9a-f]{6}/g)).size, 3);
+  // Every line is drawn once: solid with an occurrence, dashed without.
+  const lines = layersOf('dark').filter((l) => JSON.stringify(l.filter).includes('unconfirmed'));
+  assert.deepEqual(lines.map((l) => [l.id, 'line-dasharray' in l.paint, l.filter[2][0]]),
+    [['perimeters-line', false, '!'], ['perimeters-line-dashed', true, '=='], ['perimeters-front', false, '!'], ['perimeters-front-dashed', true, '==']]);
 });
 
 test('the box names the probable occurrence, or says only what is known', () => {
