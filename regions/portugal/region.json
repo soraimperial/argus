@@ -10,7 +10,7 @@
     "simulator": true
   },
   "layers": ["cos2025", "dgt-clc-2012", "dgt-ortos-2025"],
-  "fuel": { "crosswalk": "crosswalk-cos2025.json", "irrigated": "dgt-clc-2012" },
+  "fuel": { "crosswalk": "crosswalk-cos2025.json", "stands": "stands.json", "irrigated": "dgt-clc-2012" },
   "fwiClasses": "fwi-classes.json",
   "calibration": null
 }

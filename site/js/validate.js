@@ -101,6 +101,7 @@ export function checkRegion(r, knownLayerIds = null) {
     }
   }
   need(r.fuel === null || (isObj(r.fuel) && isStr(r.fuel.crosswalk)), `${name}: fuel must be null or { crosswalk: "file.json" }`);
+  need(r.fuel?.stands === undefined || (isStr(r.fuel.stands) && /^[\w.-]+\.json$/.test(r.fuel.stands)), `${name}: fuel.stands must be a file name ending in .json`);
   need(r.fuel?.irrigated === undefined || ID_RE.test(r.fuel.irrigated), `${name}: fuel.irrigated must be a layer id`);
   need(r.fwiClasses === undefined || (isStr(r.fwiClasses) && /^[\w.-]+\.json$/.test(r.fwiClasses)),
     `${name}: fwiClasses must be a file name ending in .json`);
@@ -149,6 +150,39 @@ export function checkCrosswalk(x, fuelCodes) {
       need(['forest', 'sparse', 'none'].includes(c.trees), `${at}: trees must be forest, sparse or none`);
     }
   });
+  return problems;
+}
+
+const STANDS_KEYS = ['format', 'version', 'name', 'source', 'licence', 'units', 'stands'];
+const STAND_KEYS = ['code', 'group', 'conifer', 'plots', 'height', 'diameter', 'trees', 'crownBase', 'cover', 'crownDensity', 'canopyDensity', 'coefficients', 'basis'];
+const STAND_UNITS = { height: 'm', diameter: 'cm', trees: '1/ha', crownBase: 'm', cover: '%', crownDensity: 'kg/m3', canopyDensity: 'kg/m3' };
+
+/** Typical forest stands: exactly one for each forest class of a crosswalk. classes: those of an already checked crosswalk. */
+export function checkStands(x, classes) {
+  if (!isObj(x)) return ['stands file is not an object'];
+  const { problems, need } = collector();
+  for (const k of Object.keys(x)) need(STANDS_KEYS.includes(k), `unknown field "${k}"`);
+  need(x.format === 'argus-stands' && x.version === 1, 'format must be argus-stands, version 1');
+  for (const k of ['name', 'source', 'licence']) need(isStr(x[k]), `${k} must be text`);
+  need(isObj(x.units) && Object.keys(x.units).length === Object.keys(STAND_UNITS).length
+    && Object.entries(STAND_UNITS).every(([k, u]) => x.units[k] === u), 'units are not the expected ones');
+  if (!Array.isArray(x.stands)) return [...problems, 'stands must be a list'];
+  const missing = new Set(classes.filter((c) => c.trees === 'forest').map((c) => c.code));
+  x.stands.forEach((s, i) => {
+    if (!isObj(s)) { problems.push(`stand ${i + 1} is not an object`); return; }
+    const at = `stand ${typeof s.code === 'string' ? s.code : i + 1}`;
+    const between = (k, min, max) => need(typeof s[k] === 'number' && s[k] >= min && s[k] <= max, `${at}: ${k} must be a number from ${min} to ${max}`);
+    for (const k of Object.keys(s)) need(STAND_KEYS.includes(k), `${at}: unknown field "${k}"`);
+    need(missing.delete(s.code), `${at}: code must be a forest class of the crosswalk, used once`);
+    need(isStr(s.group), `${at}: group must be text`);
+    need(typeof s.conifer === 'boolean', `${at}: conifer must be true or false`);
+    between('height', 1, 100);
+    between('crownBase', 0.1, 100);
+    between('cover', 1, 100);
+    between('canopyDensity', 0.001, 2);
+    need(s.crownBase < s.height, `${at}: crownBase must be below height`);
+  });
+  for (const code of missing) problems.push(`forest class ${code} has no stand`);
   return problems;
 }
 

@@ -1,0 +1,29 @@
+{
+  "format": "argus-stands",
+  "version": 1,
+  "name": "Typical stands of the COS2025 forest classes",
+  "source": "Nunes et al. (2022), Forests 13(4), 555, https://doi.org/10.3390/f13040555: mean stands of Table 5 and coefficients of Tables 2 to 4. crownBase is calculated by Argus with equations 10, 12 and 14 (SPREAD_MODEL.md section 2.8). cover is canopyDensity divided by crownDensity. Two stands have another basis, given in each.",
+  "licence": "CC BY 4.0",
+  "units": {
+    "height": "m",
+    "diameter": "cm",
+    "trees": "1/ha",
+    "crownBase": "m",
+    "cover": "%",
+    "crownDensity": "kg/m3",
+    "canopyDensity": "kg/m3"
+  },
+  "stands": [
+    {"code": "5.1.1.1", "group": "Quercus suber", "conifer": false, "plots": {"portugal": 1051, "spain": 2927}, "height": 6.5, "diameter": 24.6, "trees": 244, "crownBase": 2.0, "cover": 28, "crownDensity": 0.039, "canopyDensity": 0.011, "coefficients": {"length": [0.49, 0.014], "width": [0.362, 0.758, 0.088], "leaves": [0.0033, 2.145]}},
+    {"code": "5.1.1.2", "group": "Quercus ilex s.l.", "conifer": false, "plots": {"portugal": 828, "spain": 10768}, "height": 6.3, "diameter": 25.9, "trees": 356, "crownBase": 1.6, "cover": 33, "crownDensity": 0.082, "canopyDensity": 0.027, "coefficients": {"length": [0.478, 0.064], "width": [0.579, 0.64, 0.078], "leaves": [0.0176, 1.973]}},
+    {"code": "5.1.1.3", "group": "Other oaks", "conifer": false, "plots": {"portugal": 58, "spain": 3431}, "height": 8.9, "diameter": 20.4, "trees": 584, "crownBase": 2.3, "cover": 49, "crownDensity": 0.059, "canopyDensity": 0.029, "coefficients": {"length": [0.384, 0.026], "width": [0.679, 0.634, 0.036], "leaves": [0.0197, 1.968]}},
+    {"code": "5.1.1.4", "group": "Castanea sativa", "conifer": false, "plots": {"portugal": 36, "spain": 758}, "height": 11.0, "diameter": 28.4, "trees": 689, "crownBase": 2.7, "cover": 54, "crownDensity": 0.035, "canopyDensity": 0.019, "coefficients": {"length": [0.357, 0.027], "width": [1.236, 0.455, 0.06], "leaves": [0.004, 2.296]}},
+    {"code": "5.1.1.6", "group": "Eucalypts", "conifer": false, "plots": {"portugal": 1059, "spain": 2816}, "height": 14.3, "diameter": 13.3, "trees": 881, "crownBase": 5.3, "cover": 34, "crownDensity": 0.217, "canopyDensity": 0.073, "coefficients": {"length": [0.662, 0.039], "width": [0.256, 0.843, 0.078], "leaves": [0.1349, 1.618]}},
+    {"code": "5.1.1.8", "group": "Other broadleaves", "conifer": false, "plots": {"portugal": 67, "spain": 2499}, "height": 15.1, "diameter": 27.2, "trees": 584, "crownBase": 2.9, "cover": 77, "crownDensity": 0.022, "canopyDensity": 0.017, "coefficients": {"length": [0.267, 0.026], "width": [0.585, 0.69, 0.051], "leaves": [0.0386, 1.596]}},
+    {"code": "5.1.2.1", "group": "Pinus pinaster", "conifer": true, "plots": {"portugal": 1423, "spain": 7369}, "height": 11.1, "diameter": 19.2, "trees": 739, "crownBase": 3.6, "cover": 38, "crownDensity": 0.191, "canopyDensity": 0.073, "coefficients": {"length": [0.589, 0.051], "width": [0.225, 0.851, 0.078], "leaves": [0.0197, 2.13]}},
+    {"code": "5.1.2.2", "group": "Pinus pinea", "conifer": true, "plots": {"portugal": 165, "spain": 2152}, "height": 8.3, "diameter": 22.2, "trees": 406, "crownBase": 3.0, "cover": 36, "crownDensity": 0.195, "canopyDensity": 0.07, "coefficients": {"length": [0.626, 0.024], "width": [0.277, 0.859, 0.043], "leaves": [0.0184, 2.159]}},
+    {"code": "5.1.2.3", "group": "Other conifers", "conifer": true, "plots": {"portugal": 22, "spain": 6312}, "height": 10.2, "diameter": 19.4, "trees": 744, "crownBase": 2.3, "cover": 48, "crownDensity": 0.048, "canopyDensity": 0.023, "coefficients": {"length": [0.369, 0.061], "width": [0.416, 0.705, 0.035], "leaves": [0.0078, 2.058]}},
+    {"code": "5.1.1.5", "group": "Carob", "conifer": false, "height": 6.3, "crownBase": 1.6, "cover": 33, "canopyDensity": 0.027, "basis": "No published stand: the values of holm oak."},
+    {"code": "5.1.1.7", "group": "Acacia", "conifer": false, "height": 6.0, "crownBase": 2.9, "cover": 60, "canopyDensity": 0.194, "basis": "Height, crown base and cover: mean of the closed and low stands of Fernandes (2009), https://doi.org/10.1051/forest/2009013, the group of the acacia type. Density: leaf mass and height of a dense plantation of Acacia dealbata in Chile (Albaugh et al. 2017, https://doi.org/10.1016/j.biombioe.2016.12.025) with the crown length to height ratio of those stands."}
+  ]
+}

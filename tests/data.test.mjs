@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { checkRegion, checkLayer, checkLocales, checkFire, checkCrosswalk, isHttpsUrl } from '../site/js/validate.js';
+import { checkRegion, checkLayer, checkLocales, checkFire, checkCrosswalk, checkStands, isHttpsUrl } from '../site/js/validate.js';
 
 const root = new URL('../', import.meta.url);
 const read = (p) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
@@ -108,4 +108,43 @@ test('a region irrigation layer exists and only draws what its filter keeps', ()
   assert.ok(layer && layer.variable === 'fuel' && layer.params.filter);
   const { classes } = read('regions/portugal/crosswalk-cos2025.json');
   assert.deepEqual(classes.filter((c) => c.irrigable).map((c) => c.code), ['2.1.1.1']);
+});
+
+test('typical stands cover the forest classes and follow their equations', () => {
+  const file = read('regions/portugal/stands.json');
+  assert.equal(file.format, 'argus-stands');
+  assert.equal(file.version, 1);
+  assert.deepEqual(file.units, { height: 'm', diameter: 'cm', trees: '1/ha', crownBase: 'm', cover: '%', crownDensity: 'kg/m3', canopyDensity: 'kg/m3' });
+  const { classes } = read('regions/portugal/crosswalk-cos2025.json');
+  assert.deepEqual(checkStands(file, classes), []);
+  assert.deepEqual(file.stands.filter((s) => s.basis).map((s) => s.code), ['5.1.1.5', '5.1.1.7'], 'only these have no mean stand in the source');
+  for (const s of file.stands.filter((k) => !k.basis)) {
+    const { length: [a0, a1], width: [b0, b1, b2], leaves: [c0, c1] } = s.coefficients;
+    const apart = 100 / Math.sqrt(s.trees);
+    const crown = s.height / (1 + a0 * Math.exp(-a1 * apart));
+    assert.ok(Math.abs(s.height - crown - s.crownBase) <= 0.0501, `${s.group}: crown base`);
+    const width = b0 * s.diameter ** b1 * apart ** b2;
+    const density = (c0 * s.diameter ** c1) / ((Math.PI / 4) * width ** 2 * crown);
+    const off = Math.abs(density / s.crownDensity - 1);
+    assert.ok(off < (s.group === 'Quercus ilex s.l.' ? 0.3 : 0.08), `${s.group}: density ${density.toFixed(3)}`);
+    assert.ok(s.canopyDensity > 0 && s.canopyDensity < s.crownDensity, `${s.group}: gaps only lower the density`);
+    assert.equal(s.cover, Math.round(100 * s.canopyDensity / s.crownDensity), s.group);
+    assert.equal(s.conifer, s.code.startsWith('5.1.2'), s.group);
+  }
+});
+
+test('stands check rejects bad files', () => {
+  const { classes } = read('regions/portugal/crosswalk-cos2025.json');
+  const bad = (change) => { const x = read('regions/portugal/stands.json'); change(x); return checkStands(x, classes).join('; '); };
+  assert.match(checkStands(null, classes)[0], /not an object/);
+  assert.match(bad((x) => { x.version = 2; }), /version 1/);
+  assert.match(bad((x) => { x.stands = 'none'; }), /must be a list/);
+  assert.match(bad((x) => { x.units.cover = 'fraction'; }), /units/);
+  assert.match(bad((x) => { x.stands.pop(); }), /5\.1\.1\.7 has no stand/);
+  assert.match(bad((x) => { x.stands[1].code = x.stands[0].code; }), /used once/);
+  assert.match(bad((x) => { x.stands[0].code = '6.1.1.1'; }), /forest class/);
+  assert.match(bad((x) => { x.stands[0].cover = 0; }), /cover must be a number from 1 to 100/);
+  assert.match(bad((x) => { x.stands[0].height = '6.5'; }), /height must be a number/);
+  assert.match(bad((x) => { x.stands[0].crownBase = 9; }), /below height/);
+  assert.match(bad((x) => { x.stands[0].extra = 1; }), /unknown field/);
 });

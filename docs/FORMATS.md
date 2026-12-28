@@ -16,7 +16,7 @@ Where a pack applies and what it switches on. Portugal is a pack under `world`; 
 | `defaultLanguage` | `en` or `pt` |
 | `features` | On/off switches: layers, simulator, inspector, risk, statistics, early_warning, news, cameras, radio |
 | `layers` | Ids from any `layers.json` |
-| `fuel` | `null` or `{ "crosswalk": "file.json" }`, a land cover crosswalk in the same folder |
+| `fuel` | `null` or `{ "crosswalk": "file.json" }`, a land cover crosswalk in the same folder; optional `"stands": "file.json"`, its typical forest stands |
 | `fwiClasses` | Optional file name in the same folder: fire danger classes by FWI (see below). Without it the page shows no FWI table |
 | `calibration` | `null` or a calibration file in the same folder |
 
@@ -73,6 +73,18 @@ refused as a whole. Fields:
   `null` where the ground does not burn.
 - `trees`, only where `fuel` is not `null`: `forest`, `sparse` (scattered or orchard trees) or `none`, from the
   class definition. `sparse` and `none` take the second wind factor of models that have one (`noTrees`).
+
+## Typical stands: `regions/<id>/stands.json` (optional)
+One typical forest stand per class of the land cover crosswalk (`SPREAD_MODEL.md`, section 2.8), named by `fuel.stands` in `region.json`. Checked by `checkStands`; a file with
+any problem is refused as a whole. Reference mode reads `cover` and `height`. Fields:
+- `format` `"argus-stands"`, `version` 1, `name`, `source`, `licence`.
+- `units`: exactly `{"height":"m","diameter":"cm","trees":"1/ha","crownBase":"m","cover":"%","crownDensity":"kg/m3","canopyDensity":"kg/m3"}`.
+- `stands`: list of `{code, group, conifer, plots, height, diameter, trees, crownBase, cover, crownDensity, canopyDensity, coefficients, basis}`.
+  Every forest class has exactly one. `code`, `group`, `conifer`, `height`, `crownBase`, `cover` and `canopyDensity` are required. `basis` says where
+  the values come from when they are not a mean stand of the source.
+  `code` is a class of the crosswalk with `trees` `forest`. `group` is the species group of the source. `crownDensity` is
+  the bulk density of one crown, `canopyDensity` that of the whole canopy layer, gaps included. `coefficients` holds
+  `length` `[a0, a1]`, `width` `[b0, b1, b2]` and `leaves` `[c0, c1]`.
 
 ## Fire danger classes by FWI: `regions/<id>/fwi-classes.json`
 Turns a Fire Weather Index value into the danger class of an agency. Checked by `checkFwiClasses`; a file with any

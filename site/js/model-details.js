@@ -10,7 +10,7 @@ const BASE = Object.freeze([
   { id: 'curing', source: 'Scott and Burgan 2005' },
 ]);
 const REFERENCE_ONLY = Object.freeze([
-  { id: 'waf_reference', source: 'Andrews 2012' },
+  { id: 'waf_reference', source: 'Andrews 2012; trees: Nunes et al. 2022' },
   { id: 'weather_constant', source: null },
 ]);
 const ARGUS_CHANGES = Object.freeze([

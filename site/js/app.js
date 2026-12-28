@@ -20,7 +20,7 @@ import { zoomFor, MAX_ZOOM } from './elevation.js';
 import { gridElevation } from './elevation-load.js';
 import { gridLandcover } from './landcover.js';
 import { withIrrigated } from './irrigation.js';
-import { checkCrosswalk, checkCountries, checkFwiClasses } from './validate.js';
+import { checkCrosswalk, checkCountries, checkFwiClasses, checkStands } from './validate.js';
 import { askFireWeather } from './fwi-history.js';
 import { createWeatherMaps } from './synoptic-view.js';
 import { BUILDINGS, BUILT, argusLayers, basemaps, buildingTiles, cleanBasemap, overlays, schemeOf, shows, vectorOf, withTheme } from './basemap.js';
@@ -93,7 +93,7 @@ const state = {
   pictureDate: daysAgo(NEWEST_DAYS_BACK), pictureNote: '', pictureCtrl: null, overlays: new Map(), mapReady: false, // overlays: layer id -> layer, of those laid over the basemap
   run: null, // { start, hours } of the last run at this point: the weather table then shows those hours
   fwiClasses: null, fwi: null, // fwiClasses: the region's checked class file; fwi: { result, status, run } of the shown run
-  land: null, cover: null, // land: { url, crosswalk, classes, irrigated }; cover: what is at the clicked point
+  land: null, cover: null, // land: { url, crosswalk, classes, irrigated, stands }; cover: what is at the clicked point
 };
 
 /** boxed: a red warning box, for a fire that cannot start where the point is. */
@@ -1438,7 +1438,7 @@ async function runSimulation() {
     else setStatus(state.t('sim.no_height_here'), true);
     return;
   }
-  const landcover = { cls: land.cls, classes: state.land.classes, group: REGION };
+  const landcover = { cls: land.cls, classes: state.land.classes, group: REGION, stands: state.land.stands };
   const other = heightPlaces({ choice, choices: state.choices, grid: { nx, ny, centreCell: grid.centreCell, corners: grid.corners }, terrain, landcover, pointM: w.elevation });
   let heights = null;
   if (other.length) { // the fire's own point goes along, so that every place comes from the same run of the model
@@ -1836,8 +1836,15 @@ async function init() {
       const crosswalk = await fetchJson(file, { timeoutMs: 10000 });
       const problems = checkCrosswalk(crosswalk, new Set(state.choices.fuels.map((f) => f.code)));
       if (problems.length) throw new Error(`land cover table refused: ${problems.slice(0, 3).join('; ')}`);
+      let stands;
+      if (state.region.fuel.stands) {
+        const trees = await fetchJson(new URL(`../../regions/${REGION}/${state.region.fuel.stands}`, import.meta.url).href, { timeoutMs: 10000 });
+        const wrong = checkStands(trees, crosswalk.classes);
+        if (wrong.length) throw new Error(`forest stands refused: ${wrong.slice(0, 3).join('; ')}`);
+        stands = trees.stands;
+      }
       const irrigated = wetLayer && { url: wetLayer.url, layer: wetLayer.params.layers, filter: wetLayer.params.filter };
-      state.land = { url: landLayer.url, crosswalk, classes: withIrrigated(crosswalk.classes).classes, irrigated };
+      state.land = { url: landLayer.url, crosswalk, classes: withIrrigated(crosswalk.classes).classes, irrigated, stands };
     }
   } catch (err) {
     console.error(err);

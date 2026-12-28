@@ -186,6 +186,20 @@ test('land cover: every burnable class of the COS2025 crosswalk has a loaded mod
   for (const c of classes.filter((k) => k.fuel !== null)) assert.equal(mapped(cover(c.code)).models[0].code, c.fuel, c.code);
 });
 
+test('land cover: forest gets the canopy of its typical stand; Reference mode slows down under it, Argus mode does not change', () => {
+  const { stands } = read('regions/portugal/stands.json');
+  const land = cover('5.1.2.1', (x) => (x > 25 ? '6.1.1.1' : null));
+  const job = (mode, trees) => mapped({ ...land, stands: trees }, { choice: { ...choice, mode } });
+  const withTrees = job('reference', stands), without = job('reference');
+  assert.deepEqual([withTrees.canopy.coverPercent[0], withTrees.canopy.heightM[0]], [38, 11.1]);
+  assert.deepEqual([withTrees.canopy.coverPercent[30], withTrees.canopy.heightM[30]], [0, 0], 'scattered trees count as open');
+  assert.equal(without.canopy, null);
+  const at = 15 * 31 + 18;
+  assert.ok(simulateRothermel(withTrees)[at] > 2 * simulateRothermel(without)[at]);
+  assert.deepEqual(simulateRothermel(job('argus', stands)), simulateRothermel(job('argus')), 'the published factors already count the trees');
+  assert.throws(() => job('reference', []), /no typical stand/);
+});
+
 // Moisture from the weather: eight days of forecast, the run starting at 13:00 of the sixth day.
 const withTables = loadChoices(files(), scenarios(), read('tables/rothermel-1983-fine-dead-moisture.json'));
 const D0 = Date.UTC(2026, 6, 10);

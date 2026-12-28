@@ -492,6 +492,92 @@ open stands within forest classes, and land outside mainland
 Portugal. Fuel models that follow stand structure measured by airborne lidar or satellite, instead of a fixed
 value per class, are future work.
 
+### 2.8 Typical stands from land cover: Portugal
+
+**Status.** Reference mode uses the height and the cover to slow the wind under the trees (section 5.2). The crown base and the
+density are for the crown fire method of section 8.1 and are not used yet. Table: `regions/portugal/stands.json`.
+
+> **In plain words.** Whether a surface fire climbs into the trees depends on how high the crowns start and how much
+> fine fuel they hold. No map of these two values was found accurate enough for Portugal. Until one exists, each
+> forest type is given one typical stand: the average of the plots measured by the forest inventories of Portugal
+> and Spain. A real stand can be very different from it.
+
+**Objective.** To give each forest class of COS2025 a stand height, a crown base height and a canopy bulk density, the
+inputs of the crown fire models listed in section 14.
+
+**Data.** Nunes et al. (2022) report mean stands by tree species or group, from plots of the Portuguese (2005–2006) and
+Spanish (1997–2007) national forest inventories, and the coefficients of the crown equations below. The means are
+of both countries together.
+
+**Method.** With $N$ the number of trees per hectare, $H$ the mean tree height (m) and $d$ the trunk diameter at breast
+height (cm), the distance between trees $D$ (m), crown length $L_c$ (m), crown base height $H_b$ (m), crown diameter
+$D_c$ (m) and leaf mass of a tree $m_l$ (kg) are (Nunes et al. 2022, equations 10, 12 and 14 to 16):
+
+$$D = \frac{100}{\sqrt{N}} \qquad L_c = \frac{H}{1 + a_0 e^{-a_1 D}} \qquad H_b = H - L_c$$
+
+$$D_c = b_0 \, d^{\,b_1} D^{\,b_2} \qquad m_l = c_0 \, d^{\,c_1}$$
+
+The bulk density of one crown, taken as a cylinder, is $\rho_c = 4 m_l / (\pi D_c^2 L_c)$ (kg/m³). The bulk density of the
+canopy layer is $\rho_c$ times the fraction of the ground covered by crowns, so the mean cover is taken as the ratio of the two means. Only leaves or needles are counted. Argus
+calculates $H_b$ from the mean stand; both densities are the published means.
+
+**Results.** The table gives the typical stands. "Recalculated" is $\rho_c$ from the equations at the mean stand, a check
+that the equations and coefficients were read correctly.
+
+| COS2025 class | Forest | Plots (Portugal / Spain) | $H$ (m) | $d$ (cm) | $N$ (per ha) | $H_b$ (m) | $\rho_c$ published | $\rho_c$ recalculated | Canopy layer density (kg/m³) |
+|---|---|---|---|---|---|---|---|---|---|
+| 5.1.1.1 | Cork oak | 1051 / 2927 | 6.5 | 24.6 | 244 | 2.0 | 0.039 | 0.039 | 0.011 |
+| 5.1.1.2 | Holm oak | 828 / 10768 | 6.3 | 25.9 | 356 | 1.6 | 0.082 | 0.105 | 0.027 |
+| 5.1.1.3 | Other oaks | 58 / 3431 | 8.9 | 20.4 | 584 | 2.3 | 0.059 | 0.061 | 0.029 |
+| 5.1.1.4 | Chestnut | 36 / 758 | 11.0 | 28.4 | 689 | 2.7 | 0.035 | 0.035 | 0.019 |
+| 5.1.1.6 | Eucalypt | 1059 / 2816 | 14.3 | 13.3 | 881 | 5.3 | 0.217 | 0.201 | 0.073 |
+| 5.1.1.8 | Other broadleaved | 67 / 2499 | 15.1 | 27.2 | 584 | 2.9 | 0.022 | 0.021 | 0.017 |
+| 5.1.2.1 | Maritime pine | 1423 / 7369 | 11.1 | 19.2 | 739 | 3.6 | 0.191 | 0.192 | 0.073 |
+| 5.1.2.2 | Stone pine | 165 / 2152 | 8.3 | 22.2 | 406 | 3.0 | 0.195 | 0.196 | 0.070 |
+| 5.1.2.3 | Other conifers | 22 / 6312 | 10.2 | 19.4 | 744 | 2.3 | 0.048 | 0.045 | 0.023 |
+
+The recalculated density is within 8% of the published mean in every group but holm oak, where it is 28% higher. The mean of a
+curved equation is not the equation of the means, so exact agreement is not expected.
+
+As a second check, maritime pine stands measured in Galicia and Asturias had a mean crown base of 3.9 or 5.4 m,
+depending on its definition (Gómez-Vázquez et al. 2012), against 3.6 m here. Their mean canopy bulk density, 0.139 or
+0.176 kg/m³, is about twice the value here; it includes fine twigs, and those stands were chosen for study, while the
+inventories also hold open stands.
+
+**Carob and acacia.** The source has no stand for these two classes.
+
+- **Acacia.** Fernandes (2009, Table III) gives the means of his closed and low forest types, the group of his acacia type: height 6.0 m, crown base 2.9 m and
+  crown cover 60% (standard deviation 18). For the leaf mass, a five-year-old plantation of *Acacia dealbata* in Chile, with 5848 trees per hectare and a mean height of 8.4 m, held
+  8.4 t/ha (Albaugh et al. 2017, Table 3). With the same ratio of crown length to height as in Fernandes, 0.52, this mass is spread over 4.3 m, a density of
+  0.194 kg/m³. It is an estimate for dense stands. Trees measured near Seia were taller, 18.2 m on average (Nunes, L.J.R. et al. 2022).
+- **Carob.** The values of holm oak are used: 6.3 m, crown base 1.6 m, cover 33% and 0.027 kg/m³. In a carob plantation in southern Spain the mean height was
+  4.3 m and a tree held 5.35 kg of leaves (Palacios-Rodríguez et al. 2022). At its planting density of 330 trees per hectare this is 0.18 kg/m² of leaves, against 0.13 in the holm oak stand. No crown size was reported.
+
+**Check of the wind reduction.** Fernandes (2009, Tables I and III) calculated the wind factors of Portuguese forest types by the method of FARSITE. The table compares them with the
+factors that the stands above give.
+
+| Forest | Fernandes (2009): closed and tall; closed and low; open and tall; open and low | Typical stand |
+|---|---|---|
+| Maritime pine | 0.12; 0.16; 0.17; 0.44 | 0.15 |
+| Eucalypt | 0.10; 0.13; 0.14; 0.23 | 0.15 |
+| Cork oak | 0.12; 0.15; 0.16; 0.36 | 0.19 |
+| Acacia | –; 0.17; –; – | 0.13 |
+
+The typical stands fall inside the range of each type. The range itself shows what one stand per class hides: the wind in an open and low pine stand is 3.7 times that in a closed and tall one.
+
+**Limitations**
+
+- One stand stands for all stands of its class: young, dense, thinned and old stands are not told apart.
+- Means over open and dense plots hide the dense stands, where fire in the crowns is most likely.
+- The densities are averages over the crown depth; the densest layer can hold almost twice as much (Nunes et al. 2022).
+- $H_b$ is the height at which the crown of a tree starts. Shrubs, ladder fuels and dead branches below it are not included.
+- Stands of the same height and tree density can have very different crown lengths: the crown length equation fits weakly for
+  maritime pine ($R^2$ 0.377) and eucalypt (0.258).
+- Carob (5.1.1.5) and acacia (5.1.1.7) have no stand: the source names no group for them.
+- Agroforestry and silvopastoral land (4.x) has no stand either, since its trees are scattered.
+- The European maps of canopy fuel (Kutchartt et al. 2025) were examined and not used: their crown base equations cover
+  neither maritime pine nor eucalypt, and their error in crown base height was 3.9 m over 804 plots, 411 of them in Portugal.
+
 ---
 
 ## 3. Surface fire spread: Rothermel (1972) with Albini (1976a)
@@ -1432,7 +1518,8 @@ unsheltered one at very low canopy cover (0.74 at 1% cover), and that sheltered 
 unsheltered WAF.
 
 **Reference mode** uses the FARSITE/FlamMap rule for every fuel model, including the behaviour at
-very low canopy cover described above. Published model factors are never used in Reference mode.
+very low canopy cover described above. In the forest classes of the land cover map, $H_c$ and $CC$ are those of the typical stand of the class (section 2.8). All other
+classes, montado and other land with scattered trees included, have no canopy data and are treated as unsheltered. Published model factors are never used in Reference mode.
 
 **Argus mode** decides for each cell in this order:
 
@@ -1721,6 +1808,192 @@ distance run is measured from the ignition cell to the farthest burnt cell. The 
 burnt area over all directions (tried every 2°) and the width is the extent perpendicular to it. The rate quoted for
 each hour is the 95th percentile over the cells first reached in that hour.
 
+### 8.1 Crown fire in forest cells
+
+**Status: method under review.** The simulator does not use it yet: every run is still surface fire only.
+
+> **In plain words.** Three questions are asked in every forest cell. Is the surface fire strong enough to set the crowns
+> alight? If so, are the crowns dense enough, and the fire fast enough, for flames to run from crown to crown? And how
+> fast, and how intense, is the fire then? The same questions are asked in pine, eucalypt, oak and every other forest
+> type. The answers differ because each type has its own fuel model, crown height and crown density.
+
+#### 8.1.1 Objective
+
+To calculate, for every forest class of the land cover map, whether the crowns burn, the type of crown fire, and the
+resulting rate of spread and fireline intensity, starting from the surface fire of the Portuguese fuel model of the cell.
+
+#### 8.1.2 Data
+
+- **Surface fire** (sections 3 to 6): head rate $R_s$ (m/min), fireline intensity $I_s$ (kW/m) and heat per unit area
+  $H_A$ (kJ/m²), from the fuel model of the class (section 2.7) and its published wind factor (section 2.4).
+- **Stand** (section 2.8): height $H$ (m), crown base height $H_b$ (m) and canopy bulk density $\rho$ (kg/m³).
+- **Weather**: 10 m open wind $U_{10}$ (km/h) and dead fine fuel moisture $M_1$ (%).
+- **Foliar moisture** $M_f$ (%): 100, the value used by Scott and Reinhardt (2001) in their examples. No value by Portuguese species is used.
+
+#### 8.1.3 Method in Argus mode
+
+**Step 1. Start of crown fire.** The crowns ignite when the surface fire reaches the critical intensity of Van Wagner
+(1977, eq. 4), in the form of Finney (1998, eq. 21):
+
+$$I_0 = \left[\,0.010\,H_b\,(460 + 25.9\,M_f)\,\right]^{3/2}$$
+
+If $I_s < I_0$ the fire stays on the surface and nothing changes. The surface rate at which $I_0$ is reached is
+$R_0 = 60\,I_0/H_A$.
+
+**Step 2. Type of crown fire.** Flames run from crown to crown only above a critical rate of spread, set by a minimum flow of
+canopy fuel into the front of 0.05 kg/m² per second (Van Wagner 1977, eq. 7; Finney 1998, eq. 22):
+
+$$R_{ac} = \frac{3.0}{\rho}$$
+
+The rate compared with it, $R_c$, is that of the fire once in the crowns. In **conifer** classes it is the active crown fire rate of Cruz et
+al. (2005, eq. 3):
+
+$$R_c = 11.02\;U_{10}^{\,0.90}\;\rho^{\,0.19}\;e^{-0.17\,M_1}$$
+
+In **eucalypt and other broadleaved** classes $R_c = R_s$. If $R_c \ge R_{ac}$ the crown fire is *active* (the whole canopy
+burns); otherwise it is *passive* (single trees or groups burn).
+
+**Step 3. Rate of spread.** A passive crown fire moves at the rate of the surface fire that feeds it (Van Wagner 1977; Finney 1998). An
+active one moves at $R_c$, never less than $R_s$:
+
+$$R = \begin{cases} R_s & \text{surface or passive crown fire} \\ \max(R_s, R_c) & \text{active crown fire} \end{cases}$$
+
+**Step 4. Share of the canopy burnt.** For an active crown fire $C = 1$. For a passive one (Van Wagner 1993, as given by
+Finney 1998, eqs. 25 and 26):
+
+$$C = 1 - e^{-a\,(R_s - R_0)}, \qquad a = \frac{-\ln 0.1}{0.9\,(R_{ac} - R_0)}$$
+
+**Step 5. Fireline intensity.** The canopy adds its fuel, $W = \rho\,(H - H_b)$ (kg/m²), with a heat yield of 18 000 kJ/kg (Scott and
+Reinhardt 2001, eq. 22):
+
+$$I = \frac{(H_A + 18\,000\,W\,C)\,R}{60}$$
+
+**Slope.** The equation of Cruz et al. has no slope term; the authors suggest an equivalent wind. The slope is to be
+converted to wind with the coefficients of fuel model 10 and a wind factor of 0.4, those of Finney (1998) for the direction of crown
+fires. Joining the two is a choice of Argus. **Direction.** The tests are to be applied with the rate and intensity of each spread direction, as
+Finney (1998) does, so the flanks and the back can stay on the surface while the head is in the crowns.
+
+#### 8.1.4 Reference mode: the FARSITE and FlamMap method
+
+FARSITE uses one method for all trees, with no distinction between conifers and broadleaved species (Finney 1998). FlamMap offers a choice between
+that method and the one of Scott and Reinhardt (2001) (FlamMap 6 help, technical documentation of crown fire). **Reference mode is to
+use the method of Finney (1998).** Steps 1, 4 and 5 are those of section 8.1.3, and passive crown fire also moves at the surface rate. Three things differ from Argus mode.
+
+**Wind under the trees.** The wind factor of the surface fire is the sheltered form of section 5.2, from the canopy cover and height of the stand. The
+published factor of the fuel model is not used.
+
+**Rate in the crowns, all species.** The maximum rate is that of Rothermel (1991), where $R_{10}$ is the surface rate of US fuel model 10 with
+a wind factor of 0.4 (Finney 1998, eq. 24):
+
+$$R_{\max} = 3.34\,R_{10}\,E$$
+
+$E$ is the rate in the direction considered divided by the head rate, from the ellipse.
+
+**Actual rate and type.** The actual rate rises with the share of canopy burnt $C$ of step 4 (Finney 1998, eq. 23):
+
+$$R_c = R_s + C\,(R_{\max} - R_s)$$
+
+The crown fire is active if $R_c \ge R_{ac}$, and then $R = R_c$; otherwise it is passive, and $R = R_s$. The ellipse of an active crown fire uses half of the open wind at 6.1 m.
+
+**The other FlamMap option.** In Scott and Reinhardt (2001), $C$ rises linearly from the start of crown fire to 1 at the
+surface rate $R_{sa}$ reached in the wind that makes $R_{\max} = R_{ac}$, and passive crown fires also speed up:
+
+$$C = \frac{R_s - R_0}{R_{sa} - R_0}, \qquad R = R_s + C\,(R_{\max} - R_s)$$
+
+The result therefore depends on the option chosen, and any comparison with a FlamMap run must state it (Table 8.1-4).
+
+#### 8.1.5 Why these equations in Argus mode
+
+**Table 8.1-1.** Basis of the method by forest type.
+
+| Forest type | Fuel model | Start and type | Rate in the crowns | Strength of the evidence |
+|---|---|---|---|---|
+| Maritime pine, stone pine, other conifers | M-PIN | Van Wagner (1977), from conifer fires | Cruz et al. (2005) | Best: conifer fires, though in boreal species |
+| Eucalypt | M-EUC | Same equations, outside the forests they came from | Rate of M-EUC | Medium: M-EUC was adjusted to a eucalypt fire model |
+| Cork oak, holm oak | M-ESC | Same equations, outside the forests they came from | Rate of M-ESC | Weak: no crown fire data found |
+| Other oaks, chestnut, other broadleaved | M-CAD | Same equations, outside the forests they came from | Rate of M-CAD | Weak: no crown fire data found |
+| Acacia | V-MAa | Same equations, outside the forests they came from; estimated stand | Rate of V-MAa | Weak: V-MAa describes shrubs and young acacia, so part of the leaves may be counted twice |
+| Carob | F-FOL | Same equations; stand of holm oak | Rate of F-FOL | Weak: no crown fire data found |
+
+- **Conifers: Cruz et al. (2005), not Rothermel (1991).** On 24 experimental active crown fires the mean absolute error of the
+  Rothermel correlation was 66%, and on 10 independent ones 84%, always too slow; that of Cruz et al. on the same independent fires was 26%
+  (Cruz et al. 2005, Table 4). Their separate equation for passive crown fires is not used: its error was 177%.
+- **Eucalypt: the rate of the fuel model.** No experimental fires were available to adjust the Portuguese eucalypt models, so their parameters
+  were set to reproduce the rates of the Australian VESTA model for dry eucalypt forest (Fernandes et al. 2011; Gould et al.
+  2007). Adding a conifer crown rate on top would have no basis.
+- **Oaks, chestnut and other broadleaved trees: the density decides.** Their canopies hold little leaf mass, so $R_{ac}$ is 103 m/min or more. Crowns can burn, but
+  the fire does not run through them.
+
+#### 8.1.6 Checks and results
+
+The equations were checked against published examples before use.
+
+**Table 8.1-2.** Published examples recalculated.
+
+| Quantity | Conditions | Published | Recalculated |
+|---|---|---|---|
+| $I_0$ (kW/m) | $H_b$ 3 m, $M_f$ 100% (Scott and Reinhardt 2001) | 875 | 875 |
+| $R_{ac}$ (m/min) | $\rho$ 0.20 | 15.0 | 15.0 |
+| $R_c$ (m/min) | $U_{10}$ 50, $M_1$ 4, $\rho$ 0.20 (Cruz et al. 2005) | 137 | 139 |
+| $R_c$ (m/min) | $U_{10}$ 75, $M_1$ 4, $\rho$ 0.20 | 196 | 200 |
+| $R_c$ (m/min) | $U_{10}$ 74, $M_1$ 9, $\rho$ 0.05 | 63.2 | 65.0 |
+
+The small excess in $R_c$ (up to 3%) is consistent with the rounding of the printed coefficients.
+
+**Table 8.1-3.** The Argus mode method applied to the typical stands of section 2.8: level ground, 10 m wind of 40 km/h, dead fuel moisture 7, 8 and 8% (1-h,
+10-h, 100-h), live fuel 85%, August. The last two columns are the 10 m winds at which the crowns start to burn and at which the crown fire becomes active.
+
+| Forest type | $I_0$ (kW/m) | $R_{ac}$ (m/min) | Type | $R_s$ (m/min) | $R$ (m/min) | $I_s$ (kW/m) | $I$ (kW/m) | Start (km/h) | Active (km/h) |
+|---|---|---|---|---|---|---|---|---|---|
+| Maritime pine | 1151 | 41 | active | 10.4 | 56.4 | 4320 | 32 702 | 14 | 29 |
+| Stone pine | 875 | 43 | active | 10.4 | 55.9 | 4320 | 29 480 | 11 | 30 |
+| Other conifers | 588 | 130 | passive | 10.4 | 10.4 | 4320 | 4413 | 7 | over 120 |
+| Eucalypt | 2055 | 41 | passive | 13.8 | 13.8 | 5994 | 7273 | 16 | 97 |
+| Cork oak | 476 | 273 | passive | 8.1 | 8.1 | 2921 | 2928 | 8 | over 120 |
+| Holm oak | 341 | 111 | passive | 8.1 | 8.1 | 2921 | 2968 | 5 | over 120 |
+| Other oaks | 588 | 103 | passive | 9.6 | 9.6 | 3256 | 3355 | 9 | over 120 |
+| Chestnut | 747 | 158 | passive | 9.6 | 9.6 | 3256 | 3308 | 12 | over 120 |
+| Other broadleaved | 832 | 176 | passive | 9.6 | 9.6 | 3256 | 3316 | 13 | over 120 |
+| Acacia | 832 | 15 | active | 31.2 | 31.2 | 25 081 | 30 704 | 1 | 22 |
+| Carob | 341 | 111 | surface | 2.6 | 2.6 | 333 | 333 | 41 | over 120 |
+
+Active crown fire in maritime pine reaches 56 m/min, 3.4 km/h. A straight line fitted to observed conifer wildfires gives 0.084 times the wind speed,
+also 3.4 km/h (Cruz and Alexander 2019).
+
+**Table 8.1-4.** The methods of FARSITE and FlamMap on the same stands and weather as Table 8.1-3. Cover is that of
+section 2.8. Rates in m/min; the last two columns are the 10 m winds (km/h) at which the crown fire becomes active.
+
+| Forest type | Cover (%) | $R_s$ | $R$, Finney (1998) | $R$, Scott and Reinhardt (2001) | Active, Finney | Active, Scott and Reinhardt |
+|---|---|---|---|---|---|---|
+| Maritime pine | 38 | 6.0 | 6.0 | 11.7 | 85 | 65 |
+| Stone pine | 36 | 6.6 | 6.6 | 12.6 | 84 | 67 |
+| Other conifers | 48 | 5.3 | 5.3 | 7.4 | over 120 | over 120 |
+| Eucalypt | 34 | 8.4 | 8.4 | 12.9 | 79 | 65 |
+| Cork oak | 28 | 6.5 | 6.5 | 7.5 | over 120 | over 120 |
+| Holm oak | 33 | 5.9 | 5.9 | 8.7 | over 120 | over 120 |
+| Other oaks | 49 | 5.1 | 5.1 | 7.7 | over 120 | over 120 |
+| Chestnut | 54 | 4.6 | 4.6 | 6.0 | over 120 | over 120 |
+| Other broadleaved | 77 | 3.4 | 3.4 | 4.3 | over 120 | over 120 |
+| Acacia | 60 | 8.2 | 17.5 | 21.1 | 38 | 32 |
+| Carob | 33 | 1.9 | 1.9 | 1.9 | over 120 | over 120 |
+
+At 40 km/h acacia is an active crown fire with both methods, carob stays on the surface, and every other type is a passive crown fire. In maritime pine, Argus mode gives an active crown fire at 56.4 m/min and
+Reference mode a passive one at 6.0 m/min. The difference comes from the wind under the trees and from the crown fire rate.
+
+**Effect of the wind under the trees in Reference mode.** The surface rate $R_s$ of Table 8.1-4 is the one the simulator gives in Reference mode. With the wind of open ground it would be 22.0 m/min in
+maritime pine instead of 6.0, 29.1 in eucalypt instead of 8.4, and 16.6 in cork oak instead of 6.5.
+
+#### 8.1.7 Limitations
+
+- The rate in conifers **jumps** when the active threshold is passed, in the example from 10 to 56 m/min. Finney (1998) accepts the same jump.
+- The fires behind the equation of Cruz et al. had canopy densities of 0.12 to 0.48 kg/m³, wind of 5 to 32 km/h and
+  fuel moisture of 7 to 12%, on level ground. The typical Portuguese pine stands (0.070 and 0.073 kg/m³), stronger wind and drier fuel are outside that range.
+- Fernandes (2009) found that the structure of a stand (height, density, crown base) explains its fire hazard better than its species. With typical stands, the result says only what an average stand would do. Dense pine becomes active in less wind: 16 km/h
+  for the mean stand of Gómez-Vázquez et al. (2012), 0.139 kg/m³, against 29 km/h above.
+- The constant of $I_0$ rests on one set of fires in a red pine plantation.
+- Canopy fuel is leaves only. The oils and hanging bark of eucalypts, and burning embers, are not represented.
+- Crown fires driven by their own smoke column, instead of the wind, are not covered.
+
 ---
 
 ## 9. Fire growth: minimum travel time
@@ -1862,7 +2135,7 @@ Each concession below changes the numerical method, not the physics, and its eff
 | Fuel models | Standard 53; regional sets (Portugal: reference document, or simulation-file variant for comparisons) | Same | — |
 | Herbaceous curing transfer (dynamic models) | $T = (1.2 - M)/0.9$, not the rounded printed form | Same | Scott and Burgan (2005) end points; BehavePlus 7.1.4 run (2.3) |
 | 10 m → 20 ft wind | ÷ 1.15 | Same | — |
-| Wind adjustment factor | FARSITE/FlamMap rule | BehavePlus rule (sheltered only if $f_c > 0.05$); Portuguese models: published factors | Andrews (2012, p. 32); Fernandes and Loureiro (2025) |
+| Wind adjustment factor | FARSITE/FlamMap rule, with the typical stand of each forest class (2.8) | BehavePlus rule (sheltered only if $f_c > 0.05$); Portuguese models: published factors | Andrews (2012, p. 32); Fernandes and Loureiro (2025) |
 | Wind limit | Not imposed (as BehavePlus 7) | Not imposed; head rate capped, $R_H \le U_E$ | Andrews et al. (2013) |
 | Wind–slope | Vector addition; direction of maximum spread is the full angle of the resultant (beyond 90° from upslope when a downslope wind wins) | Same | Finney (1998); Rothermel (1983) |
 | Slope and aspect | 3×3 weighted difference of the elevation grid (6.2) | Same | Horn (1981) |
@@ -2068,7 +2341,7 @@ switchable and listed in the results when used.
 - **Crown fire:** initiation and type of crown fire (Van Wagner 1977), crown fire spread rate
   (Rothermel 1991), and the linking of surface and crown fire models of Scott and Reinhardt (2001).
   This needs canopy layers: canopy base height, canopy bulk density, cover and height, and foliar
-  moisture content.
+  moisture content. Typical stands by forest type are in section 2.8 and the method under review in section 8.1.
 - **Fire growth not limited to a grid of directions**, to reduce the shape error of very narrow fires (12.2); perimeter expansion as in FARSITE (Finney 1998) is the reference, and any method used must be fast enough for the browser.
 - **Spotting** from burning trees (Albini 1979).
 - **Shrubland spread models** run alongside Rothermel, never replacing it silently: the generic
@@ -2128,6 +2401,8 @@ original reports (section 1.4).
 
 ## References
 
+- Albaugh, T.J.; Rubilar, R.A.; Maier, C.A.; Acuña, E.A.; Cook, R.L. 2017. Biomass and nutrient mass of *Acacia dealbata* and *Eucalyptus globulus*
+  bioenergy plantations. *Biomass and Bioenergy* 97: 162–171. https://doi.org/10.1016/j.biombioe.2016.12.025
 - Albini, F.A. 1976a. *Computer-based models of wildland fire behavior: a user's manual.* Ogden, UT:
   USDA Forest Service, Intermountain Forest and Range Experiment Station. 68 p.
 - Albini, F.A. 1976b. *Estimating wildfire behavior and effects.* Gen. Tech. Rep. INT-30. Ogden, UT:
@@ -2171,6 +2446,8 @@ original reports (section 1.4).
 - Chuvieco, E.; Yebra, M.; Jurdao, S.; Aguado, I.; Salas, F.J.; García, M.; Nieto, H.; et al. 2011. *Field fuel
   moisture measurements on Spanish study sites* (FMC_UAH, version 1.1). Department of Geography, University of Alcalá,
   Spain. Data as included in Globe-LFMC 2.0: https://doi.org/10.6084/m9.figshare.25413790
+- Cruz, M.G.; Alexander, M.E.; Wakimoto, R.H. 2005. Development and testing of models for predicting crown fire rate of spread in
+  conifer forest stands. *Canadian Journal of Forest Research* 35: 1626–1639. https://doi.org/10.1139/X05-085
 - Cruz, M.G.; Alexander, M.E. 2019. The 10% wind speed rule of thumb for estimating a wildfire's
   forward rate of spread in forests and shrublands. *Annals of Forest Science* 76: 44.
   https://doi.org/10.1007/s13595-019-0829-8
@@ -2184,6 +2461,8 @@ original reports (section 1.4).
   simulação* (version v2). Zenodo. Licence CC BY 4.0. https://doi.org/10.5281/zenodo.15031117
 - Fernandes, P.; Gonçalves, H.; Loureiro, C.; Fernandes, M.; Costa, T.; Cruz, M.G.; Botelho, H. 2009.
   Modelos de combustível florestal para Portugal. Conference poster, theme 3, pp. 348–354.
+- Fernandes, P.; Loureiro, C.; Palheiro, P.; Vale-Gonçalves, H.; Fernandes, M.M.; Cruz, M.G. 2011. Fuels and fire hazard in blue gum
+  (*Eucalyptus globulus*) stands in Portugal. *Boletín del CIDEU* 10: 53–61.
 - Fernandes, P.M. 2009. Combining forest structure data and fuel modelling to classify fire hazard
   in Portugal. *Annals of Forest Science* 66: 415. https://doi.org/10.1051/forest/2009013
 - Fernandes, P.; Loureiro, C. 2021. *Modelos de combustível florestal para Portugal. Documento de
@@ -2192,6 +2471,8 @@ original reports (section 1.4).
 - Fernandes, P.; Loureiro, C. 2025. *Modelos nacionais de combustível florestal. Documento de
   referência, versão de 2025.* Vila Real: Universidade de Trás-os-Montes e Alto Douro, Departamento
   de Ciências Florestais e Arquitetura Paisagista. Distributed in Fernandes (2025).
+- FlamMap 6 help. *Crown Fire (technical documentation).*
+  https://owfflammaphelp62.firenet.gov/LegacyFARSITE/Tech_Crown_Fire.htm (read 28 December 2026).
 - Finney, M.A. 1998 (revised 2004). *FARSITE: Fire Area Simulator — model development and
   evaluation.* Res. Pap. RMRS-RP-4. Ogden, UT: USDA Forest Service, Rocky Mountain Research Station.
 - Finney, M.A. 2002. Fire growth using minimum travel time methods. *Canadian Journal of Forest
@@ -2200,6 +2481,9 @@ original reports (section 1.4).
   B.W., comps. *Fuels management — how to measure success: conference proceedings*, 28–30 March 2006,
   Portland, OR. Proceedings RMRS-P-41. Fort Collins, CO: USDA Forest Service, Rocky Mountain Research
   Station. pp. 213–220.
+- Gómez-Vázquez, I.; Crecente-Campo, F.; Diéguez-Aranda, U.; Castedo-Dorado, F. 2012. Modelling canopy fuel variables
+  in *Pinus pinaster* Ait. and *Pinus radiata* D. Don stands in northwestern Spain. *Annals of Forest Science*.
+  https://doi.org/10.1007/s13595-012-0245-9
 - Heinsch, F.A.; Andrews, P.L. 2010. *BehavePlus fire modeling system, version 5.0: design and
   features.* Gen. Tech. Rep. RMRS-GTR-249. Fort Collins, CO: USDA Forest Service, Rocky Mountain
   Research Station.
@@ -2225,6 +2509,15 @@ original reports (section 1.4).
 - Natural Resources Canada, Canadian Forest Service. *cffdrs-ng: Canadian Forest Fire Danger Rating
   System, next generation* (source code, Mozilla Public License 2.0).
   https://github.com/nrcan-cfs-fire/cffdrs-ng (consulted 13 December 2026).
+- Kutchartt, E.; González-Olabarria, J.R.; Trasobares, A.; et al. 2025. Satellite-based mapping of canopy fuels at the
+  pan-European scale. *Geo-spatial Information Science* 28(4): 1465–1493. https://doi.org/10.1080/10095020.2024.2429376
+- Nunes, L.J.R.; Meireles, C.I.R.; Pinto Gomes, C.J.; Almeida Ribeiro, N.M.C. 2022. *Acacia dealbata* Link. aboveground biomass assessment:
+  sustainability of control and eradication actions to reduce rural fires risk. *Fire* 5(1): 7. https://doi.org/10.3390/fire5010007
+- Palacios-Rodríguez, G.; Quinto, L.; Lara-Gómez, M.A.; et al. 2022. Carbon sequestration in carob (*Ceratonia siliqua* L.) plantations under the EU
+  afforestation program in southern Spain using low-density aerial laser scanning (ALS) data. *Forests* 13(2): 285. https://doi.org/10.3390/f13020285
+- Nunes, L.; Pasalodos-Tato, M.; Alberdi, I.; Sequeira, A.C.; Vega, J.A.; Silva, V.; Vieira, P.; Rego, F.C. 2022. Bulk density
+  of shrub types and tree crowns to use with forest inventories in the Iberian Peninsula. *Forests* 13(4): 555.
+  https://doi.org/10.3390/f13040555
 - Open-Meteo. *Historical Forecast API documentation.* https://open-meteo.com/en/docs/historical-forecast-api
   (consulted 13 December 2026).
 - Open-Meteo. *Historical Weather API* (ERA5 reanalysis family). https://open-meteo.com/en/docs/historical-weather-api

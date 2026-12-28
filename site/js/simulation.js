@@ -92,11 +92,14 @@ function oneFuel(choice, choices, noData) {
 
 // Each cell takes the model of its land cover class. It cannot burn if the class does not, if the map has nothing
 // there (-1) or if it has no height. A fire cannot start on such a cell: the error code tells the two cases apart.
-function fuelFromLandcover({ cls, classes, group }, choices, noData, start) {
+// With the typical stands (stands), each forest cell also gets the canopy cover and height of its class; other cells have none.
+function fuelFromLandcover({ cls, classes, group, stands }, choices, noData, start) {
   if (!cls || cls.length !== noData.length) invalid('the land cover does not match the grid');
   if (!Array.isArray(classes)) invalid('the list of land cover classes is missing');
   const models = [], numbers = new Map();
   const fuel = new Float64Array(cls.length), noTrees = new Float64Array(cls.length);
+  const byCode = stands ? new Map(stands.map((s) => [s.code, s])) : null;
+  const canopy = stands ? { coverPercent: new Float64Array(cls.length), heightM: new Float64Array(cls.length) } : null;
   for (let i = 0; i < cls.length; i++) {
     if (cls[i] === -1) continue;
     const c = classes[cls[i]];
@@ -111,13 +114,19 @@ function fuelFromLandcover({ cls, classes, group }, choices, noData, start) {
     }
     fuel[i] = n;
     noTrees[i] = c.trees === 'forest' ? 0 : 1;
+    if (canopy && c.trees === 'forest') {
+      const stand = byCode.get(c.code);
+      if (!stand) invalid(`no typical stand for the forest class ${c.code}`);
+      canopy.coverPercent[i] = stand.cover;
+      canopy.heightM[i] = stand.height;
+    }
   }
   if (!(fuel[start] > 0)) {
     const err = new RangeError('the fire cannot start on ground that cannot burn');
     err.code = cls[start] === -1 ? 'OUTSIDE_MAP' : 'NO_FUEL';
     throw err;
   }
-  return { models, fuel, noTrees };
+  return { models, fuel, noTrees, canopy };
 }
 
 // The forecasts at several heights that can serve the run, lowest first, and the position of its first hour in them; null if fewer than two can.
@@ -176,7 +185,7 @@ function weatherMoisture({ choice, choices, grid, weather, startIndex, place, he
  *   terrain: { Z, noData } from gridElevation; a cell with no height cannot burn.
  *   weather: parseForecast result; startIndex: first forecast hour of the run.
  *   choice.dead: D1 to D4, or { h1, h10, h100 } in percent, or FROM_WEATHER: then place { latitude, longitude } is needed, and the forecast must hold the days before the run.
- *   landcover: optional { cls (from gridLandcover), classes (of the crosswalk), group (fuel file group of its models) }.
+ *   landcover: optional { cls (from gridLandcover), classes (of the crosswalk), group (fuel file group of its models), stands (optional: of the stands file; without them forest is taken as open to the wind where the canopy rule is used) }.
  *   With it, fuel and tree cover come from the map, and choice.fuelId and choice.noTrees are not used.
  * heights: forecasts at several heights (getForecasts in weather.js, the fire's own point first), for moisture from the weather in Argus mode; null = one point.
  * moistureNotes: what the page must tell about moisture from the weather (moisture-hourly.js), or null with a scenario.
@@ -211,6 +220,7 @@ export function buildJob({ choice, choices, grid, terrain, weather, startIndex, 
     Z,
     fuel: ground.fuel,
     noTrees: ground.noTrees,
+    canopy: ground.canopy ?? null,
     src: [grid.centreCell],
     weather: { wind10Kmh: weather.speed.slice(startIndex, end), windFromDeg: weather.wdir.slice(startIndex, end) },
     moisture,
