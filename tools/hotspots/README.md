@@ -16,8 +16,9 @@ node tools/hotspots/make.mjs     # writes hotspots.json and perimeters.json into
 - Kept: VIIRS 375 m hotspots (NOAA-20 and NOAA-21) of the last 48 hours, of nominal or high confidence, in mainland Portugal or
   within 5 km of it. Left out, and counted in the file: low confidence, and groups of hotspots that all lie
   on the permanent heat sources of `static-sites.json`.
-- Perimeters: worked out anew in each run from the hotspots of the last 30 days, asked for in six pieces of 5 days per satellite.
-- If part of a satellite's table does not come, the files say so. If the newest days of both are missing, nothing is written and the previous files stay, with its true age.
+- Perimeters: worked out anew in each run from the hotspots of the last 30 days, asked for in six pieces of 5 days per satellite. Fires that ended more than 5 days
+  ago go in a list of their own (`older`): the page shows one only while an occurrence near it is open.
+- If part of a satellite's table does not come, the files say so. If the newest days of both are missing, nothing is written and the previous files stay, with their true age.
 - If the outlines cannot be worked out, the hotspots are still published and the last perimeters stay, with their true age.
 - A table with more than 3 rows, and more than 2 % of its rows, that cannot be read counts as not received.
 - GitHub switches off scheduled jobs of a public repository after 60 days without activity in it: start the job again under Actions.

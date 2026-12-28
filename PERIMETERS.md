@@ -22,7 +22,7 @@ An outline, an area and an active front are to be given for each fire burning in
 
 ## 3. Method
 
-> **In plain words.** Points closer than 1 km belong to the same fire. A line is drawn around them, close enough to follow bays in the shape. A fire with no new point for 5 days is over.
+> **In plain words.** Points closer than 1 km belong to the same fire. A line is drawn around them, close enough to follow bays in the shape. A fire with no new point for 5 days is over, but its shape stays on the map while the civil protection list has an open occurrence there.
 
 1. **Time step.** Hotspots are taken in steps of 12 hours, cut at 06 and 18 UTC, far from the passes.
 2. **Groups.** Hotspots of one step within 1 km of each other, directly or through others, form a group.
