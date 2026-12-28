@@ -1810,7 +1810,7 @@ each hour is the 95th percentile over the cells first reached in that hour.
 
 ### 8.1 Crown fire in forest cells
 
-**Status: method under review.** The simulator does not use it yet: every run is still surface fire only.
+**Status: calculation written and tested (`site/js/crown.js`, `tests/crown.test.mjs`).** The simulator does not use it yet: every run is still surface fire only.
 
 > **In plain words.** Three questions are asked in every forest cell. Is the surface fire strong enough to set the crowns
 > alight? If so, are the crowns dense enough, and the fire fast enough, for flames to run from crown to crown? And how
@@ -1862,6 +1862,8 @@ $$R = \begin{cases} R_s & \text{surface or passive crown fire} \\ \max(R_s, R_c)
 Finney 1998, eqs. 25 and 26):
 
 $$C = 1 - e^{-a\,(R_s - R_0)}, \qquad a = \frac{-\ln 0.1}{0.9\,(R_{ac} - R_0)}$$
+
+Where $R_0 \ge R_{ac}$ the equation has no meaning, and $C = 1$ is used: a fire that reaches $I_0$ is then already past the critical rate. This rule is a choice of Argus.
 
 **Step 5. Fireline intensity.** The canopy adds its fuel, $W = \rho\,(H - H_b)$ (kg/m²), with a heat yield of 18 000 kJ/kg (Scott and
 Reinhardt 2001, eq. 22):
@@ -1937,8 +1939,13 @@ The equations were checked against published examples before use.
 | $R_c$ (m/min) | $U_{10}$ 50, $M_1$ 4, $\rho$ 0.20 (Cruz et al. 2005) | 137 | 139 |
 | $R_c$ (m/min) | $U_{10}$ 75, $M_1$ 4, $\rho$ 0.20 | 196 | 200 |
 | $R_c$ (m/min) | $U_{10}$ 74, $M_1$ 9, $\rho$ 0.05 | 63.2 | 65.0 |
+| $I_0$ (kW/m) | $H_b$ 1.5 m, $M_f$ 100% (Scott and Reinhardt 2001) | 309 | 309 |
+| $I_0$ (kW/m) | $H_b$ 0.9 m, $M_f$ 100% (Scott and Reinhardt 2001) | 144 | 144 |
+| $3.34\,R_{10}$ (m/min) | 6.1 m wind 40 km/h, slope 0.2, dead 5, 6, 8%, live 117% (Scott and Reinhardt 2001) | 23.1 | 23.1 |
+| $3.34\,R_{10}$ (m/min) | As above, dead 8, 9, 10% | 20.4 | 20.4 |
 
-The small excess in $R_c$ (up to 3%) is consistent with the rounding of the printed coefficients.
+The small excess in $R_c$ (up to 3%) is consistent with the rounding of the printed coefficients. The tests of the code repeat these
+examples, and recalculate every row of Table 8.1-3 and of the Finney columns of Table 8.1-4.
 
 **Table 8.1-3.** The Argus mode method applied to the typical stands of section 2.8: level ground, 10 m wind of 40 km/h, dead fuel moisture 7, 8 and 8% (1-h,
 10-h, 100-h), live fuel 85%, August. The last two columns are the 10 m winds at which the crowns start to burn and at which the crown fire becomes active.
@@ -2126,8 +2133,8 @@ Each concession below changes the numerical method, not the physics, and its eff
 ## 11. Reference mode and Argus mode
 
 > **In plain words.** This table is the summary of the whole document: what each mode does, and
-> where the Argus choice comes from. If a result looks surprising, run it again in Reference mode;
-> the difference between the two runs is the effect of the published improvements.
+> where the Argus choice comes from. If a result looks surprising, press Compare: the difference
+> between the two runs is the effect of everything in which the modes differ.
 
 | Element | Reference mode | Argus mode | Source of the Argus choice |
 |---|---|---|---|
@@ -2146,6 +2153,20 @@ Each concession below changes the numerical method, not the physics, and its eff
 | Uncertainty | One deterministic run | Ensemble over forecast members (11.1) | — |
 | Label in results | "Reference mode" | "Argus mode" | — |
 | Model details (opened from the results) | Equations and options used | Same, plus each change from Reference mode used in the run, with its source | — |
+
+**Comparison of the two modes.** Compare runs both modes for the same starting point, start time, duration, terrain, land cover, live fuel
+moisture and forecast. Dead fuel moisture entered by the user applies to both; otherwise each mode makes its own estimate. For a quantity $q$
+(burnt area, length of the edge, rate of spread, flame length, intensity), the difference is given relative to Reference mode:
+
+$$\Delta q = 100\,\frac{q_A - q_R}{q_R}$$
+
+It is not given when $q_R$ is zero. The ground in common is the area burnt in both runs divided by the area burnt in at least one, because
+two fires of equal area may lie on different ground:
+
+$$s = \frac{|A \cap R|}{|A \cup R|}$$
+
+where $A$ and $R$ are the sets of cells burnt at the end of each run. The comparison shows the combined effect of the rows of the table above in
+which the modes differ, not the effect of any one of them, and it does not show which run is closer to a real fire.
 
 ### 11.1 Ensembles and conditional burn probability (Argus mode)
 
