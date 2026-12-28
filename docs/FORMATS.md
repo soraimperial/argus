@@ -133,7 +133,7 @@ The fire tracker leaves out a group of hotspots only when all of them lie on lis
 
 ## Satellite hotspots: `hotspots.json` on the branch `data`
 
-Made every hour by `tools/hotspots/make.mjs`. Fields:
+Made about every hour by `tools/hotspots/make.mjs`. Fields:
 - `format` `"argus-hotspots"`, `version` 1, `made` (when, UTC), `hours` (how far back it goes), `source`.
 - `satellites`: list of `{id, ok}`; `ok` is `false` when that satellite's table did not come, or too many of its rows (more than 3, and more than 2 %) could not be read.
 - `leftOut`: how many hotspots of those hours are not in the file: `lowConfidence`, `knownSites` (groups that lie wholly on permanent heat sources), `outside` (more than 5 km
@@ -143,7 +143,7 @@ Made every hour by `tools/hotspots/make.mjs`. Fields:
 
 ## Experimental perimeters: `perimeters.json` on the branch `data`
 
-Made every hour by `tools/hotspots/make.mjs`, with the hotspots; method in [PERIMETERS.md](../PERIMETERS.md). Read by `site/js/perimeters.js`; a file
+Made about every hour by `tools/hotspots/make.mjs`, with the hotspots; method in [PERIMETERS.md](../PERIMETERS.md). Read by `site/js/perimeters.js`; a file
 with any problem is refused as a whole. Fields:
 - `format` `"argus-perimeters"`, `version` 1, `made` (when, UTC), `days` (hotspots of how many days were used), `source`, `method`.
 - `satellites`: list of `{id, ok}`; `ok` is `false` when any part of that satellite's hotspots did not come, so that outlines may be too small.
@@ -152,3 +152,5 @@ with any problem is refused as a whole. Fields:
 - `fires`: largest first, each `{first, last, hotspots, areaHa, filledHa, outline, front}`. `first` and `last` are the times of the first and last hotspot
   (seconds since 1970, UTC); `filledHa` is the part of `areaHa` that is filled gaps; `outline` holds the coordinates of a GeoJSON MultiPolygon and `front`
   those of a MultiLineString, or `null`.
+- `older` (may be missing): fires whose last hotspot is more than 5 days old, newest first, at most 1000; same fields, `front` always `null`. The page shows
+  one only while an occurrence of ANEPC near it is open.

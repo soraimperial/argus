@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PERIMETERS, createPerimeters, layersOf } from '../site/js/perimeters-view.js';
-import { active, describeLeftOut, describePerimeter, getPerimeters, parsePerimeters, toShapes } from '../site/js/perimeters.js';
+import { shownPerimeters } from '../site/js/fire-match.js';
+import { describeLeftOut, describePerimeter, getPerimeters, parsePerimeters, toShapes } from '../site/js/perimeters.js';
 import { HOTSPOTS } from '../site/js/hotspots-view.js';
 import { FIRES } from '../site/js/fires-view.js';
 import { makeT } from '../site/js/i18n.js';
@@ -38,7 +39,7 @@ test('a file with any problem is refused as a whole', async () => {
 
 test('ended fires are not shown; the front only while its hotspots are of the last day; small fires on top', () => {
   const p = parse([fire({ areaHa: 10 }), fire({ last: (NOW - 25 * HOUR) / 1000 }), fire({ first: (NOW - 200 * HOUR) / 1000, last: (NOW - 121 * HOUR) / 1000 }), fire({ front: null, areaHa: 50 })]);
-  const now = active(p, NOW);
+  const now = shownPerimeters(p, NOW); // no list of occurrences
   assert.deepEqual(now.map((f) => f.id), [0, 1, 3]);
   assert.deepEqual(toShapes(now, NOW).features.map((f) => `${f.properties.id} ${f.properties.part}`), ['1 outline', '3 outline', '0 outline', '0 front']);
 });
@@ -105,14 +106,14 @@ test('on the map: together under hotspots and fires, the box where the map was c
   assert.deepEqual(map.popup.at, at.lngLat);
   scheme = 'light';
   view.restyle();
-  assert.equal(map.getLayer(mine[2]).paint['line-color'], layersOf('light')[2].paint['line-color']);
+  assert.deepEqual(map.getLayer(mine[2]).paint['line-color'], layersOf('light')[2].paint['line-color']);
   view.setActive(false);
   assert.equal(map.popup, null);
   assert.ok(mine.every((id) => map.getLayer(id).layout.visibility === 'none'));
 });
 
 test('the page has every part the perimeters need', () => {
-  for (const id of ['on', 'status', 'credit']) assert.ok(read('site/index.html').includes(`id="perimeters-${id}"`), id);
+  for (const id of ['on', 'status', 'legend', 'credit']) assert.ok(read('site/index.html').includes(`id="perimeters-${id}"`), id);
 });
 
 test('active fires without an outline are told, each with its reason', () => {

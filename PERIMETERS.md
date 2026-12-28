@@ -14,7 +14,7 @@ An outline, an area and an active front are to be given for each fire burning in
 
 ## 2. Data
 
-> **In plain words.** Two satellites pass over Portugal, each about twice a day. Every hour Argus asks NASA for what they saw in the last 30 days.
+> **In plain words.** Two satellites pass over Portugal, each about twice a day. About every hour Argus asks NASA for what they saw in the last 30 days.
 
 - **Hotspots.** VIIRS 375 m active fires, near real time, of the satellites NOAA-20 and NOAA-21, from NASA FIRMS. Only hotspots of nominal or high confidence are used, in mainland Portugal or within 5 km of it.
 - **Passes.** In the hotspots of August 2025 the two satellites passed over Portugal between 01:09 and 03:46 and between 12:07 and 14:40 UTC.
@@ -22,7 +22,7 @@ An outline, an area and an active front are to be given for each fire burning in
 
 ## 3. Method
 
-> **In plain words.** Points closer than 1 km belong to the same fire. A line is drawn around them, close enough to follow bays in the shape. A fire with no new point for 5 days is over.
+> **In plain words.** Points closer than 1 km belong to the same fire. A line is drawn around them, close enough to follow bays in the shape. A fire with no new point for 5 days is over, but its shape stays on the map while the civil protection list has an open occurrence there.
 
 1. **Time step.** Hotspots are taken in steps of 12 hours, cut at 06 and 18 UTC, far from the passes.
 2. **Groups.** Hotspots of one step within 1 km of each other, directly or through others, form a group.
@@ -44,7 +44,20 @@ The tracking starts again from the 30 days of hotspots in every run; nothing is 
 | Satellite | Suomi NPP | NOAA-20 and NOAA-21 |
 | Permanent heat sources | Density rule (step 7) | Density rule and a list of known places |
 
-**On the page.** Only fires with at least 5 hotspots, the last one seen within 5 days, are outlined; smaller ones are mostly farm burning and stay as single hotspots. The front is drawn while its hotspots are less than 24 hours old. The area is shown with two significant figures. These limits are choices of Argus. The panel says how many active fires have no outline, and why.
+**On the page.** Only fires with at least 5 hotspots are outlined; smaller ones are mostly farm burning and stay as single hotspots. The front is drawn while its hotspots are less than 24 hours old. The area is shown with two significant figures. These limits are choices of Argus. The panel says how many active fires have no outline, and why.
+
+**Occurrence of ANEPC.** Each perimeter is tied to its probable occurrence in ANEPC's public list of open occurrences ([DATA.md](DATA.md)): an occurrence inside the outline or within 2 km of it, opened no later than 12 hours after the last hotspot. Of several, a wildfire comes before a burn, then the nearest. The match is made in the page and is only probable: the list gives one point for each occurrence.
+
+**Table 2.** How long a perimeter is shown.
+
+| Occurrence | Shown | Colour |
+|---|---|---|
+| Open wildfire near | While it is open, up to 30 days after the last hotspot | Red; grey after 24 hours without a hotspot |
+| Open burn or fuel work near | The same | Violet; grey after 24 hours without a hotspot |
+| None near | 24 hours after the last hotspot | Red, dashed line |
+| The list failed, is old or is not complete | 5 days after the last hotspot; one that matches the last list received stays | As above; dashed without a match |
+
+A perimeter without an open occurrence is not thereby a burn: the occurrence may be closed, not reported yet, or in Spain. The 2 km, 12 hours and 24 hours are choices of Argus, not yet tested on many fires. A fire that pauses for more than 5 days is two fires for the tracker, and both outlines are shown for the one occurrence.
 
 ## 4. Results
 
@@ -52,14 +65,14 @@ The tracking starts again from the 30 days of hotspots in every run; nothing is 
 
 The method was run on the archived hotspots (standard processing, vegetation fires only) of 10 to 29 August 2025 and compared, on cells of 50 m, with the burnt areas of ICNF for 2025 (edition of 10 March 2026) of fires alight in those days: 314 fires and 206 883 ha, 32 of them of 100 ha or more. The measure is the intersection over union (IoU): the area in both maps divided by the area in either; 1 is perfect agreement.
 
-**Table 2.** Agreement with the burnt areas of ICNF, mainland Portugal, 10 to 29 August 2025, fires of 5 or more hotspots.
+**Table 3.** Agreement with the burnt areas of ICNF, mainland Portugal, 10 to 29 August 2025, fires of 5 or more hotspots.
 
 | Outlines | Area drawn (ha) | IoU | Share of the burnt area that was drawn | Share of the drawn area that was burnt |
 |---|---|---|---|---|
 | Gaps left open | 199 532 | 0.56 | 0.71 | 0.73 |
 | Gaps filled (as on the page) | 218 738 | 0.62 | 0.79 | 0.75 |
 
-**Table 3.** The three largest outlines mostly in Portugal, gaps filled.
+**Table 4.** The three largest outlines mostly in Portugal, gaps filled.
 
 | Position of the fire | Area drawn (ha) | Area of ICNF (ha) | IoU |
 |---|---|---|---|

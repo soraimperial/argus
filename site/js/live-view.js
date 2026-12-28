@@ -9,14 +9,14 @@ export const RENEW_MS = 10 * 60_000;
 
 /**
  * kind: { words: their part of the texts; source: id of the map source; layers(scheme): the map layers, the first one is clicked; pictures() (optional): [name, picture] the layers use; under: layers that
- *   stay above them, the lowest first; reach: pixels around the pointer; pick(scheme): colour of the box; get({ bbox }): asks for the file;
+ *   stay above them, the lowest first; reach: pixels around the pointer; pick(scheme, item): colour of the box; get({ bbox }): asks for the file;
  *   items(file, now): what is shown now, each with an id; toMap(items, now): GeoJSON; describe(item, { t, locale, now }): lines of the box;
  *   place(item, lngLat): where the box points to; notes(file, t) (optional): more sentences for the panel }.
  * page: { map, ml: the map and its library; dom: { on, status, legend (optional), credit }; t: () => texts; lang: () => language; scheme: () => 'dark'
  *   or 'light'; bbox: of the region; shown: is the switch on at first; onSwitch(on): to remember it; onState(): called after the words of the panel change; source: gets the file (for tests) }.
  */
 export function createLive(kind, { map, ml, dom, t, lang, scheme, bbox, shown = true, onSwitch = () => {}, onState = () => {}, source = kind.get, clock = Date.now, doc = document }) {
-  const s = { active: false, on: shown, styled: false, file: null, error: null, asked: -Infinity, busy: false, timer: null, popup: null };
+  const s = { active: false, on: shown, styled: false, file: null, error: null, asked: -Infinity, busy: false, timer: null, popup: null, chosen: null };
   const visible = () => s.active && s.on, ids = kind.layers('dark').map((l) => l.id), there = () => Boolean(map.getLayer(ids[0]));
   const items = () => (s.file ? kind.items(s.file, clock()) : []);
   const say = (key, values) => t()(`${kind.words}.${key}`, values);
@@ -67,7 +67,8 @@ export function createLive(kind, { map, ml, dom, t, lang, scheme, bbox, shown = 
     const lngLat = kind.place(item, clicked), lines = kind.describe(item, { t: t(), locale: formatLocale(lang()), now: clock() });
     s.popup = new ml.Popup({ closeButton: false, closeOnClick: false, focusAfterOpen: false, maxWidth: '260px', offset: 6, className: 'building-popup' })
       .setLngLat(lngLat).setDOMContent(boxContent({ lines, lngLat, closeText: say('close'), close, doc })).addTo(map);
-    s.popup.getElement().style.setProperty('--pick', kind.pick(scheme()));
+    s.popup.getElement().style.setProperty('--pick', kind.pick(scheme(), item));
+    s.chosen = item.id;
     return true;
   }
 
@@ -129,6 +130,12 @@ export function createLive(kind, { map, ml, dom, t, lang, scheme, bbox, shown = 
   doc.addEventListener('visibilitychange', () => { if (!doc.hidden) { render(); draw(); } plan(); });
 
   return {
+    /** What the items depend on has changed: an open box goes away with its item. */
+    refresh() {
+      if (s.popup && !items().some((x) => x.id === s.chosen)) close();
+      render();
+      draw();
+    },
     open, close, render, restyle, trouble, over: (point) => find(point) !== null,
     setActive(on) { s.active = on; update(); },
     styled() { s.styled = true; draw(); map.on('styledata', raise); },

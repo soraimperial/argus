@@ -22,9 +22,9 @@ export function paintOf(scheme) {
 
 /**
  * map, ml: the map and its library; dom: { status, list, quiet, quietTitle, quietList, credit }; t: () => texts; lang: () => language;
- * scheme: () => 'dark' or 'light', the map underneath; bbox: of the region; onShow: called before a box opens; onState: called after the words of the panel change; source: gets the list (for tests).
+ * scheme: () => 'dark' or 'light', the map underneath; bbox: of the region; onShow: called before a box opens; onState: called after the words of the panel change; onList: called after each try for a new list; source: gets the list (for tests).
  */
-export function createFires({ map, ml, dom, t, lang, scheme, bbox, onShow = () => {}, onState = () => {}, source = getOccurrences, clock = Date.now, doc = document }) {
+export function createFires({ map, ml, dom, t, lang, scheme, bbox, onShow = () => {}, onState = () => {}, onList = () => {}, source = getOccurrences, clock = Date.now, doc = document }) {
   const s = { active: false, styled: false, list: null, error: null, asked: -Infinity, busy: false, timer: null, popup: null, shown: null };
   const locale = () => formatLocale(lang());
 
@@ -154,9 +154,11 @@ export function createFires({ map, ml, dom, t, lang, scheme, bbox, onShow = () =
     }
     s.busy = false;
     render();
-    if (s.error) return;
-    draw();
-    refreshBox();
+    if (!s.error) {
+      draw();
+      refreshBox();
+    }
+    onList();
   }
 
   /** Only while Vigil is open and the page is seen: a page left behind asks for nothing. */
@@ -177,8 +179,14 @@ export function createFires({ map, ml, dom, t, lang, scheme, bbox, onShow = () =
 
   doc.addEventListener('visibilitychange', () => { if (!doc.hidden) render(); plan(); });
 
+  /** The last list and what it can tell: 'whole' (all that is open), 'waiting' (no answer yet) or 'unsure' (failed, old or not complete). */
+  function current() {
+    const known = ['ok', 'kept'].includes(condition(s, clock())) && !s.list.unread && !s.list.partial;
+    return { fires: s.list?.fires ?? [], state: known ? 'whole' : s.list || s.error ? 'unsure' : 'waiting' };
+  }
+
   return {
-    open, close, setActive, render, restyle, trouble, over: (point) => find(point) !== null,
+    current, open, close, setActive, render, restyle, trouble, over: (point) => find(point) !== null,
     styled() { s.styled = true; draw(); map.on('styledata', raise); },
   };
 }
