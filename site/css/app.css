@@ -197,6 +197,9 @@ table.compact th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .spot-legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border: 1px solid var(--text); background: #ffd23f; }
 .spot-legend span:nth-child(2)::before { opacity: .65; }
 .spot-legend span:nth-child(3)::before { opacity: .35; }
+.spot-legend.perimeter-legend span::before { opacity: 1; background: none; border: 2px solid #ff4d4d; }
+.spot-legend.perimeter-legend span:nth-child(2)::before { border-color: #b48cff; }
+.spot-legend.perimeter-legend span:nth-child(3)::before { border-color: #9aa7ac; }
 .fires-quiet summary { cursor: pointer; padding: 6px 0; }
 .building-popup { z-index: 2; --pick: var(--accent); }
 .building-popup .maplibregl-popup-content { min-width: 170px; padding: 6px 10px 7px; background: var(--glass); color: var(--text); border-radius: 0; box-shadow: none; font-size: 11px; line-height: 1.45; }

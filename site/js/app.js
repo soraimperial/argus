@@ -1821,7 +1821,7 @@ async function init() {
     map: state.map, ml, t: () => state.t, lang: () => state.lang, colour: () => (schemeOf(state.basemap) === 'light' ? '#0a0a0a' : '#e8eef0'),
   });
   state.fires = createFires({
-    onState: warnLive,
+    onState: warnLive, onList: () => state.perimeters.refresh(),
     map: state.map, ml, t: () => state.t, lang: () => state.lang, scheme: () => schemeOf(state.basemap), bbox: state.region.bbox, onShow: () => { for (const x of [state.building, state.hotspots, state.perimeters]) x.close(); },
     dom: Object.fromEntries(Object.entries({ status: 'status', list: 'list', quiet: 'quiet', quietTitle: 'quiet-title', quietList: 'quiet-list', credit: 'credit' }).map(([k, id]) => [k, $(`fires-${id}`)])),
   });
@@ -1832,7 +1832,7 @@ async function init() {
     dom: Object.fromEntries(['on', 'status', 'legend', 'credit'].map((k) => [k, $(`${name}-${k}`)])),
   });
   state.hotspots = createHotspots(live('hotspots'));
-  state.perimeters = createPerimeters(live('perimeters'));
+  state.perimeters = createPerimeters({ ...live('perimeters'), occurrences: () => state.fires.current() });
   state.map.on('mousemove', watchPointer);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBoxes(); });
   state.map.on('click', (ev) => clickMap(ev, false));

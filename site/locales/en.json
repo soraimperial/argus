@@ -147,12 +147,20 @@
     "close": "Close",
     "label": {
       "type": "type",
+      "occurrence": "anepc",
       "area": "area",
       "first": "first seen",
       "last": "last seen",
       "hotspots": "hotspots",
       "src": "src"
     },
+    "look_active": "active",
+    "look_burn": "burn",
+    "look_old": "no hotspot in 24 h",
+    "probable": "probable: {what}",
+    "wildfire": "wildfire",
+    "no_occurrence": "no open occurrence nearby",
+    "list_unsure": "list not available",
     "left_small": "Without outline, fewer than 5 hotspots: {n}.",
     "left_toolarge": "Without outline, too large to calculate: {n}.",
     "left_steady": "Without outline, taken as a permanent heat source: {n}."

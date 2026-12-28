@@ -140,3 +140,5 @@ with any problem is refused as a whole. Fields:
 - `fires`: largest first, each `{first, last, hotspots, areaHa, filledHa, outline, front}`. `first` and `last` are the times of the first and last hotspot
   (seconds since 1970, UTC); `filledHa` is the part of `areaHa` that is filled gaps; `outline` holds the coordinates of a GeoJSON MultiPolygon and `front`
   those of a MultiLineString, or `null`.
+- `older` (may be missing): fires whose last hotspot is more than 5 days old, newest first, at most 1000; same fields, `front` always `null`. The page shows
+  one only while an occurrence of ANEPC near it is open.

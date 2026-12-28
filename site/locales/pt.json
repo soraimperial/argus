@@ -147,12 +147,20 @@
     "close": "Fechar",
     "label": {
       "type": "tipo",
+      "occurrence": "anepc",
       "area": "área",
       "first": "visto primeiro",
       "last": "visto por último",
       "hotspots": "focos de calor",
       "src": "fonte"
     },
+    "look_active": "ativo",
+    "look_burn": "queima",
+    "look_old": "sem focos há 24 h",
+    "probable": "provável: {what}",
+    "wildfire": "incêndio rural",
+    "no_occurrence": "sem ocorrência aberta por perto",
+    "list_unsure": "lista não disponível",
     "left_small": "Sem contorno, menos de 5 focos de calor: {n}.",
     "left_toolarge": "Sem contorno, grandes demais para calcular: {n}.",
     "left_steady": "Sem contorno, tomados como fonte de calor permanente: {n}."
