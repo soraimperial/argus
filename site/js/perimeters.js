@@ -2,7 +2,7 @@
 // job makes every hour (tools/hotspots, format in docs/FORMATS.md). Nothing here touches the page. A file with any problem is refused as a whole.
 import { SATELLITE_NAMES, ago } from './hotspots.js';
 import { fetchJson } from './net.js';
-import { natureWord, placeName, stateWord, when } from './occurrences.js';
+import { natureWord, when } from './occurrences.js';
 
 export const ADDRESS = 'https://raw.githubusercontent.com/soraimperial/argus/data/perimeters.json';
 const HOUR = 3600_000, DAY = 24 * HOUR, ACTIVE_MS = 5 * DAY; // a fire without a new hotspot for 5 days is over, as in the method
@@ -53,18 +53,18 @@ export function describeLeftOut({ leftOut }, t) {
   return Object.entries(leftOut).filter(([, n]) => n > 0).map(([why, n]) => t(`perimeters.left_${why.toLowerCase()}`, { n }));
 }
 
-/** What the box says of the occurrence. No occurrence near is never a reason to call the fire a burn: it may be closed, or not reported. */
+/** What the box says of the occurrence, short enough for one line: its own box has the rest. No occurrence near is never a reason to call the fire a burn: it may be closed, or not reported. */
 function occurrenceWords({ match, list }, t) {
   if (!match) return list === 'whole' ? t('perimeters.no_occurrence') : list === 'unsure' ? t('perimeters.list_unsure') : null;
   const what = match.kind === 'fire' ? t('perimeters.wildfire') : natureWord(match, t);
-  return t('perimeters.probable', { what: [what, placeName(match), stateWord(match, t)].filter(Boolean).join(', ') });
+  return [what, match.place.town].filter(Boolean).join(', ');
 }
 
-/** Lines [{ label, value }] of the box of a perimeter. The area is an estimate: two figures are given, no more. */
+/** Lines [{ label, value, hint? }] of the box of a perimeter. The area is an estimate: two figures are given, no more. */
 export function describePerimeter(f, { t, locale, now }) {
   const line = (label, value) => ({ label: t(`perimeters.label.${label}`), value }), number = (v, more) => new Intl.NumberFormat(locale, more).format(v);
   const occurrence = occurrenceWords(f, t);
-  return [line('type', t('perimeters.kind').toUpperCase()), ...(occurrence ? [line('occurrence', occurrence.toUpperCase())] : []), line('area', `~${number(f.areaHa, { maximumSignificantDigits: 2 })} ha`),
+  return [line('type', t('perimeters.kind').toUpperCase()), ...(occurrence ? [{ ...line('occurrence', occurrence.toUpperCase()), ...(f.match && { hint: t('perimeters.match_hint') }) }] : []), line('area', `~${number(f.areaHa, { maximumSignificantDigits: 2 })} ha`),
     line('first', when(f.first, now, locale)), line('last', `${when(f.last, now, locale)} (${ago(f.last, now, t)})`),
     line('hotspots', number(f.hotspots)), line('src', t('perimeters.made_by').toUpperCase())];
 }

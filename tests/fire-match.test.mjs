@@ -70,10 +70,10 @@ test('colours: burn, wildfire, and grey after 24 hours', () => {
 
 test('the box names the probable occurrence, or says only what is known', () => {
   const say = (l, list) => describePerimeter(list[0], { t: texts(l), locale: 'en-GB', now: NOW }).find((r) => r.label === 'anepc')?.value;
-  assert.equal(say('en', show(fire(2), [occurrence()])), 'PROBABLE: WILDFIRE, ALMEIRIM, ONGOING');
-  assert.equal(say('pt', show(fire(2), [occurrence()])), 'PROVÁVEL: INCÊNDIO RURAL, ALMEIRIM, EM CURSO');
-  assert.equal(say('en', show(fire(2), [occurrence({ kind: 'burn', code: 3111 })])), 'PROBABLE: BURNING OF PILES, ALMEIRIM, ONGOING');
-  assert.equal(say('en', show(fire(2))), 'NO OPEN OCCURRENCE NEARBY');
+  assert.equal(say('en', show(fire(2), [occurrence()])), 'WILDFIRE, ALMEIRIM');
+  assert.equal(say('pt', show(fire(2), [occurrence()])), 'INCÊNDIO RURAL, ALMEIRIM');
+  assert.equal(say('en', show(fire(2), [occurrence({ kind: 'burn', code: 3111 })])), 'BURNING OF PILES, ALMEIRIM');
+  assert.equal(say('en', show(fire(2))), 'NONE OPEN NEARBY');
   assert.equal(say('en', show(fire(2), [], 'unsure')), 'LIST NOT AVAILABLE');
   assert.equal(say('en', show(fire(2), [], 'waiting')), undefined);
 });
