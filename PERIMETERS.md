@@ -14,7 +14,7 @@ An outline, an area and an active front are to be given for each fire burning in
 
 ## 2. Data
 
-> **In plain words.** Two satellites pass over Portugal, each about twice a day. Every hour Argus asks NASA for what they saw in the last 30 days.
+> **In plain words.** Two satellites pass over Portugal, each about twice a day. About every hour Argus asks NASA for what they saw in the last 30 days.
 
 - **Hotspots.** VIIRS 375 m active fires, near real time, of the satellites NOAA-20 and NOAA-21, from NASA FIRMS. Only hotspots of nominal or high confidence are used, in mainland Portugal or within 5 km of it.
 - **Passes.** In the hotspots of August 2025 the two satellites passed over Portugal between 01:09 and 03:46 and between 12:07 and 14:40 UTC.
