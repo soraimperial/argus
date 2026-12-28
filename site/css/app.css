@@ -75,6 +75,13 @@ body[data-panel="closed"] .panel { display: none; }
 .box-summary { margin: 4px 0 8px; font-weight: 600; }
 .box-show { position: absolute; z-index: 3; top: 12px; left: 104px; height: 38px; }
 .map-pick { border: 1px solid var(--line); padding: 6px 8px; margin-bottom: 8px; }
+.compare-modes { border: 0; margin: 0 0 6px; padding: 0; } .compare-modes[hidden] { display: none; }
+.compare-modes legend { float: left; padding: 0 10px 0 0; color: var(--muted); } .compare-modes label { margin-right: 14px; }
+.mode-mark { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border: 1px solid var(--muted); }
+table.compact th .mode-mark { width: 9px; height: 9px; }
+#compare-numbers th, #compare-numbers td { white-space: nowrap; padding: 2px 5px; }
+#compare-numbers td.section { padding-top: 10px; white-space: normal; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
+.bar-cell.pair .bar { height: 6px; outline: 1px solid var(--line); } .bar-cell.pair .bar + .bar { margin-top: 2px; }
 .legend .entry { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
 .map-pick input[type="range"] { vertical-align: middle; }
 .legend .sw.line { height: 4px; border: 1px solid #111; }
@@ -338,7 +345,9 @@ table.compact .sw { display: inline-block; width: 10px; height: 10px; margin-rig
   body[data-tab="ignis"] .panel { height: 48%; }
   .panel-toggle { width: 100%; height: 28px; border-right: 0; border-top: 1px solid var(--line); }
   .panel-toggle span { transform: rotate(-90deg); } body[data-panel="closed"] .panel-toggle span { transform: rotate(90deg); }
-  /* Run, and what it answers, stay in view while the settings scroll. */
+  /* Run, and what it answers, stay in view while the panel scrolls. A sticky box cannot leave the box it is in, so on a
+     phone the sections of Ignis are not boxes: Run is held by the whole panel, from the weather of the point on. */
+  .panel > section[data-in="ignis"] { display: contents; }
   .run-bar { position: sticky; bottom: 0; z-index: 2; margin: 0 -12px; padding: 6px 12px; background: var(--panel); border-top: 1px solid var(--line); }
   .run-bar .row { margin: 0; } .run-bar .status { min-height: 0; margin: 4px 0 0; } .run-bar .status:empty { display: none; }
   .run-bar button { min-height: 40px; padding: 6px 22px; }
@@ -347,7 +356,12 @@ table.compact .sw { display: inline-block; width: 10px; height: 10px; margin-rig
   #wx-wide { display: none; }
   body[data-tab="vigil"] .layout:has(#wx-dock:not([hidden])) > :is(.panel, .panel-toggle) { display: none; }
   .map-hint { left: 50%; }
-  .box-show { top: 58px; left: 12px; }
+  /* The map credits must be readable at first without a click (OpenStreetMap guidelines), but one line is enough. */
+  .first-credits .maplibregl-ctrl-attrib-inner { max-width: calc(100vw - 60px); font: 11px/20px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The box goes to the bottom: the top holds the name and key of the map. The scale and credits button stay free. */
+  .box-show { top: auto; bottom: 12px; left: 12px; }
+  .fire-box.docked { top: auto; bottom: 62px; max-height: 55%; }
+  .fire-box.docked.minimised { bottom: 12px; width: min(360px, calc(100% - 68px)); }
 }
 .modes { display: flex; gap: 14px; align-items: center; border: 0; padding: 0; margin: 6px 0; }
 .modes legend { float: left; padding: 0 10px 0 0; color: var(--muted); }
@@ -356,6 +370,11 @@ table.compact .sw { display: inline-block; width: 10px; height: 10px; margin-rig
 .own { border: 1px solid var(--line); margin: 6px 0; padding: 2px 8px 4px; min-width: 0; }
 .own legend { padding: 0 4px; color: var(--muted); }
 .own input { width: 58px; font: inherit; color: var(--text); background: var(--input); border: 1px solid var(--line); border-radius: 0; padding: 4px 6px; }
+@media screen and (min-width: 761px) { /* the three values on one line of the narrow panel; no arrows, which take the room of a digit */
+  .own .row:has(input) { flex-wrap: nowrap; gap: 6px; } .own label { white-space: nowrap; }
+  .own input { box-sizing: border-box; width: 46px; padding: 4px 5px; appearance: textfield; }
+  .own input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+}
 .own input:invalid { border-color: var(--threat); }
 button.slim { padding: 2px 8px; font-size: 12px; }
 .presets { display: inline-flex; gap: 4px; } .presets button { padding: 2px 8px; font-size: 12px; }

@@ -17,20 +17,20 @@ export const CLASS_COLOURS = SEMAPHORE;
 export const FWI_COLOURS = ['#2e9e4f', '#e6c619', '#f28c28', '#d62828', '#8c1c13', '#6a1b9a', '#222222'];
 const FLAME_RANGES = [[0, 1.3], [1.4, 2.5], [2.6, 3.5], [3.6, null], null];
 
-function el(tag, text, cls) {
+export function el(tag, text, cls) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
   if (cls) node.className = cls;
   return node;
 }
 
-const row = (cells, tag = 'td') => {
+export const row = (cells, tag = 'td') => {
   const tr = el('tr');
   tr.append(...cells.map((c) => (c instanceof Node ? c : el(tag, c))));
   return tr;
 };
 
-function table(head, rows) {
+export function table(head, rows) {
   const node = el('table', undefined, 'compact');
   const thead = el('thead'), tbody = el('tbody');
   thead.append(row(head, 'th'));
@@ -39,13 +39,13 @@ function table(head, rows) {
   return node;
 }
 
-function card(title, ...children) {
+export function card(title, ...children) {
   const node = el('section', undefined, 'card');
   node.append(el('h3', title), ...children);
   return node;
 }
 
-function bar(share) {
+export function bar(share) {
   const cell = el('td', undefined, 'bar-cell');
   const fill = el('span', undefined, 'bar');
   fill.style.width = `${Math.round(100 * share)}%`;
@@ -53,7 +53,7 @@ function bar(share) {
   return cell;
 }
 
-function swatch(c) {
+export function swatch(c) {
   const sw = el('span', undefined, 'sw');
   sw.style.background = CLASS_COLOURS[c];
   return sw;
@@ -65,7 +65,7 @@ function classCell(c, text) {
   return cell;
 }
 
-function figure(label, ...value) {
+export function figure(label, ...value) {
   const node = el('div', undefined, 'figure');
   const strong = el('strong');
   strong.append(...value);
@@ -77,7 +77,7 @@ function figure(label, ...value) {
 const openCards = new Set();
 
 /** A card that folds: its title and one line with the answer show while folded; a click opens the rest. */
-function fold(id, title, line, hint, ...children) {
+export function fold(id, title, line, hint, ...children) {
   const node = el('details', undefined, 'card fold');
   node.open = openCards.has(id);
   node.addEventListener('toggle', () => { if (node.open) openCards.add(id); else openCards.delete(id); });
@@ -105,21 +105,23 @@ function windCell(fromDeg, points) {
   return cell;
 }
 
+/** A list of methods with their sources. */
+export function methodList(items, t) {
+  const ul = el('ul');
+  for (const item of items) {
+    const li = el('li', t('details.item_' + item.id));
+    if (item.source) li.append(el('span', ` (${t('details.source')}: ${item.source})`, 'muted'));
+    ul.append(li);
+  }
+  return ul;
+}
+
 /** The methods the run used and, in Argus mode, its changes from Reference mode with their sources. Shown on hover. */
 function detailsPopover(mode, fromWeather, t) {
   const { used, changes } = modelDetails(mode, fromWeather);
-  const list = (items) => {
-    const ul = el('ul');
-    for (const item of items) {
-      const li = el('li', t('details.item_' + item.id));
-      if (item.source) li.append(el('span', ` (${t('details.source')}: ${item.source})`, 'muted'));
-      ul.append(li);
-    }
-    return ul;
-  };
   const pop = el('div', undefined, 'pop');
-  pop.append(el('h4', t('details.title')), el('h4', t('details.used')), list(used));
-  if (changes.length) pop.append(el('h4', t('details.changes')), list(changes));
+  pop.append(el('h4', t('details.title')), el('h4', t('details.used')), methodList(used, t));
+  if (changes.length) pop.append(el('h4', t('details.changes')), methodList(changes, t));
   return pop;
 }
 
@@ -129,7 +131,7 @@ const IPMA_URL = 'https://www.ipma.pt';
  * Table B: the run's Fire Weather Index in the agency's classes. fwi: { classes (checked class file), status
  * ('loading' | 'failed' | 'ok'), run (from fwiOfRun, or null) }.
  */
-function fwiCard({ classes, status, run }, { t, lang }) {
+export function fwiCard({ classes, status, run }, { t, lang }) {
   const one = new Intl.NumberFormat(formatLocale(lang), { maximumFractionDigits: 1 });
   const when = new Intl.DateTimeFormat(formatLocale(lang), {
     day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC',

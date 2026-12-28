@@ -2,6 +2,7 @@
 // contours. Text goes in through textContent, colours through the style object.
 import { formatLocale } from './i18n.js';
 import { arrivalPixels, hourColours, valuePixels, quarterSteps, semaphoreColours } from './render.js';
+import { MODE_COLOURS, finalEdge, joinSegments } from './compare.js';
 import { burntAreaPerHour, hourContours, highPerHour, majorPaths, INTENSITY_LIMITS } from './simulation.js';
 
 // Flame length (m): the lower limits of the moderate, high and very high classes of the Portuguese table.
@@ -138,3 +139,28 @@ export function drawContours({ map, ml, markers }, r, layer, show, tools) {
     markers.push(new ml.Marker({ element: node, opacityWhenCovered: '1' }).setLngLat(place(at)).addTo(map));
   }
 }
+
+/**
+ * Draws the final edge of an Argus and a Reference run in the colour of each mode, or removes them (runs null). Reference
+ * goes on top as a dashed line, so that both show where they run together.
+ */
+export function drawEdges(map, runs) {
+  const feature = ([mode, r]) => {
+    const place = placer(r);
+    return { ...asLines(joinSegments(finalEdge(r)).map((line) => line.map(place))), properties: { mode } };
+  };
+  const data = { type: 'FeatureCollection', features: runs ? Object.entries(runs).map(feature) : [] };
+  const source = map.getSource('sim-edges');
+  if (source) { source.setData(data); return; }
+  if (!runs) return;
+  map.addSource('sim-edges', { type: 'geojson', data });
+  const colour = (mode) => `rgb(${MODE_COLOURS[mode].join(',')})`;
+  for (const [id, filter, paint] of [
+    ['sim-edges-dark', null, { 'line-color': '#111', 'line-width': 5.5 }],
+    ['sim-edges-argus', 'argus', { 'line-color': colour('argus'), 'line-width': 3 }],
+    ['sim-edges-reference', 'reference', { 'line-color': colour('reference'), 'line-width': 3, 'line-dasharray': [2, 1.5] }],
+  ]) map.addLayer({ id, type: 'line', source: 'sim-edges', ...(filter && { filter: ['==', ['get', 'mode'], filter] }), paint });
+}
+
+/** The map layers a simulated fire is made of. */
+export const FIRE_LAYERS = Object.freeze(['sim', 'sim-contours', 'sim-paths-edge', 'sim-paths', 'sim-edges-dark', 'sim-edges-argus', 'sim-edges-reference']);

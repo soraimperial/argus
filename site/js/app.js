@@ -30,7 +30,9 @@ import { cleanSoundingModel, getSounding, SOUNDING_MODELS } from './sounding.js'
 import { cleanKind } from './sounding-chart.js';
 import { createSounding } from './sounding-view.js';
 import { fwiOfRun } from './fwi-class.js';
-import { MAP_LAYERS, layerPicture, fillKey, drawContours, drawPaths, fireThumbnail, PATH_COLOUR } from './mapview.js';
+import { MAP_LAYERS, layerPicture, fillKey, drawContours, drawPaths, fireThumbnail, PATH_COLOUR, drawEdges, FIRE_LAYERS } from './mapview.js';
+import { COMPARED, MODE_COLOURS, BOTH_COLOUR, groundPixels, boundsOfBoth, joinNotes } from './compare.js';
+import { modeMark, renderCompareBox, renderComparison } from './compare-view.js';
 import { loadChoices, moisturePercents, buildJob, heightPlaces, ownDead, OWN_DEAD, FROM_WEATHER, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
 import { renderResults, CLASS_COLOURS } from './results.js';
 import { fetchJson } from './net.js';
@@ -87,7 +89,7 @@ const state = {
   dicts: {}, lang: 'en', t: (k) => k, theme: 'dark',
   region: null, layers: [], map: null, marker: null,
   point: null, weather: null, weatherCtrl: null,
-  worker: null, jobId: 0, running: false, result: null, imageUrl: null, choices: null,
+  worker: null, jobId: 0, running: false, result: null, compare: null, imageUrl: null, choices: null,
   countries: null, terrain: null, tiles: new Map(), terrainCtrl: null, height: null, slope: null, startMarker: null,
   basemap: null, names: true, baseNote: '', menus: null, // the map underneath, the place names over it, a line about it in its menu
   pictureDate: daysAgo(NEWEST_DAYS_BACK), pictureNote: '', pictureCtrl: null, overlays: new Map(), mapReady: false, // overlays: layer id -> layer, of those laid over the basemap
@@ -434,6 +436,13 @@ function foldCredits(map = $('map')) {
   if (open) open.click();
 }
 
+/** Ends the first showing of the credits, which a phone gives one line only: from here on the "i" button opens them whole. */
+function endFirstCredits() {
+  if (!$('map').classList.contains('first-credits')) return;
+  foldCredits();
+  $('map').classList.remove('first-credits');
+}
+
 let hintTimer;
 function flashHint(on) {
   clearTimeout(hintTimer);
@@ -507,7 +516,7 @@ async function pickPoint(lngLat) {
   state.point = { lon, lat };
   state.weather = null;
   state.run = null;
-  $('sim-run').disabled = true;
+  enableRun(false);
   $('weather-box').hidden = true;
   if (!state.marker) state.marker = markerOf('ignis', { color: '#ff4d4d' });
   state.marker.setLngLat([lon, lat]).addTo(state.map);
@@ -528,7 +537,7 @@ async function pickPoint(lngLat) {
     state.weather = w;
     renderWeather();
     setStatus(w.filled ? state.t('weather.filled', { n: w.filled }) : '');
-    $('sim-run').disabled = false;
+    enableRun(true);
   } catch (err) {
     if (ctrl.signal.aborted) return;
     console.warn(err);
@@ -1317,11 +1326,8 @@ function currentMode() {
 }
 
 function renderChoiceNotes() {
-  $('mode-note').textContent = state.t(currentMode() === 'argus' ? 'sim.mode_note_argus' : 'sim.mode_note_reference');
   if (state.choices) {
-    const live = state.t('sim.live_values', moisturePercents(state.choices.scenarios, 'D2', $('sim-live').value));
-    const how = state.ownDead ? '' : state.t(currentMode() === 'argus' ? 'sim.dead_how_argus' : 'sim.dead_how_reference');
-    $('moisture-values').textContent = `${how} ${live}`.trim();
+    $('sim-live').title = state.t('sim.live_values', moisturePercents(state.choices.scenarios, 'D2', $('sim-live').value));
     const typed = typedDead();
     for (const b of $('dead-presets').children) {
       const sc = state.choices.scenarios.dead[b.value];
@@ -1377,7 +1383,12 @@ async function weatherAt(places, hour, signal) {
   }
 }
 
-async function runSimulation() {
+function enableRun(on) {
+  for (const id of ['sim-run', 'sim-compare']) $(id).disabled = !on;
+}
+
+/** Simulates the fire in each of the modes given, one after the other, with the same ground and weather. */
+async function runSimulation(modes) {
   if (state.running || !state.point || !state.weather) return;
   if (!state.choices) { setStatus(state.t('sim.data_error', { detail: state.dataError || '' }), true); return; }
   if (!state.terrain) { setStatus(state.t('sim.terrain_error'), true); return; }
@@ -1403,13 +1414,13 @@ async function runSimulation() {
   }
   const own = state.ownDead ? ownDead(typedDead()) : null;
   if (state.ownDead && !own) { setStatus(state.t('sim.dead_bad', OWN_DEAD), true); return; }
-  const choice = { mode: currentMode(), dead: own ?? FROM_WEATHER, live: $('sim-live').value, hours };
+  const choice = { mode: modes.includes('argus') ? 'argus' : modes[0], dead: own ?? FROM_WEATHER, live: $('sim-live').value, hours };
   state.run = { start: i0, hours };
   renderWeather();
   state.jobId += 1;
   const job = state.jobId;
   state.running = true;
-  $('sim-run').disabled = true;
+  enableRun(false);
   $('sim-cancel').hidden = false;
   setStatus(state.t('sim.loading_terrain'));
   state.terrainCtrl = new AbortController();
@@ -1446,11 +1457,11 @@ async function runSimulation() {
     heights = await weatherAt([{ latitude: state.point.lat, longitude: state.point.lon }, ...other], w.time[i0], signal);
     if (job !== state.jobId) return; // cancelled
   }
-  let args;
+  let jobs;
   try {
-    args = buildJob({ choice, choices: state.choices, grid: { nx, ny, cs, centreCell: grid.centreCell }, terrain, weather: w, startIndex: i0,
+    jobs = modes.map((mode) => buildJob({ choice: { ...choice, mode }, choices: state.choices, grid: { nx, ny, cs, centreCell: grid.centreCell }, terrain, weather: w, startIndex: i0,
       landcover, heights,
-      place: { latitude: state.point.lat, longitude: state.point.lon } });
+      place: { latitude: state.point.lat, longitude: state.point.lon } }));
   } catch (err) {
     finishRun();
     if (err.code === 'OUTSIDE_MAP') showOutside(state.point);
@@ -1459,13 +1470,22 @@ async function runSimulation() {
     else setStatus(state.t('engine.error.INVALID_INPUT', { detail: err.message }), true);
     return;
   }
-  args.budgetMs = BUDGET_MS;
-  args.details = true;
   store.save('sim.live', choice.live);
   if (own) store.save('sim.own_dead', own);
+  const run = { grid, rh: w.rh.slice(i0, i0 + hours), temp: w.temp.slice(i0, i0 + hours), hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing, noIrrigation: land.noIrrigation };
+  state.pending = { done: [], queue: jobs.map((args) => ({
+    args: { ...args, budgetMs: BUDGET_MS, details: true },
+    run: { ...run, mode: args.mode, heightsFailed: args.mode === 'argus' && other.length > 0 && !heights, moisture: args.moisture, moistureNotes: args.moistureNotes, wind: args.weather },
+  })) };
+  startNext();
+}
+
+/** Sends the next waiting run to the worker. */
+function startNext() {
+  const { queue, done } = state.pending;
+  const { args } = queue[done.length];
   if (!state.worker) state.worker = newWorker();
-  state.pending = { grid, mode: choice.mode, heightsFailed: other.length > 0 && !heights, moisture: args.moisture, moistureNotes: args.moistureNotes, wind: args.weather, rh: w.rh.slice(i0, i0 + hours), temp: w.temp.slice(i0, i0 + hours), hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing, noIrrigation: land.noIrrigation };
-  setStatus(state.t('sim.running'));
+  setStatus(queue.length > 1 ? state.t('sim.running_mode', { mode: state.t('sim.mode_' + args.mode), n: done.length + 1 }) : state.t('sim.running'));
   state.worker.postMessage({ id: state.jobId, kind: 'rothermel', args });
 }
 
@@ -1495,27 +1515,35 @@ async function showOutside(point) {
 
 function finishRun() {
   state.running = false;
-  $('sim-run').disabled = !state.weather;
+  enableRun(Boolean(state.weather));
   $('sim-cancel').hidden = true;
 }
 
 function onWorkerMessage(e) {
   const msg = e.data;
   if (!msg || msg.id !== state.jobId) return; // an old, cancelled job
-  finishRun();
+  const { queue, done } = state.pending;
+  const { run } = queue[done.length];
   if (!msg.ok) {
+    finishRun();
     setStatus(state.t('engine.error.' + msg.code, { detail: msg.detail }), true);
     return;
   }
-  if (!isRunResult(msg.result, state.pending.nx * state.pending.ny)) {
+  if (!isRunResult(msg.result, run.nx * run.ny)) {
+    finishRun();
     state.worker.terminate();
     state.worker = null;
     setStatus(state.t('sim.old_files'), true);
     return;
   }
-  state.result = { ...state.pending, ...msg.result };
+  done.push({ ...run, ...msg.result });
+  if (done.length < queue.length) { startNext(); return; }
+  finishRun();
+  state.pending = null;
+  state.result = done[0];
+  state.compare = done.length > 1 ? { runs: Object.fromEntries(done.map((r) => [r.mode, r])), on: { argus: true, reference: true } } : null;
   startFwi(state.result);
-  setStatus(runNotes(state.result, state.t).join(' '));
+  setStatus(notesNow().join(' '));
   markStart();
   Object.assign(state.box, { open: true, minimised: matchMedia('(max-width: 760px)').matches });
   renderResult();
@@ -1541,6 +1569,26 @@ async function startFwi(r) {
   if (state.fwi === mine && state.view === 'results') showResults();
 }
 
+/** The two runs of a comparison while both are on the map, or null. */
+const bothShown = () => (state.compare && COMPARED.every((mode) => state.compare.on[mode]) ? state.compare.runs : null);
+
+/** What a person must know before reading the numbers on the page: of the run, or of both runs of a comparison. */
+function notesNow() {
+  if (!state.compare) return runNotes(state.result, state.t);
+  const { runs } = state.compare;
+  return joinNotes(Object.fromEntries(COMPARED.map((mode) => [mode, runNotes(runs[mode], state.t)])), (mode) => state.t('sim.mode_' + mode));
+}
+
+/** Shows or hides one mode of the comparison on the map. The last one cannot be hidden. */
+function showMode(mode, on) {
+  if (!state.compare) return;
+  state.compare.on[mode] = on;
+  const shown = COMPARED.filter((m) => state.compare.on[m]);
+  if (!shown.length) { state.compare.on[mode] = true; return; }
+  state.result = state.compare.runs[shown[0]];
+  renderResult();
+}
+
 /** A blue marker where the shown fire started; it stays while other points are clicked. */
 function markStart() {
   const { lon, lat } = state.result.origin;
@@ -1548,9 +1596,9 @@ function markStart() {
   state.startMarker.setLngLat([lon, lat]).addTo(state.map);
 }
 
-/** South west and north east corners of the burnt area, or null. */
+/** South west and north east corners of the burnt area (of both fires in a comparison), or null. */
 function fireBounds(r) {
-  const box = burntBounds(r.T, r.nx, r.ny);
+  const box = state.compare ? boundsOfBoth(state.compare.runs) : burntBounds(r.T, r.nx, r.ny);
   if (!box) return null;
   const [[west, north], [east], [, south]] = r.grid.corners;
   const lon = (x) => west + (x / r.nx) * (east - west);
@@ -1589,16 +1637,52 @@ function renderResult() {
   renderMap();
   const nf = new Intl.NumberFormat(formatLocale(state.lang), { maximumFractionDigits: 1 });
   const area = burntAreaPerHour(r.T, r.hours, r.cs);
-  renderBehaviour(r);
-  renderSectors(r);
-  $('box-summary').textContent = state.t('sim.summary', {
+  const { compare } = state;
+  $('compare-modes').hidden = $('compare-numbers').hidden = !compare;
+  $('single-numbers').hidden = Boolean(compare);
+  if (compare) renderBothRuns(compare, nf);
+  else {
+    renderBehaviour(r);
+    renderSectors(r);
+  }
+  if (!compare) $('box-summary').textContent = state.t('sim.summary', {
     ha: nf.format(area[r.hours - 1]), km: nf.format(perimeterMetres(r.T, r.nx, r.ny, r.cs) / 1000), h: r.hours,
   });
-  const notes = runNotes(r, state.t);
+  const notes = notesNow();
   $('box-notes').textContent = notes.join(' ');
   $('box-notes').hidden = !notes.length;
   renderBox();
   $('view-results').disabled = false;
+}
+
+/** The box of a comparison: which modes are on the map, and the numbers of both. */
+function renderBothRuns({ runs, on }, nf) {
+  const shown = COMPARED.filter((mode) => on[mode]);
+  for (const mode of COMPARED) {
+    const box = $(`show-${mode}`);
+    box.checked = on[mode];
+    box.disabled = shown.length === 1 && on[mode];
+    $(`mark-${mode}`).replaceChildren(modeMark(mode));
+  }
+  $('behaviour-title').textContent = state.t('compare.title');
+  const ha = Object.fromEntries(COMPARED.map((mode) => [mode, nf.format(burntAreaPerHour(runs[mode].T, runs[mode].hours, runs[mode].cs)[runs[mode].hours - 1])]));
+  $('box-summary').textContent = state.t('compare.summary', { h: runs.argus.hours, ...ha });
+  renderCompareBox($('compare-numbers'), runs, { t: state.t, lang: state.lang });
+}
+
+/** The picture on the map and its key: the chosen layer of the run, or the ground of both runs. */
+function pictureNow(tools) {
+  const runs = bothShown();
+  if (!runs) return layerPicture(state.result, state.mapLayer, tools);
+  const only = COMPARED.map((mode) => [MODE_COLOURS[mode], state.t('compare.only', { mode: state.t('sim.mode_' + mode) })]);
+  return { px: groundPixels(runs), key: [[BOTH_COLOUR, state.t('compare.both')], ...only] };
+}
+
+/** What the map shows of the fire, in words. */
+function pictureTitle() {
+  if (bothShown()) return state.t('compare.map_title', { h: state.result.hours });
+  const layer = `${state.t('map.shows')}: ${state.t('map.layer_' + state.mapLayer)}`;
+  return state.compare ? `${state.t('sim.mode_' + state.result.mode)} · ${layer}` : layer;
 }
 
 /** Draws the chosen layer of the run on the map, with its title, key and contour values. */
@@ -1608,27 +1692,30 @@ function renderMap() {
   $('map-layer').replaceChildren(...MAP_LAYERS.map((id) => new Option(state.t('map.layer_' + id), id, false, id === state.mapLayer)));
   $('map-values').checked = state.mapValues;
   $('map-paths').checked = state.mapPaths;
-  const { px, key } = layerPicture(r, state.mapLayer, tools);
+  $('layer-tools').hidden = Boolean(bothShown());
+  const { px, key } = pictureNow(tools);
   drawOverlay(px, r.nx, r.ny, r.grid.corners);
   fillKey($('legend'), mapKey(key));
   fillKey($('map-title-legend'), mapKey(key));
-  $('map-title-text').textContent = `${state.t('map.shows')}: ${state.t('map.layer_' + state.mapLayer)}`;
+  $('map-title-text').textContent = pictureTitle();
   drawMapValues();
 }
 
 /** Contour lines and values. They need the fire picture's layer to exist, so that they are drawn over it. */
 function drawMapValues() {
   if (!state.map.getLayer('sim')) return; // drawOverlay calls again once it has added the layer
-  drawPaths(state.map, state.result, state.mapPaths);
-  drawContours({ map: state.map, ml, markers: state.contourMarkers }, state.result, state.mapLayer, state.mapValues,
+  const both = bothShown(); // the hour lines and routes belong to one run
+  drawPaths(state.map, state.result, state.mapPaths && !both);
+  drawContours({ map: state.map, ml, markers: state.contourMarkers }, state.result, state.mapLayer, state.mapValues && !both,
     { t: state.t, lang: state.lang });
+  drawEdges(state.map, both);
   showFire();
 }
 
 /** The simulated fire is on the map in Ignis only. */
 function showFire() {
   const visibility = state.tab === 'ignis' ? 'visible' : 'none';
-  for (const id of ['sim', 'sim-contours', 'sim-paths-edge', 'sim-paths']) if (state.map.getLayer(id)) state.map.setLayoutProperty(id, 'visibility', visibility);
+  for (const id of FIRE_LAYERS) if (state.map.getLayer(id)) state.map.setLayoutProperty(id, 'visibility', visibility);
 }
 
 /** Switches between the map and the results of the last run. */
@@ -1652,10 +1739,12 @@ function showResults() {
   if (state.tab !== 'ignis') return; // drawn when the tab opens
   removeThumbnail();
   const picture = el('div'), where = el('div', undefined, 'fire-crop'), key = el('div', undefined, 'legend');
-  picture.append(where, el('p', `${state.t('map.shows')}: ${state.t('map.layer_' + state.mapLayer)}. ${state.t('results.north_up')}`, 'muted small'), key);
-  fillKey(key, mapKey(layerPicture(r, state.mapLayer, { t: state.t, lang: state.lang }).key));
-  const fwi = state.fwi && state.fwi.result === r && state.fwiClasses ? { classes: state.fwiClasses.classes, status: state.fwi.status, run: state.fwi.run } : null;
-  renderResults($('results'), r, { t: state.t, lang: state.lang, picture, notes: runNotes(r, state.t), fwi });
+  picture.append(where, el('p', `${pictureTitle()}. ${state.t('results.north_up')}`, 'muted small'), key);
+  fillKey(key, mapKey(pictureNow({ t: state.t, lang: state.lang }).key));
+  const fwi = state.fwi && (state.compare || state.fwi.result === r) && state.fwiClasses ? { classes: state.fwiClasses.classes, status: state.fwi.status, run: state.fwi.run } : null;
+  const parts = { t: state.t, lang: state.lang, picture, notes: notesNow(), fwi };
+  if (state.compare) renderComparison($('results'), state.compare.runs, parts);
+  else renderResults($('results'), r, parts);
   const bounds = fireBounds(r);
   if (!bounds) return;
   state.thumbnail = fireThumbnail({ map: state.map, ml, into: where, bounds, start: [r.origin.lon, r.origin.lat], url: state.imageUrl, corners: r.grid.corners });
@@ -1668,7 +1757,7 @@ function showResults() {
 
 /** The key of the map layer, with the travel paths when they are drawn. */
 function mapKey(key) {
-  return state.mapPaths ? [...key, [PATH_COLOUR, state.t('map.paths'), true]] : key;
+  return state.mapPaths && !bothShown() ? [...key, [PATH_COLOUR, state.t('map.paths'), true]] : key;
 }
 
 /** The head, flanks and back of the edge at the end of the run. */
@@ -1696,6 +1785,7 @@ function renderBox() {
   $('map-title').hidden = !state.result;
   $('map-title-legend').hidden = open && !minimised;
   box.classList.toggle('docked', docked);
+  box.classList.toggle('minimised', minimised);
   if (docked) { box.style.left = ''; box.style.top = ''; }
   $('box-body').hidden = minimised;
   $('box-min').textContent = minimised ? '+' : '–';
@@ -1874,6 +1964,8 @@ async function init() {
     container: 'map', style: buildStyle(state.layers), bounds: [[w, s], [e, n]],
     attributionControl: { compact: true }, maxZoom: 21, maxPitch: 65,
   });
+  $('map').classList.add('first-credits');
+  $('map').addEventListener('click', endFirstCredits);
   state.map.addControl(new ml.NavigationControl({ visualizePitch: true }), 'top-right');
   state.map.addControl(new ml.ScaleControl({ unit: 'metric' }), 'bottom-right');
   state.view3d = createView3d(state.map, { source: 'terrain-3d', pitch: PITCH_3D });
@@ -1910,7 +2002,7 @@ async function init() {
   state.map.once('load', () => {
     state.opening.done('map');
     $('view3d').disabled = !state.terrain;
-    setTimeout(() => foldCredits(), CREDITS_MS);
+    setTimeout(endFirstCredits, CREDITS_MS);
     const dom = Object.fromEntries(Object.entries({ button: 'button', picker: 'picker', bar: 'bar', title: 'title', time: 'when', slider: 'slider', play: 'play',
       back: 'back', next: 'next', key: 'key', status: 'status', close: 'close' }).map(([k, id]) => [k, $(`syn-${id}`)]));
     state.weatherMaps = createWeatherMaps({ map: state.map, ml, dom, t: (...a) => state.t(...a), lang: () => state.lang });
@@ -1933,7 +2025,9 @@ async function init() {
   $('panel-toggle').addEventListener('click', () => { setPanel(!panelIsOpen()); store.save('panel', panelIsOpen()); });
   $('live-warning').addEventListener('click', () => setPanel(true));
   $('view3d').addEventListener('click', toggle3d);
-  $('sim-run').addEventListener('click', runSimulation);
+  $('sim-run').addEventListener('click', () => runSimulation([currentMode()]));
+  $('sim-compare').addEventListener('click', () => runSimulation(COMPARED));
+  for (const mode of COMPARED) $(`show-${mode}`).addEventListener('change', (e) => showMode(mode, e.target.checked));
   $('sim-cancel').addEventListener('click', cancelSimulation);
   setUpBox();
   $('map-layer').addEventListener('change', (e) => {
@@ -1969,7 +2063,6 @@ async function init() {
     showSlope(state.point.lon, state.point.lat, state.weatherCtrl.signal);
     showCover(state.point.lon, state.point.lat, state.weatherCtrl.signal);
   });
-  for (const r of document.querySelectorAll('input[name="mode"]')) r.addEventListener('change', renderChoiceNotes);
   $('sim-live').addEventListener('change', renderChoiceNotes);
   for (const k of OWN_DEAD.keys) $('dead-' + k).addEventListener('input', renderChoiceNotes);
   $('dead-open').addEventListener('click', () => { setOwnDead(true); $('dead-h1').focus(); });

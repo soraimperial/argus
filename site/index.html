@@ -64,10 +64,9 @@
       <h2 data-i18n="sim.title">Simulate</h2>
       <fieldset class="modes">
         <legend data-i18n="sim.mode">Mode</legend>
-        <label><input type="radio" name="mode" value="argus" checked> <span data-i18n="sim.mode_argus">Argus</span></label>
-        <label><input type="radio" name="mode" value="reference"> <span data-i18n="sim.mode_reference">Reference</span></label>
+        <label data-i18n-title="sim.mode_note_argus"><input type="radio" name="mode" value="argus" checked> <span data-i18n="sim.mode_argus">Argus</span></label>
+        <label data-i18n-title="sim.mode_note_reference"><input type="radio" name="mode" value="reference"> <span data-i18n="sim.mode_reference">Reference</span></label>
       </fieldset>
-      <p id="mode-note" class="muted small"></p>
       <div id="dead-auto" class="row">
         <span><span data-i18n="sim.dead">Dead fuel moisture</span>: <strong data-i18n="sim.dead_auto">from the weather</strong></span>
         <button id="dead-open" type="button" class="slim" aria-expanded="false" aria-controls="dead-own" data-i18n="sim.dead_enter">Enter my own</button>
@@ -88,7 +87,6 @@
         <label><span data-i18n="sim.live">Live fuel moisture</span>
           <select id="sim-live"></select></label>
       </div>
-      <p id="moisture-values" class="muted small"></p>
       <div class="row">
         <label><span data-i18n="sim.hours">Hours</span>
           <select id="sim-hours"><option>3</option><option selected>6</option><option>12</option><option>24</option></select></label>
@@ -98,6 +96,7 @@
       <div class="run-bar">
       <div class="row">
         <button id="sim-run" type="button" class="primary" disabled data-i18n="sim.run">Run</button>
+        <button id="sim-compare" type="button" disabled data-i18n="sim.compare" data-i18n-title="sim.compare_note">Compare</button>
         <button id="sim-cancel" type="button" hidden data-i18n="sim.cancel">Cancel</button>
       </div>
       <p id="status" class="status" role="status" aria-live="polite"></p>
@@ -172,13 +171,22 @@
       <div id="box-body" class="box-body">
         <p id="box-summary" class="box-summary"></p>
         <p id="box-notes" class="note small" hidden></p>
+        <fieldset id="compare-modes" class="compare-modes" hidden>
+          <legend data-i18n="compare.show">Show</legend>
+          <label class="check"><input id="show-argus" type="checkbox" checked> <span id="mark-argus"></span><span data-i18n="sim.mode_argus">Argus</span></label>
+          <label class="check"><input id="show-reference" type="checkbox" checked> <span id="mark-reference"></span><span data-i18n="sim.mode_reference">Reference</span></label>
+        </fieldset>
         <div class="map-pick">
+          <div id="layer-tools">
           <label><strong data-i18n="map.shows">Map shows</strong> <select id="map-layer"></select></label>
           <label class="check"><input id="map-values" type="checkbox"> <span data-i18n="map.values">Values on contours</span></label>
           <label class="check"><input id="map-paths" type="checkbox"> <span data-i18n="map.paths">Major travel paths</span></label>
+          </div>
           <label><span data-i18n="map.opacity">Fire opacity</span> <input id="map-opacity" type="range" min="0" max="100" step="5"></label>
           <div id="legend" class="legend"></div>
         </div>
+        <div id="compare-numbers" hidden></div>
+        <div id="single-numbers">
         <table class="compact" data-i18n-title="sim.behaviour_note">
           <thead><tr><th></th><th data-i18n="sim.mean">Average</th><th data-i18n="sim.high">High</th><th data-i18n="sim.max">Maximum</th></tr></thead>
           <tbody id="behaviour-rows"></tbody>
@@ -193,6 +201,7 @@
           <thead><tr><th data-i18n="sim.class"></th><th>kW/m</th><th data-i18n="sim.area_unit">ha</th><th>%</th></tr></thead>
           <tbody id="class-rows"></tbody>
         </table>
+        </div>
       </div>
     </section>
     <button id="box-show" class="box-show" data-in="ignis" type="button" data-i18n="sim.box_show" hidden></button>
