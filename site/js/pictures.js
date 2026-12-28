@@ -1,6 +1,7 @@
 // Dated map pictures (satellite passes): which day has a picture of the area on screen. The fetch and the picture
 // reading can be replaced, so it is tested without a browser.
-import { browserReadPixels, readCapped } from './elevation-load.js';
+import { readCapped } from './elevation-load.js';
+import { readPixels as filePixels } from './picture-reader.js';
 import { toDatedSource } from './layers.js';
 import { NetError } from './net.js';
 
@@ -61,7 +62,7 @@ async function hasPicture(url, { fetchImpl, readPixels, signal, timeoutMs }) {
  * after `last`. bounds: [west, south, east, north] in degrees. Returns the date, or null if none was found.
  */
 export async function findPictureDay({ layer, bounds, from, step, last, signal, timeoutMs = 15000,
-  fetchImpl = globalThis.fetch, readPixels = browserReadPixels }) {
+  fetchImpl = globalThis.fetch, readPixels = filePixels }) {
   if (step !== 1 && step !== -1) throw new RangeError('step must be 1 or -1');
   const box = mercatorBox(bounds);
   for (let i = 0; i < MAX_DAYS; i++) {

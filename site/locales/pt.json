@@ -3,7 +3,8 @@
     "name": "Argus",
     "simulation_warning": "SIMULAÇÃO ≠ REALIDADE",
     "independent": "Projeto independente, sem ligação a qualquer entidade. Apenas para aprendizagem e exploração.",
-    "emergency": "Em caso de emergência, ligue 112."
+    "emergency": "Em caso de emergência, ligue 112.",
+    "emergency_short": "Emergência: 112"
   },
   "engine": {
     "error": {
@@ -51,12 +52,10 @@
     "height": "altitude {m} m",
     "height_none": "sem altitude aqui",
     "height_error": "altitude indisponível",
-    "height_blocked": "altitude bloqueada pelo navegador",
     "cover": "{name}, modelo de combustível {fuel}",
     "cover_no_fuel": "{name}, não arde",
     "cover_outside": "sem carta de ocupação do solo aqui",
     "cover_error": "ocupação do solo indisponível",
-    "cover_blocked": "ocupação do solo bloqueada pelo navegador",
     "cover_irrigated": "{name}, regadio: não arde"
   },
   "weather": {
@@ -604,7 +603,6 @@
     "running": "A correr a simulação…",
     "cancelled": "Simulação cancelada.",
     "loading_terrain": "A obter as altitudes do terreno e a ocupação do solo…",
-    "terrain_altered": "Este navegador altera o que a página lê nas imagens (proteção contra identificação), por isso as altitudes e a ocupação do solo estariam erradas e nada foi simulado. Autorize este sítio nas definições de privacidade do navegador, ou use outro navegador.",
     "terrain_error": "Não foi possível obter as altitudes do terreno, por isso nada foi simulado. Tente de novo dentro de momentos.",
     "no_height_here": "Não há altitude do terreno neste ponto (mar alto, por exemplo). Escolha outro ponto.",
     "no_height_cells": "{n} células não têm altitude do terreno e não arderam.",

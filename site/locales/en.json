@@ -3,7 +3,8 @@
     "name": "Argus",
     "simulation_warning": "SIMULATION ≠ REALITY",
     "independent": "Independent project, not affiliated with any agency. For learning and exploration only.",
-    "emergency": "In an emergency call 112."
+    "emergency": "In an emergency call 112.",
+    "emergency_short": "Emergency: 112"
   },
   "engine": {
     "error": {
@@ -51,12 +52,10 @@
     "height": "height {m} m",
     "height_none": "no height here",
     "height_error": "height not available",
-    "height_blocked": "height blocked by the browser",
     "cover": "{name}, fuel model {fuel}",
     "cover_no_fuel": "{name}, does not burn",
     "cover_outside": "no land cover map here",
     "cover_error": "land cover not available",
-    "cover_blocked": "land cover blocked by the browser",
     "cover_irrigated": "{name}, irrigated: does not burn"
   },
   "weather": {
@@ -604,7 +603,6 @@
     "running": "Running the simulation…",
     "cancelled": "Simulation cancelled.",
     "loading_terrain": "Getting the ground heights and land cover…",
-    "terrain_altered": "This browser changes what the page reads from pictures (fingerprinting protection), so the ground heights and land cover would be wrong and nothing was simulated. Allow this site in the browser privacy settings, or use another browser.",
     "terrain_error": "Could not get the ground heights, so nothing was simulated. Try again in a moment.",
     "no_height_here": "There is no ground height at this point (open sea, for example). Choose another point.",
     "no_height_cells": "{n} cells have no ground height and were not burnt.",
