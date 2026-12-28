@@ -2,7 +2,7 @@
 name: hotspots
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "7,22,37,52 * * * *" # asked for four times an hour: GitHub delays or drops many scheduled runs
   workflow_dispatch:
 permissions: {}
 concurrency:
