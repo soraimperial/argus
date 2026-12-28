@@ -1,0 +1,152 @@
+// Dead fuel moisture of every cell of a run, from the weather (SPREAD_MODEL.md, 4.2, 4.5 and 4.7.10).
+//   Argus mode: forest = Rothermel tables read as shaded + rain term + evening rule; shrubland and grassland = MK5. Hour by hour.
+//   Reference mode: the Rothermel tables as published, read once at the first hour.
+// Cells that share the same reading share one class, so a run holds a few short series and not one per cell.
+import { fineDeadMoisture, MoistureError } from './moisture.js';
+import { slopeAspect } from './terrain.js';
+
+const invalid = (msg) => { throw new MoistureError(msg); };
+const HOUR = 3600_000;
+const TABLE_LIMIT_M = 2000 * 0.3048; // the tables apply up to 2000 ft above or below the weather point (Rothermel 1983, p. 14)
+const HEIGHTS = [-450, 0, 450]; // a height inside each class of the tables: below, level, above (metres)
+const LEVEL_M = 1000 * 0.3048;
+
+// Calibration of 4.7.9: points of moisture per ln(1 + mm), and hours in which the memory of rain falls to 1/e.
+export const RAIN = Object.freeze({ gain: 7.54, memoryHours: 24, historyHours: 120 });
+// Range of the measurements the estimates were tested on: above about 35 % fuel holds free water.
+export const PERCENT = Object.freeze({ min: 1, max: 35 });
+const clamp = (v) => Math.min(PERCENT.max, Math.max(PERCENT.min, v));
+
+const number = (v, name, lo, hi) => { if (typeof v !== 'number' || !(v >= lo && v <= hi)) invalid(`${name} must be a number from ${lo} to ${hi}`); return v; };
+
+/**
+ * MK5, the moisture equation of the McArthur Mark 5 grassland meter at full curing (Noble et al. 1980, p. 202), in percent.
+ * Below 0 degrees the value at 0 is used: the equation has no meaning near -6.
+ */
+export function mk5(tempC, rh) {
+  const t = Math.max(0, number(tempC, 'tempC', -90, 70)), h = number(rh, 'rh', 0, 100);
+  return (97.7 + 4.06 * h) / (t + 6) - 0.00854 * h;
+}
+
+/** Vapour pressure deficit in kPa: how dry the air is. Used only to compare one hour with another. */
+export function airDryness(tempC, rh) {
+  const t = number(tempC, 'tempC', -90, 70), h = number(rh, 'rh', 0, 100);
+  return 0.6112 * Math.exp(17.62 * t / (243.12 + t)) * (1 - h / 100);
+}
+
+/** Rain remembered at each hour (mm): every hour's rain counts less as it ages. rain[i] = mm fallen in the hour that ends at time i. */
+export function rainMemory(rain) {
+  if (!Array.isArray(rain) || !rain.length) invalid('rain must be a list of hourly amounts');
+  const keep = Math.exp(-1 / RAIN.memoryHours);
+  let sum = 0;
+  return rain.map((mm, i) => (sum = sum * keep + number(mm, `rain at hour ${i}`, 0, 500)));
+}
+
+/** Points of moisture added in forest for the rain remembered. */
+export const rainTerm = (mm) => RAIN.gain * Math.log(1 + number(mm, 'rain remembered', 0, 1e5));
+
+function checkWeather(w, withRain) {
+  if (w === null || typeof w !== 'object') invalid('weather must be an object');
+  for (const k of ['time', 'temp', 'rh', ...(withRain ? ['rain'] : [])]) {
+    if (!Array.isArray(w[k]) || w[k].length < 1 || w[k].length !== w.time?.length) invalid(`weather needs an hourly list of ${k}, as long as the others`);
+  }
+  w.time.forEach((t, i) => {
+    if (typeof t !== 'number' || !Number.isFinite(t) || (i && t - w.time[i - 1] !== HOUR)) invalid('weather times must follow each other hour by hour');
+  });
+}
+
+const tableReading = (tables, w, i, place, cell) => {
+  const solar = new Date(w.time[i] + (place.longitude / 15) * HOUR); // the tables use local solar time
+  const hour = solar.getUTCHours();
+  const r = fineDeadMoisture(tables, { ...cell, tempC: w.temp[i], rh: w.rh[i], month: solar.getUTCMonth() + 1, hour, latitude: place.latitude });
+  if (r.percent === null) invalid(`the moisture tables do not apply here (${r.reason})`);
+  return { percent: r.percent, atLeast: r.atLeast, hour };
+};
+
+/**
+ * Forest, Argus mode, in percent for hours start to end - 1.
+ * Evening rule: from 20:00 to 07:59 solar time the table value is not allowed below that of the last daytime hour,
+ * unless the air is drier than it was then. The rain term is added after it.
+ */
+export function forestSeries(tables, w, place, cell, start, end) {
+  const memory = rainMemory(w.rain.slice(0, end));
+  const out = [];
+  let last = null; // last daytime hour: { percent, dryness }
+  for (let i = Math.max(0, start - 24); i < end; i++) {
+    const r = tableReading(tables, w, i, place, { ...cell, shaded: true });
+    const dryness = airDryness(w.temp[i], w.rh[i]);
+    let base = r.percent;
+    if (r.hour >= 8 && r.hour < 20) last = { percent: base, dryness };
+    else if (last && base < last.percent && dryness <= last.dryness) base = last.percent;
+    if (i >= start) out.push(clamp(base + rainTerm(memory[i])));
+  }
+  return out;
+}
+
+// 10-h and 100-h fuel: 1 and 2 points above 1-h, a first approximation (Rothermel 1983, p. 14).
+const moistureSet = (percent, live) => ({ h1: percent / 100, h10: (percent + 1) / 100, h100: (percent + 2) / 100, herb: live.herb, woody: live.woody });
+
+/**
+ * The moisture of a run, in the shape the engine takes: { classOf, series }, and what the page must tell about it.
+ *   mode: 'argus' or 'reference'. tables: from loadMoistureTables. place: { latitude, longitude }.
+ *   weather: { time (ms UTC), temp (deg C), rh (%), rain (mm in the hour before, argus with forest), cloud (%, reference) }, hourly, with the hours
+ *     before the run in it; start: position of the first hour of the run; hours: length of the run. Forest in argus mode needs RAIN.historyHours before start.
+ *   grid: { nx, ny, cs }; Z: heights (m); stationM: height of the weather point, or null if unknown (then every cell counts as level with it);
+ *   fuel: 0 = cannot burn; forest: 1 where trees stand over the fuel, 0 elsewhere. live: { herb, woody } as fractions.
+ * notes: { farCells: burnable cells beyond the height limit of the tables, read with the nearest height class; noStation; atLeast: a table value was "25 or more" }.
+ */
+export function moistureFromWeather({ mode, tables, place, weather, start, hours, grid, Z, stationM, fuel, forest, live }) {
+  if (mode !== 'argus' && mode !== 'reference') invalid('mode must be reference or argus');
+  const argus = mode === 'argus';
+  if (!place || typeof place !== 'object') invalid('place must have a latitude and a longitude');
+  number(place.latitude, 'latitude', -90, 90); number(place.longitude, 'longitude', -180, 180);
+  if (!live || typeof live !== 'object') invalid('live moisture is missing');
+  number(live.herb, 'live herbaceous moisture', 0.01, 3); number(live.woody, 'live woody moisture', 0.01, 3);
+  if (!grid || !(grid.nx >= 1) || !(grid.ny >= 1) || !(grid.cs > 0)) invalid('grid is not valid');
+  const cells = grid.nx * grid.ny;
+  for (const [v, name] of [[Z, 'heights'], [fuel, 'fuel'], [forest, 'forest']]) if (!v || v.length !== cells) invalid(`${name} must have one value per cell`);
+  if (stationM !== null) number(stationM, 'height of the weather point', -500, 9000);
+  let anyForest = false;
+  for (let i = 0; i < cells; i++) {
+    if (forest[i] !== 0 && forest[i] !== 1) invalid('forest must be 0 or 1 in every cell');
+    if (forest[i] === 1 && fuel[i] > 0) anyForest = true;
+  }
+  checkWeather(weather, argus && anyForest);
+  if (!Number.isInteger(start) || start < 0 || !Number.isInteger(hours) || hours < 1 || start + hours > weather.time.length) invalid('the weather does not cover the run');
+  if (argus && anyForest && start < RAIN.historyHours) invalid(`the rain of the ${RAIN.historyHours} hours before the run is needed`);
+  const cloudy = argus ? false : number(weather.cloud?.[start], 'cloud cover at the first hour', 0, 100) >= 50;
+
+  const { slope, aspect } = slopeAspect({ Z, nx: grid.nx, ny: grid.ny, csx: grid.cs, csy: grid.cs });
+  const classOf = new Uint8Array(cells), series = [], known = new Map();
+  const notes = { farCells: 0, noStation: stationM === null, atLeast: false };
+  const seriesOf = (cell) => {
+    if (argus) {
+      const percents = cell === null
+        ? Array.from({ length: hours }, (_, h) => clamp(mk5(weather.temp[start + h], weather.rh[start + h])))
+        : forestSeries(tables, weather, place, cell, start, start + hours);
+      return percents.map((p) => moistureSet(p, live));
+    }
+    const r = tableReading(tables, weather, start, place, cell);
+    if (r.atLeast) notes.atLeast = true;
+    return [moistureSet(r.percent, live)];
+  };
+  for (let i = 0; i < cells; i++) {
+    if (!(fuel[i] > 0)) continue; // class 0, never read
+    let key = 'open', cell = null;
+    if (!argus || forest[i] === 1) {
+      const above = stationM === null ? 0 : Z[i] - stationM;
+      if (Math.abs(above) > TABLE_LIMIT_M) notes.farCells++;
+      const height = Math.abs(above) <= LEVEL_M ? 1 : above < 0 ? 0 : 2;
+      const facing = (Math.round(aspect[i] / 90) % 4) * 90;
+      const shaded = argus || cloudy || forest[i] === 1;
+      const steep = !shaded && Math.round(slope[i] * 100) > 30; // the shaded tables do not depend on slope
+      key = `${facing} ${height} ${shaded} ${steep}`;
+      cell = { aspect: facing, slopePercent: steep ? 40 : 0, shaded, elevationDiffM: HEIGHTS[height] };
+    }
+    let n = known.get(key);
+    if (n === undefined) { n = series.push(seriesOf(cell)) - 1; known.set(key, n); }
+    classOf[i] = n;
+  }
+  if (!series.length) invalid('no cell of the grid can burn');
+  return { moisture: { classOf, series }, notes };
+}

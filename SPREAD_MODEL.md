@@ -21,7 +21,8 @@ This document is about simulated fires. The outlines of real fires drawn from sa
 > | Terrain: slope and aspect from an elevation grid (6.2) | Built; checked against `gdaldem` |
 > | Grid growth with Rothermel behaviour in every cell, both modes (9, 11) | Built and used by the web page |
 > | Behaviour, intensity classes, head, flanks and back, size and shape of a simulated fire (8) | Built and used by the web page |
-> | Moisture in grid runs (4, 11) | The web page offers the standard scenarios only, constant in time; the hourly table estimate is not yet connected |
+> | Dead fuel moisture estimates against measurements (4.7) | Tested: pine and eucalyptus leaves in Portugal, grass in Spain, shrubs in the United Kingdom, day and night in Hawaii; rain term for forest litter calibrated in Portugal and confirmed in Australia |
+> | Moisture in grid runs (4, 11) | The web page offers the standard scenarios only, constant in time. The hourly estimate by cell (4.5) is built and tested in the engine; it is not yet connected to the page |
 > | Model details listed with each result (11) | Planned; results are labelled with the mode |
 > | Stencil error against the analytic ellipse (C1, 12.2) | Measured for 16 and 32 steps |
 > | Fire Weather Index, FWI2025 (4.6): calculation and browser-saved weather history | Built; checked against the official sample season. Shown on the results page as the run's class |
@@ -73,6 +74,7 @@ This document is about simulated fires. The outlines of real fires drawn from sa
   - [4.4 Live fuel moisture](#44-live-fuel-moisture)
   - [4.5 Moisture over time](#45-moisture-over-time)
   - [4.6 Fire Weather Index (FWI2025)](#46-fire-weather-index-fwi2025)
+  - [4.7 Choice of the dead fuel moisture estimate: test against measurements](#47-choice-of-the-dead-fuel-moisture-estimate-test-against-measurements)
 - [5. Wind](#5-wind)
   - [5.1 From the forecast height to the reference height](#51-from-the-forecast-height-to-the-reference-height)
   - [5.2 Wind adjustment factor](#52-wind-adjustment-factor)
@@ -736,9 +738,9 @@ supplied, Argus takes it to be the aspect of the cell, so no aspect correction i
 correction is applied in Argus mode only.
 
 **Inputs in Argus.** Temperature and relative humidity come from the hourly forecast. Cloud cover
-from the forecast and canopy cover from land cover data decide exposure. Aspect and slope come from
+from the forecast and canopy cover from land cover data decide exposure (for the reading by vegetation type, see section 4.7). Aspect and slope come from
 the terrain model; aspect is assigned to the nearest of the four directions in the tables. The
-elevation difference is between the cell and the weather source.
+elevation difference is between the cell and the weather source. How each mode reads the tables in a run is given in 4.5.
 
 **Reading the tables.** Each input is placed in the class printed in the table (temperature class,
 5% humidity class, two-hour block, month group), and the printed value is used without
@@ -773,9 +775,22 @@ entered, chosen from the scenarios in 4.1, or derived from curing for herbaceous
 
 In **Reference mode** moisture is constant during a run. This is FlamMap's default: a fixed set of
 moistures per fuel model, so that fire behaviour can be compared across the landscape under equal
-conditions (Finney 2006, p. 213). In **Argus mode** the table estimate of 4.2 is recomputed for each
-cell and each forecast hour, so moisture follows temperature, humidity, cloud, time of day and aspect
-through the run.
+conditions (Finney 2006, p. 213). In **Argus mode** the dead fuel moisture is computed for each
+cell and each forecast hour, with the parts listed in Table 4.7-10:
+
+- *Forest*, in percent, between 1 and 35: $M = M_{\text{tables, shaded}} + 7.54 \ln(1 + R)$, with $R$ the rain remembered (4.7.9). The rain of at least the
+  120 hours before the run is needed. From 20:00 to 07:59 solar time the table value is not allowed below that of the last daytime hour, unless the vapour pressure deficit is higher than
+  it was then.
+- *Shrubland and grassland*, in percent, between 1 and 35: MK5 (4.7.3), with the temperature and humidity of the hour. Below 0 °C the value at 0 °C is used, because the equation has no
+  meaning near −6 °C.
+- 10-h and 100-h fuel: 4.3, in both.
+
+The upper limit of 35% is the range of the measurements in 4.7. In **Reference mode**, when the moisture is taken from the weather, the tables of 4.2 are read as published for each cell at the first
+hour and kept constant; a cell counts as shaded with a cloud cover of 50% or more, or where the land cover map has forest. The canopy cover of these forests is not known, so this last reading is an assumption.
+
+Temperature and humidity are those of the weather point in every cell. In both modes the tables correct for a difference of height in three classes. A cell more than 2000 ft above or below the weather
+point is outside their range (4.2): it is read with the nearest class, and the number of such cells is reported. MK5 has no correction for height, slope or aspect. A flat cell is read in the tables as facing
+north.
 
 The reference systems also offer weather-driven moisture models:
 - **FARSITE** computes dead fuel moisture continuously (Finney 1998, p. 18):
@@ -952,6 +967,352 @@ The results page gives a run the class of its **highest hourly FWI** inside the 
 and shows the 12:00 UTC value of that day beside it, since 12:00 UTC is the value IPMA classes. IPMA's own
 FWI uses station observations and forecast models; Argus uses Open-Meteo model weather and does not use
 IPMA's values. The English class names and descriptions are Argus's own translation of IPMA's Portuguese text.
+
+### 4.7 Choice of the dead fuel moisture estimate: test against measurements
+
+> **In plain words.** The moisture tables of section 4.2 are from the United States and from 1983. Newer
+> methods exist. They were compared with moisture measured in dead pine and eucalyptus leaves at Lousã (25 years), cured grass in
+> central Spain, shrubs, grass and litter in the United Kingdom, and grass and litter in Hawaii by day and night.
+> Under trees the tables, read as "shaded", do best among the published methods. In shrubs and grass a simple Australian formula (MK5) is as good as the tables by day,
+> better on cool dry nights, and has no jump between day and night. Both are too dry after rain and at night.
+> A calibration of these methods was then tried, and judged only on data it had not seen. Most of it did not hold in other years, species
+> or countries and was rejected. One part held: a correction for recent rain in forest litter, which also worked, unchanged, in Australia.
+
+**4.7.1 Objective.** The tables of section 4.2 had not been evaluated in Portugal for this document. The
+objective is to decide which published estimate of 1-h dead fuel moisture should drive a run in Argus mode, by
+comparison with field measurements.
+
+**4.7.2 Data.** *Pine, Portugal.* Moisture of dead *Pinus pinaster* needles from the surface litter at Chã do
+Freixo, Lousã (40.140° N, 8.240° W, 170 m, south aspect, 30% slope), sampled between 12:00 and 14:00 local
+standard time from 2014 to 2023 and oven-dried (Viegas et al. 2024; Alves et al. 2024): 1018 days, one value per
+day. *Weather.* Hourly temperature, relative humidity, wind, rain and cloud cover for the site from the ERA5
+reanalysis family (Open-Meteo Historical Weather API, `era5_seamless`), not from a station. *Selection.* Days from 15 May to 15
+October with a measured moisture of 35% or less, the limit used by Rodrigues et al. (2024) as the saturation
+point: 675 days, mean 11.2%.
+
+*Pine and eucalyptus, unseen years.* The later file of the same group (Viegas et al. 2025) has dead leaves of *Pinus pinaster* and *Eucalyptus
+globulus* from the same place and hours for 2000 to 2024. Its pine values agree with the first file on 1005 of the 1012 days in common. The
+years 2000 to 2013 and 2024 were not used to choose or fit any method, and serve as an independent test, with the same season, limit of 35% and weather source.
+
+*Day and night, Hawaii.* Dead grass, fern and litter sampled hourly in campaigns of about four days from 1999 to 2001, dried at 85 °C, with temperature and
+humidity read at the sample (Weise and Corcoran 2026). Live samples, records without moisture or weather, and values above 35% were left out:
+963 hours of grass and fern at 14 sites and 211 hours of pine and eucalyptus litter at 2 sites.
+
+*Forest litter, south-east Australia.* Litter and dead fuel suspended in shrubs, at 16 forest and woodland sites, 2012 to 2014 (Nolan et al. 2025). The
+litter sample is the whole layer down to the soil, without duff. The hour of sampling is not stated. Used only in 4.7.9, as the last test.
+
+*Shrubs, grass and litter, United Kingdom.* The UK-wide file of Ivison et al. (2024): samples taken by day at sites across
+the country from 2021 to 2023, dried for 48 h at 80 °C, with air temperature and relative humidity
+measured at the site during sampling. Five dead fuels were used: gorse canopy (*Ulex europaeus*), heather canopy
+(*Calluna vulgaris*), bracken leaves (*Pteridium aquilinum*), moor grass (*Molinia caerulea*) and litter under conifers. Samples
+marked as outliers by the authors, without weather or time, or above 35% were left out. The main comparison is for
+dry air, with a deficit of 1 kPa or more, which is a choice by weather and not by the measured moisture: 68 gorse and 104
+heather samples, on average at 27 °C and 44% relative humidity. No open file of dead shrub moisture measured in Portugal was found.
+
+*Cured grass, Spain.* Grass moisture at three plots in Cabañeros (39.3° N, 4.4° W) from 1996 to 2007 (Chuvieco et al. 2011), as distributed in
+Globe-LFMC 2.0, dried for 48 h at 60 °C. The samples are of whole grass, which is dead fuel only once it has cured. July to September, plot means of 35% or less
+and no rain in the previous 48 hours: 199 plot-days, 396 samples, on average at 30 °C and 26% relative humidity. Weather from the same reanalysis as for Lousã,
+at the sampling hour where it is given and otherwise the mean of 11:00 to 13:00 UTC.
+
+**4.7.3 Methods compared.** For the pine data, each estimate is the mean of its values at 12:00, 13:00 and 14:00 UTC. For
+the United Kingdom, it is the value for the weather, time, slope and aspect of the sample.
+
+- *Tables* (4.2), for a 30% south slope at the level of the weather source, read in three ways: shaded, exposed, and shaded only when cloud cover is 50% or more.
+- *VPD equation*, the form recommended by Rodrigues et al. (2024) after a comparison of models on 1603 samples
+  from 21 countries, introduced by Resco de Dios et al. (2015):
+
+$$
+M = M_0 + M_1\,e^{-kD},
+$$
+
+with $M$ in percent and $D$ the vapour pressure deficit (kPa). The three coefficients were fitted here, for each year, on all
+days of the other nine years with a moisture of 35% or less, so that no year is estimated with its own data. They
+varied little: $M_0$ 6.3 to 7.0, $M_1$ 25.3 to 26.8, $k$ 0.90 to 1.00 kPa⁻¹. For the United Kingdom the equation was used
+  twice: with the coefficients fitted to all years at Lousã (6.52, 25.84, 0.95), and fitted to the same fuel at all other sites.
+- *VPD equation, published coefficients* of Resco de Dios et al. (2015, Table 2): 5.43, 52.91 and 0.64. They were calibrated on wooden
+  dowels 19 mm thick (10-h fuel) in Australia, and give the lowest moisture of the day from the highest deficit of the day.
+  At Lousã they were used in that way.
+- *MK5*, the moisture equation of the McArthur Mark 5 grassland meter (Noble et al. 1980, p. 202), with $T$ in °C and $H$ in %:
+
+$$
+M = \frac{97.7 + 4.06\,H}{T + 6} - 0.00854\,H .
+$$
+
+  The original has a further term, $3000/C - 30$, with $C$ the degree of curing in %. It is zero for fully cured grass, the case used here for
+  dead fuel. The equation was made for pasture; its use in shrubland is an extension that rests on the results of 4.7.6.
+
+- *FWI2025 litter*: the hourly fine fuel moisture of section 4.6, started on 1 January of each year.
+- *Fixed scenario D2* (4.1): 6% on every day.
+
+The FWI2025 litter moisture was not computed for the United Kingdom, because it needs the weather of the preceding weeks.
+
+**4.7.4 Measures of agreement.** With $o$ the measured and $p$ the estimated values: mean absolute error (MAE); bias
+(mean of $p - o$; negative = too dry); root mean square error (RMSE), which weighs large errors more; the
+efficiency $1 - \sum(p-o)^2/\sum(o-\bar o)^2$, which is 1 for a perfect estimate and 0 for one no better than the
+measured mean; the concordance coefficient $2\,s_{op}/(s_o^2+s_p^2+(\bar o-\bar p)^2)$, which is 1 only when the
+values themselves agree, not just their ordering; the rank correlation; and the share of days within 2 points. The difference between two
+methods is given with a 95% interval from 1000 resamples of whole years, since days of the same year
+are not independent. For the United Kingdom, whole sites are resampled.
+
+The *speed error* is the mean absolute difference between the head rate of spread computed with the estimated and with the
+measured moisture, for fuel model M-PIN on flat ground with a midflame wind of 5 km/h, larger fuels as in 4.3
+and live scenario L2. The mean rate with the measured moisture is 4.9 m/min.
+
+**4.7.5 Results: pine needles, Portugal.**
+
+**Table 4.7-1.** Agreement on the 675 fire season days. MAE, bias and RMSE in points of moisture.
+
+| Method | MAE | Bias | RMSE | Efficiency | Concordance | Rank correlation | Within 2 points | Speed error (m/min) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| VPD equation, fitted | 2.87 | +0.32 | 3.96 | 0.35 | 0.55 | 0.56 | 46% | 0.34 |
+| Tables, shaded | 2.88 | −1.20 | 4.49 | 0.16 | 0.27 | 0.54 | 52% | 0.34 |
+| MK5 | 3.29 | −2.65 | 4.76 | 0.06 | 0.38 | 0.58 | 43% | 0.41 |
+| Tables, cloud decides | 3.63 | −3.12 | 5.20 | −0.12 | 0.31 | 0.55 | 40% | 0.47 |
+| Tables, exposed | 4.23 | −4.03 | 5.92 | −0.46 | 0.18 | 0.53 | 32% | 0.55 |
+| Fixed scenario D2 | 5.29 | −5.20 | 7.15 | −1.12 | 0.00 | – | 23% | 0.73 |
+| FWI2025 litter | 5.98 | +5.33 | 10.46 | −3.54 | 0.35 | 0.58 | 20% | 0.58 |
+| VPD equation, published coefficients | 9.49 | +9.36 | 11.10 | −4.11 | 0.26 | 0.57 | 10% | 1.10 |
+
+**Table 4.7-2.** The two best methods by condition: MAE / RMSE in points of moisture. Rain is 0.5 mm or more in the
+previous 48 hours.
+
+| Days | n | Measured mean | VPD equation, fitted | Tables, shaded |
+|---|---:|---:|---:|---:|
+| No rain | 530 | 10.0% | 2.52 / 3.24 | 2.22 / 3.06 |
+| Rain | 145 | 15.4% | 4.16 / 5.88 | 5.29 / 7.74 |
+| Dry air, deficit of 2 kPa or more | 284 | 8.8% | 1.82 / 2.44 | 1.82 / 2.43 |
+
+![Moisture by dryness of the air](docs/figures/dead-moisture-lousa.svg)
+
+**Figure 4.7-1.** Mean measured and estimated moisture by class of vapour pressure deficit, fire season days.
+
+*VPD equation against shaded tables.* The difference in MAE (−0.25 to +0.25 points), in rank correlation (−0.03 to +0.06) and in
+speed error (−0.02 to +0.03 m/min) includes zero. The VPD equation is better in RMSE (−0.84 to −0.24
+points), efficiency (+0.09 to +0.28) and concordance (+0.23 to +0.32). The shaded tables are better in the median absolute error
+(1.89 against 2.24 points; difference +0.07 to +0.57) and in the share of days within 2 points (difference −10 to −1
+percentage points). The advantage of the VPD equation comes from moist days. After rain its MAE is lower by 0.54 to 1.65 points
+and its RMSE by 1.39 to 2.38; without rain the shaded tables have the lower MAE, by 0.10 to 0.51 points, and the RMSE does
+not differ (−0.04 to +0.43). The shaded tables average 12.1% where the
+deficit is under 1 kPa, against 19.4% measured.
+
+*Very dry air.* All methods lose their skill at ordering days when the deficit is 2 kPa or more: the rank correlation is
+0.38 or less. The VPD equation cannot give less than its $M_0$, about 6.5%.
+
+*Hours not measured.* The methods differ most at night. For July and August the shaded tables average 22.1% at 06:00 UTC and
+the VPD equation 28.5%; at 15:00 UTC they average 9.4% and 10.2% (flat ground).
+
+**4.7.6 Results: shrubs, grass and litter, United Kingdom.**
+
+**Table 4.7-3.** Dry air, deficit of 1 kPa or more: MAE (bias) in points of moisture. "Same fuel" is the VPD equation fitted to that
+fuel at the other sites.
+
+| Dead fuel | n | Measured mean | Tables, exposed | Tables, shaded | MK5 | VPD, Lousã fit | VPD, same fuel | Fixed D2 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Gorse canopy | 68 | 7.7% | 2.28 (−0.76) | 3.26 (+2.04) | 2.27 (+0.77) | 4.47 (+3.74) | 2.08 (−0.12) | 2.93 (−1.68) |
+| Heather canopy | 104 | 8.4% | 2.41 (−1.27) | 2.84 (+1.54) | 1.89 (+0.16) | 3.62 (+3.14) | 1.95 (−0.42) | 3.61 (−2.39) |
+| Moor grass | 64 | 7.8% | 3.03 (−0.77) | 3.90 (+1.95) | 2.96 (+0.82) | 5.09 (+3.89) | 2.71 (−0.35) | 3.74 (−1.77) |
+| Bracken leaves | 96 | 10.6% | 3.74 (−3.41) | 2.66 (−0.57) | 2.45 (−1.80) | 2.57 (+1.18) | 2.22 (−0.06) | 4.97 (−4.56) |
+| Conifer litter | 60 | 12.7% | 6.07 (−5.92) | 4.33 (−2.95) | 4.71 (−4.35) | 3.52 (−1.42) | 3.59 (+0.50) | 7.02 (−6.72) |
+
+![Moisture of dead gorse and heather by dryness of the air](docs/figures/dead-moisture-shrubs.svg)
+
+**Figure 4.7-2.** Mean measured and estimated moisture of dead gorse and heather by class of vapour pressure deficit. The estimates are
+means over both shrubs.
+
+*Exposed or shaded.* In dry air the exposed reading has the lower MAE in gorse (by 0.53 to 1.45 points), heather (0.19 to 0.75) and moor grass
+(0.32 to 1.40). The shaded reading has the lower MAE in bracken (0.59 to 1.49) and conifer litter (1.03 to 2.35), the latter in agreement with the
+pine needles of Lousã.
+
+*Very dry air.* With a deficit of 2 kPa or more (26 gorse and 39 heather samples, mean 33 °C), both shrubs average 4.9%. The exposed tables have
+a MAE of 1.84 points in gorse and 1.54 in heather and are 0.7 points too moist; the shaded tables are 3.5 points too moist and the VPD equation with the
+Lousã coefficients 3.2.
+
+*MK5 and the VPD equation.* Against the exposed tables, MK5 is better in heather (by 0.20 to 0.79 points) and not different in gorse (−0.31 to
++0.32) or moor grass (−0.46 to +0.37). The VPD equation fitted to the same fuel is better in heather (0.17 to 0.71) and not shown to be
+different in gorse (−0.49 to +0.13).
+
+*Moist air.* Below 1 kPa both readings of the tables are too dry in shrubs: by 4.9 (exposed) and 2.3 points (shaded) in gorse, and by 7.6 and 4.9 in heather,
+where 46 of 199 samples were also left out for being above 35%.
+
+*Cured grass at Cabañeros.* The measured median is 4.4%, against 5.0% for the exposed tables, 7.0% for the shaded tables and 5.3% for MK5. The median absolute
+error is 2.1 points exposed and 4.2 shaded (difference 1.68 to 2.33, whole years resampled), and 2.5 for MK5. In 1997 and 1998 the medians are 20% and 13% in equally
+dry air, which indicates grass not fully cured; medians are used here for that reason. Without 1997, 1998 and 2007 (two plot-days, also moist) the MAE is 2.42 points
+exposed, 4.12 shaded and 2.65 for MK5. No method orders the days well (rank correlation 0.33 or less).
+
+*Other work.* In dead gorse in New Zealand, Anderson (2009, Table 5.3) found the moisture derived from the Canadian fine fuel moisture code too high by 11.8 points
+(RMSE 18.1, 42 samples), and a response time of 77 minutes to the weather measured in the open.
+
+**4.7.7 Results: unseen years and eucalyptus, Portugal.**
+
+**Table 4.7-4.** Years 2000 to 2013 and 2024, 15 May to 15 October: MAE (bias) in points of moisture. The VPD equation has the coefficients fitted
+to the pine data of 2014 to 2023.
+
+| Dead leaves | n | Measured mean | Tables, shaded | Tables, exposed | MK5 | VPD equation | Fixed D2 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Pine | 1006 | 13.2% | 3.98 (−3.43) | 6.30 (−6.23) | 5.21 (−4.99) | 3.51 (−2.05) | 7.26 (−7.21) |
+| Eucalyptus | 1025 | 10.8% | 2.94 (−0.95) | 4.00 (−3.75) | 3.29 (−2.48) | 3.24 (+0.48) | 4.91 (−4.77) |
+
+The shaded reading is better than the exposed reading in pine (by 2.12 to 2.53 points) and in eucalyptus (0.77 to 1.39), and better than MK5 (1.06 to 1.40 and 0.10 to
+0.61). The VPD equation is better than the shaded tables in pine (0.21 to 0.70), the fuel it was fitted to, and worse in eucalyptus (0.11 to 0.51). On
+the same day, pine needles hold on average 2.4 points more water than eucalyptus leaves, a difference that no method here represents.
+
+*Rain.* The shaded tables become too dry with the rain of the previous 48 hours. For all years, the bias in pine is −1.6 points below 0.1 mm, −4.4 from 1 to 3 mm,
+−7.3 from 3 to 10 mm and −10.2 above 10 mm; in eucalyptus it is +0.5, −1.5, −4.6 and −7.8.
+
+**4.7.8 Results: day and night, Hawaii.**
+
+**Table 4.7-5.** MAE (bias) in points of moisture. Night is 20:00 to 08:00 solar time, when the tables do not distinguish shade. The VPD equation has the pine
+coefficients of 2014 to 2023.
+
+| Fuel and hours | n | Sites | Measured mean | Tables, exposed | Tables, shaded | MK5 | VPD equation | Fixed D2 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Grass and fern, day | 573 | 14 | 13.1% | 3.88 (−2.5) | 3.98 (−0.4) | 4.08 (−1.1) | 5.48 (+3.7) | 7.33 (−7.1) |
+| Grass and fern, night | 390 | 12 | 20.5% | 6.23 (−5.6) | 6.23 (−5.6) | 5.36 (−3.8) | 4.24 (+1.7) | 14.50 (−14.5) |
+| Night, humidity below 80%, above 1200 m | 123 | 6 | 19.3% | 8.26 (−8.2) | 8.26 (−8.2) | 4.11 (−0.6) | 4.54 (+2.2) | 13.27 (−13.3) |
+| Night, humidity below 80%, lower sites | 132 | 6 | 17.9% | 5.11 (−4.8) | 5.11 (−4.8) | 5.41 (−5.1) | 3.46 (+0.5) | 11.86 (−11.9) |
+| Pine and eucalyptus litter, night | 101 | 2 | 20.9% | 4.97 (−4.2) | 4.97 (−4.2) | 5.45 (−2.2) | 4.92 (+3.2) | 14.95 (−14.9) |
+
+In grass and fern, MK5 and the exposed tables do not differ by day (−0.18 to +0.71 points, whole sites resampled) or over all nights (−2.67 to +0.58). On nights with a humidity
+below 80% MK5 is better (by 0.14 to 3.84); the advantage comes from the cool sites above 1200 m (mean 11 °C) and is absent at the lower, warmer ones. In litter
+at night the tables and MK5 do not differ. The VPD equation has the lowest MAE in grass and fern over all nights and the highest of the hourly methods by day (4.7.9).
+The tables and MK5 are too dry at night, and 61 of the 451 night values of grass and fern were left out for being above 35%.
+
+*Change of table.* The tables change from day to night values at 20:00 solar time. In dry air this gives a false fall in moisture: for July and August at Cabañeros the
+mean of the shaded tables goes from 9.1% to 6.2% between 20:00 and 21:00 UTC, and that of the exposed tables from 7.6% to 6.2%, while the humidity of the air rises. At Lousã,
+where evenings are moister, there is no fall. MK5 rises steadily in both.
+
+**4.7.9 Calibration.** *Aim.* To find whether the published estimates can be improved by fitting them to the measurements, in a way that holds elsewhere.
+
+*Rules.* The acceptance rule was written before the fits: on data not used in the fit, the MAE must be lower than that of the published methods (tables shaded in
+forest, MK5 in open vegetation), with the 95% interval of the difference below zero, and must not be more than 0.5 point higher in a test at another place. All days
+count, wet ones included; measured and estimated values are capped at 35%.
+
+*Round 1.* Two forms were fitted: the published estimate with a new level, slope and rain term; and a vapour exchange form, with the
+equilibrium moisture linear in the logarithm of the Gibbs free energy (Nelson 1984, as given by Anderson 2009), a response time and a rain term.
+
+**Table 4.7-6.** Round 1: MAE in points of moisture on data not used in the fit, and 95% interval of the difference from the published method.
+
+| Fitted on | Tested on | Published | Corrected level and slope | Vapour exchange |
+|---|---|---:|---:|---:|
+| Lousã 2014–2023 | Lousã, other years | 4.95 | 4.04 [−1.29, −0.43] | 4.02 [−1.30, −0.46] |
+| Lousã, other years | Lousã 2014–2023 | 3.66 | 3.89 [−0.24, 0.59] | 3.94 [−0.19, 0.66] |
+| Pine | Eucalyptus | 3.98 | 4.55 [0.11, 1.00] | 4.52 [0.08, 0.97] |
+| Eucalyptus | Pine | 4.91 | 3.97 [−1.18, −0.65] | 3.94 [−1.20, −0.67] |
+| Open, without Spain | Grass, Spain | 3.05 | 5.87 [2.23, 3.44] | 4.31 [0.52, 2.21] |
+| Open, without the UK | Shrubs and grass, UK | 5.33 | 5.82 [0.21, 0.76] | 6.47 [0.59, 1.70] |
+| Open, without Hawaii | Grass and fern, Hawaii | 5.62 | 6.37 [0.29, 1.19] | 5.04 [−2.19, 0.63] |
+
+Both forms fail the rule and are rejected. One reason is visible at Lousã: on days without rain the bias of the shaded tables in pine goes from −2.8 points in 2000 to 2004
+to +0.1 in 2020 to 2024, and in eucalyptus from −1.0 to +1.7. The cause of this change is not known. A level fitted to one period is therefore wrong in the other.
+
+*Round 2.* The rain term had nearly the same size in every forest fit. It was tested alone, a choice made after round 1 was seen:
+
+$$
+M = M_{\text{tables, shaded}} + r \ln(1 + R), \qquad R = \sum_i P_i \, e^{-a_i/\tau} ,
+$$
+
+with $P_i$ the rain of each past hour (mm) and $a_i$ its age (h). The fit on all data of Lousã gives $r = 7.54$ and $\tau = 24$ h; leaving out one year at a time, $r$ stays between
+7.37 and 8.01. The term is better in the first and fourth tests of Table 4.7-6 and not distinguishable in the second and third. It was not accepted on this evidence.
+
+*Round 3.* The equation was then frozen, with its two coefficients and an acceptance rule, and applied without any fit to the Australian litter. The
+rule: lower MAE on all days and on days with $R \geq 3$ mm, both intervals below zero, and no loss above 0.2 point on dry days.
+
+**Table 4.7-7.** Round 3, forest litter, south-east Australia: MAE (bias) in points of moisture. The months were shifted by six for the tables; whole sites were resampled.
+
+| Days | n | Sites | Measured mean | Tables, shaded | With rain term | Difference in MAE, 95% interval |
+|---|---:|---:|---:|---:|---:|---:|
+| All | 100 | 16 | 18.3% | 9.73 (−8.66) | 7.54 (−4.33) | [−3.40, −1.04] |
+| $R$ < 0.1 mm | 32 | 11 | 11.9% | 5.25 (−3.28) | 5.23 (−3.18) | [−0.08, 0.04] |
+| $R$ ≥ 3 mm | 18 | 11 | 29.3% | 19.22 (−19.22) | 9.01 (−5.66) | [−13.82, −6.17] |
+
+The rain term meets the three conditions and is accepted for forest litter. It is not accepted for other fuels: in the dead fuel suspended in shrubs of the same sites the difference is not
+distinguishable from zero (−1.15 to 1.50), and in the open vegetation of the United Kingdom it makes the MAE higher (by 0.33 to 1.30).
+
+*The VPD equation on equal terms.* The equation was fitted again in the same way as the calibrated forms, and compared on data not used in its fit with the methods chosen above:
+in forest the shaded tables with the rain term, fitted on the same days; in open vegetation MK5. The rule for replacing them: a lower MAE with the interval below
+zero in at least one test at another place, and nowhere more than 0.5 point higher.
+
+**Table 4.7-8.** Chosen method against the VPD equation: MAE in points of moisture and 95% interval of the difference (negative = the VPD equation is better).
+
+| Fitted on | Tested on | Chosen method | VPD equation | Difference, 95% interval |
+|---|---|---:|---:|---:|
+| Lousã 2014–2023 | Lousã, other years | 4.06 | 4.46 | [0.16, 0.62] |
+| Lousã, other years | Lousã 2014–2023 | 3.50 | 4.57 | [0.76, 1.32] |
+| Pine | Eucalyptus | 3.99 | 4.99 | [0.67, 1.27] |
+| Eucalyptus | Pine | 3.85 | 4.20 | [0.19, 0.48] |
+| Lousã | Forest litter, Australia | 7.54 | 7.85 | [−1.23, 1.86] |
+| Lousã | Conifer litter, UK | 11.93 | 6.72 | [−6.49, −4.14] |
+| Lousã | Litter, Hawaii, day | 7.64 | 4.91 | 2 sites |
+| Lousã | Litter, Hawaii, night | 5.46 | 7.64 | 2 sites |
+| Open, without Spain | Grass, Spain | 3.05 | 3.36 | [0.12, 0.50] |
+| Open, without the UK | Shrubs and grass, UK | 5.33 | 5.51 | [−0.13, 0.53] |
+| Open, without Hawaii | Grass and fern, Hawaii, day | 4.75 | 4.85 | [−1.01, 0.90] |
+| Open, without Hawaii | Grass and fern, Hawaii, night | 6.77 | 5.21 | [−2.98, −0.53] |
+
+*Forest.* The VPD equation is better in litter that is moist on average (UK conifer, 26.8% measured; Hawaii by day, 20.5%) and worse in all four tests at Lousã and at night in Hawaii,
+where the loss is above the limit. It does not meet the rule. The rain record of the UK data is only the 24-hour sum, and the Hawaii data have none, so the rain term could not
+act fully there. With a rain term of its own the VPD equation is still worse in three of the four tests at Lousã and not distinguishable in the fourth.
+
+*Open vegetation.* Here the VPD equation meets the rule, because of the nights in Hawaii. It was therefore given a last test, with the conditions written before it: the equation
+fitted on the three open data sets together ($M_0$ = 3.06, $M_1$ = 28.99, $k$ = 1.00) and applied without change to the dead fuel suspended in shrubs in Australia; adopted only with a
+lower MAE there and, in dry air, nowhere more than 0.2 point worse than MK5.
+
+**Table 4.7-9.** Last test in open vegetation: MAE (bias) in points of moisture. Dry air: deficit of 2 kPa or more; Spain, the UK and Hawaii each with the equation fitted without them.
+
+| Data | n | Measured mean | MK5 | VPD equation | Difference in MAE, 95% interval |
+|---|---:|---:|---:|---:|---:|
+| Suspended in shrubs, Australia, all days | 101 | 13.3% | 3.67 (−3.46) | 3.95 (−3.48) | [0.08, 0.46] |
+| The same, dry air | 36 | 8.5% | 2.55 (−2.43) | 3.40 (−3.40) | [0.65, 1.03] |
+| Grass, Spain, dry air | 157 | 4.4% | 2.65 (+0.97) | 2.91 (+1.30) | [0.11, 0.42] |
+| Shrubs and grass, UK, dry air | 88 | 4.8% | 1.81 (+1.02) | 1.46 (−0.34) | [−0.66, −0.10] |
+| Grass and fern, Hawaii, dry air | 39 | 8.6% | 2.70 (−1.32) | 3.79 (−3.05) | [0.40, 1.68] |
+
+It fails both conditions, and MK5 is kept. The fitted coefficients also depend on the place: $k$ is 0.70 with the Spanish data alone, 0.95 with those of Hawaii and 1.50 with those of the UK.
+
+**4.7.10 Origin of each part.** The estimate combines published methods, so the source of every part is stated here, with the reason for it. "Argus" marks what is not published elsewhere.
+
+**Table 4.7-10.** The dead fuel moisture estimate of Argus mode, part by part.
+
+| Part | Origin | Changed by Argus? | Why it is used | Evidence |
+|---|---|---|---|---|
+| Forest, base value | Rothermel (1983), Tables A–F | Values unchanged. Always read as *shaded*: Argus choice; the original decides by cloud and canopy shading of 50% | Lowest error of the published methods in pine and eucalyptus | 4.7.5, 4.7.7 |
+| Forest, rain term | Argus. Form $r \ln(1 + R)$; $r = 7.54$ and $\tau = 24$ h fitted on Lousã data (Viegas et al. 2025) | — | The tables have no input for rain | 4.7.9, confirmed on data of Nolan et al. (2025) |
+| Forest, evening rule | Argus | — | Removes a false fall at the change from day to night table | 4.7.8; not tested against measurements |
+| Shrubland and grassland | MK5: McArthur's Mark 5 grassland meter, equation of Noble et al. (1980) | Equation unchanged, at full curing. Use in shrubland: Argus extension | By day as good as the exposed tables or better; no false fall; best in dry air | 4.7.6, 4.7.8, 4.7.9 |
+| Division into forest and open vegetation | Argus | — | No single published method was best in both | 4.7.5 to 4.7.9 |
+| Warning after rain, shrubs and grass | Argus, from 1 mm in 48 hours | — | MK5 has no input for rain | 4.7.7 |
+| Weather | Hourly forecast (9.4) | — | — | — |
+
+The combination was not chosen by taking the best method in each data set: that would give a different method for every place and would not hold elsewhere. One method is used for each of the two
+vegetation groups, and a method is replaced only by one that meets a rule written beforehand on data it was not fitted to. The first division, from the data of 4.7.5 and 4.7.6, was made after those results were seen;
+the data of 4.7.7 to 4.7.9 came later and tested it. **Reference mode** uses none of the Argus parts.
+
+**4.7.11 Conclusions.**
+
+1. A weather-driven estimate is closer to the measurements than the fixed scenario D2 in every fuel tested, by day and, by a wide margin, at night.
+2. *Forest:* the tables (4.2), read as *shaded*, are the estimate supported for Argus mode. They hold in years and in a species not used to
+   choose them. The rain term of 4.7.9 is added; this combination is an Argus calibration, not a published method.
+3. *Shrubland and grassland:* MK5 is the estimate supported. By day it is not distinguishable from the exposed tables in gorse and grass and is better in heather and bracken
+   (4.7.6); at night it is as good or better; and it has no false fall in the evening. It takes no account of slope or aspect.
+4. The VPD equation is not used, although it is better in some conditions: in pine in unseen years against the tables without rain term, in moist litter in the UK and in Hawaii
+   by day, and in grass at night. It is worse in eucalyptus, worse than the tables with the rain term in all tests at Lousã, and worse than MK5 in dry air in three of four places, which are the
+   conditions in which fires spread fastest. Its coefficients depend on the fuel and place; those published for 10-h dowels are 9.4 points too moist for pine needles. Its
+   better values in grass at night rest on one data set; more night measurements could change this conclusion.
+5. After rain, MK5 has no correction and is too dry: with 1 mm or more in the previous 48 hours, runs with shrubs or grass need a warning. In forest the
+   rain term removes most of the error, but the values remain uncertain by about 7 to 9 points after 3 mm or more.
+6. The FWI2025 litter moisture is not used as a fuel moisture for spread: it is 5.3 points too moist at midday at Lousã. This does
+   not judge the index as a measure of fire danger.
+7. At the evening change of table in forest, the moisture is to be kept from falling unless the air itself becomes drier. This rule is an Argus choice made to remove the
+   false fall described in 4.7.8; it is not published and was not tested against measurements.
+
+**4.7.12 Limitations.** The Portuguese data are from one site around midday. No open data of dead *Cistus*, *Erica* or other Mediterranean shrubs were found; the shrub data
+are of gorse and heather from the United Kingdom, where 61 of the 65 samples with a deficit of 2 kPa or more are from July and August 2022. The night data are from
+Hawaii, with other species and climate, and only two sites have litter. None of the data sets states
+the shade at the sample, so that the reading of the tables was first selected by its agreement; it was then confirmed on other data. The effect of cloud on
+shrubs is not tested. The grass at Cabañeros was dried at 60 °C, which can leave some water in the sample and give values that are too low; 14% of its samples are below 2%.
+The rain term
+is fitted at one site and confirmed on 18 wet days at 11 sites, by day only; in the shaded values at night it is an extrapolation.
+The weather at Lousã, Cabañeros and the Australian sites is a reanalysis, and its errors are part of every result. The speed error is for one fuel model and one wind.
 
 ---
 
@@ -1448,7 +1809,7 @@ Each concession below changes the numerical method, not the physics, and its eff
 | Slope and aspect | 3×3 weighted difference of the elevation grid (6.2) | Same | Horn (1981) |
 | Travel time over the grid | Sum over the cells crossed, each with its own behaviour and slope along the step; no upper limit on slope | Same | Finney (2002) |
 | Fire shape | Finney (1998), capped at 8 | Same | — |
-| Dead fuel moisture | Entered, or table estimate at ignition time, constant | Table estimate per cell and hour | Rothermel (1983) |
+| Dead fuel moisture | Entered, or table estimate at ignition time, constant | Estimate per cell and hour: tables with rain term in forest, MK5 in shrubland and grassland | Origin of each part: Table 4.7-10 |
 | Weather in time | Constant during the run | Hourly | — |
 | Uncertainty | One deterministic run | Ensemble over forecast members (11.1) | — |
 | Label in results | "Reference mode" | "Argus mode" | — |
@@ -1622,8 +1983,8 @@ those are the values BehavePlus and FlamMap load.
 - **Rothermel model.** It was developed from experiments in uniform fuel beds. Empirical models have
   been developed specifically for shrublands, including Portuguese shrublands (Fernandes 2001;
   Anderson et al. 2015).
-- **Moisture tables** were developed for conditions in the United States; their accuracy in other
-  regions has not been evaluated here.
+- **Moisture tables** were developed for conditions in the United States. They have been
+  evaluated here in Portugal, Spain, the United Kingdom and Hawaii; after rain and at night they are too dry (section 4.7).
 - **Fire shape** comes from experimental fires in pine needle beds with steady wind direction
   (Anderson 1983).
 - **Fuel models** describe typical fuel beds; real fuel varies within any mapped class.
@@ -1640,6 +2001,8 @@ switchable and listed in the results when used.
 
 - **Continuous dead fuel moisture** from the hourly weather history, with the models FARSITE uses
   (Rothermel et al. 1986; Bradshaw et al. 1984).
+- **Dead fuel moisture from the vapour pressure deficit** (Resco de Dios et al. 2015) as a second,
+  selectable estimate, if coefficients for fine fuel by vegetation type are published (section 4.7).
 - **Grass curing and the FWI2025 grassland indices**, once a source for the degree of curing in
   Portugal has been read. The default curing calendar of the official code describes Canadian plains
   and is not used.
@@ -1675,6 +2038,7 @@ original reports (section 1.4).
 
 | Term | Meaning |
 |---|---|
+| **Vapour pressure deficit (VPD)** | How dry the air is: the water vapour it could still take up, as a pressure (kPa). Higher is drier. |
 | **Rate of spread** | How fast the fire front advances, in m/min or ft/min. "Head rate" is the speed of the fastest part of the front. |
 | **Fuel model** | A set of numbers describing a typical fuel bed (section 2). |
 | **Fuel load** | Mass of dry fuel per unit ground area, in t/ha. |
@@ -1711,10 +2075,15 @@ original reports (section 1.4).
   USDA Forest Service, Intermountain Forest and Range Experiment Station. 92 p.
 - Albini, F.A. 1979. *Spot fire distance from burning trees — a predictive model.* Gen. Tech. Rep.
   INT-56. Ogden, UT: USDA Forest Service, Intermountain Forest and Range Experiment Station.
+- Alves, D.; Almeida, M.; Reis, L.; Raposo, J.; Viegas, D.X. 2024. The role of field measurements of fine dead fuel
+  moisture content in the Canadian Fire Weather Index System: a study case in the central region of Portugal.
+  *Forests* 15(8): 1429. https://doi.org/10.3390/f15081429
 - Anderson, H.E. 1982. *Aids to determining fuel models for estimating fire behavior.* Gen. Tech.
   Rep. INT-122. Ogden, UT: USDA Forest Service, Intermountain Forest and Range Experiment Station.
 - Anderson, H.E. 1983. *Predicting wind-driven wild land fire size and shape.* Res. Pap. INT-305.
   Ogden, UT: USDA Forest Service, Intermountain Forest and Range Experiment Station.
+- Anderson, S.A.J. 2009. *Fuel moisture and development of ignition and fire spread thresholds in gorse (Ulex
+  europaeus).* Master of Forestry Science thesis, University of Canterbury, New Zealand.
 - Anderson, W.R.; Cruz, M.G.; Fernandes, P.M.; McCaw, L.; Vega, J.A.; Bradstock, R.A.; Fogarty, L.;
   Gould, J.; McCarthy, G.; Marsden-Smedley, J.B.; Matthews, S.; et al. 2015. A generic,
   empirical-based model for predicting rate of fire spread in shrublands. *International Journal of
@@ -1740,6 +2109,9 @@ original reports (section 1.4).
   The Balbi operational model, a simplified physical model for surface fires spread. Part II – model
   parameterisation and evaluation. *International Journal of Wildland Fire* 35: WF25204.
   https://doi.org/10.1071/WF25204
+- Chuvieco, E.; Yebra, M.; Jurdao, S.; Aguado, I.; Salas, F.J.; García, M.; Nieto, H.; et al. 2011. *Field fuel
+  moisture measurements on Spanish study sites* (FMC_UAH, version 1.1). Department of Geography, University of Alcalá,
+  Spain. Data as included in Globe-LFMC 2.0: https://doi.org/10.6084/m9.figshare.25413790
 - Cruz, M.G.; Alexander, M.E. 2019. The 10% wind speed rule of thumb for estimating a wildfire's
   forward rate of spread in forests and shrublands. *Annals of Forest Science* 76: 44.
   https://doi.org/10.1007/s13595-019-0829-8
@@ -1782,17 +2154,30 @@ original reports (section 1.4).
 - Massman, W.J.; Forthofer, J.M.; Finney, M.A. 2017. An improved canopy wind model for predicting wind
   adjustment factors and wildland fire behavior. *Canadian Journal of Forest Research* 47: 594–603.
   https://doi.org/10.1139/cjfr-2016-0354
+- Nolan, R.; Bradstock, R.; Resco de Dios, V.; Boer, M. 2025. *Dead fine fuel moisture content. 2012-2014. South East
+  Australia* (data set). figshare. https://doi.org/10.6084/m9.figshare.28208036.v1
 - Nelson, R.M., Jr. 2000. Prediction of diurnal change in 10-h fuel stick moisture content. *Canadian
   Journal of Forest Research* 30: 1071–1087.
 - IPMA (Instituto Português do Mar e da Atmosfera). *Perigosidade meteorológica de fogos rurais: sobre
   o projeto e os dados.* https://mf2.ipma.pt/about (consulted 13 December 2026).
+- Ivison, K.; Little, K.; Orpin, A.; Lewis, C.H.M.; Dyer, N.; Keyzor, L.; Everett, L.; Stoll, E.; Andersen, R.;
+  Graham, L.J.; Kettridge, N. 2024. A national-scale sampled temperate fuel moisture database. *Scientific Data* 11:
+  973. https://doi.org/10.1038/s41597-024-03832-w. Data: https://doi.org/10.6084/m9.figshare.26363941
 - Natural Resources Canada, Canadian Forest Service. *cffdrs-ng: Canadian Forest Fire Danger Rating
   System, next generation* (source code, Mozilla Public License 2.0).
   https://github.com/nrcan-cfs-fire/cffdrs-ng (consulted 13 December 2026).
 - Open-Meteo. *Historical Forecast API documentation.* https://open-meteo.com/en/docs/historical-forecast-api
   (consulted 13 December 2026).
+- Open-Meteo. *Historical Weather API* (ERA5 reanalysis family). https://open-meteo.com/en/docs/historical-weather-api
+  (data obtained 28 December 2026).
 - Open-Meteo. *Weather Forecast API documentation.* https://open-meteo.com/en/docs (consulted
   11 December 2026).
+- Resco de Dios, V.; Fellows, A.W.; Nolan, R.H.; Boer, M.M.; Bradstock, R.A.; Domingo, F.; Goulden, M.L.
+  2015. A semi-mechanistic model for predicting the moisture content of fine litter. *Agricultural and Forest
+  Meteorology* 203: 64–73. https://doi.org/10.1016/j.agrformet.2015.01.002
+- Rodrigues, M.; Resco de Dios, V.; Sil, Â.; Cunill Camprubí, À.; Fernandes, P.M. 2024. VPD-based models of
+  dead fine fuel moisture provide best estimates in a global dataset. *Agricultural and Forest Meteorology* 346:
+  109868. https://doi.org/10.1016/j.agrformet.2023.109868
 - Rothermel, R.C. 1972. *A mathematical model for predicting fire spread in wildland fuels.* Res. Pap.
   INT-115. Ogden, UT: USDA Forest Service, Intermountain Forest and Range Experiment Station.
 - Rothermel, R.C. 1983. *How to predict the spread and intensity of forest and range fires.* Gen.
@@ -1811,6 +2196,13 @@ original reports (section 1.4).
   Research Station. 59 p.
 - Van Wagner, C.E.; Pickett, T.L. 1985. *Equations and FORTRAN program for the Canadian Forest Fire
   Weather Index System.* Forestry Technical Report 33. Canadian Forestry Service.
+- Viegas, D.X.; Alves, D.; Almeida, M.; Ribeiro, L.M.; Viegas, M.T.; Rodrigues, T. 2024. *Field measurements of
+  moisture content of dead leaves of Pinus pinaster (2014-2023)* (dataset, CC BY 4.0). Zenodo.
+  https://doi.org/10.5281/zenodo.13147079
+- Viegas, D.X.; Alves, D.; Viegas, M.T.; Ribeiro, L.M.; Almeida, M. 2025. *CEIF-ADAI fuel moisture content dataset of
+  field measurements of fine fuels* (version 1.0). University of Coimbra. https://doi.org/10.48552/zkbd-4277
+- Weise, D.R.; Corcoran, B.M. 2026. *Diurnal dead fuel moisture content for selected Hawaiian fuels 1999-2001.* Fort
+  Collins, CO: Forest Service Research Data Archive. https://doi.org/10.2737/RDS-2026-0026
 - Van Wagner, C.E. 1977. Conditions for the start and spread of crown fire. *Canadian Journal of
   Forest Research* 7: 23–34.
 
@@ -1841,6 +2233,8 @@ full citation is as printed in the source named in brackets.
 - Gould, J.S.; McCaw, W.L.; Cheney, N.P.; Ellis, P.F.; Knight, I.K.; Sullivan, A.L. 2007. *Project
   Vesta: fire in dry eucalypt forest: fuel structure, fuel dynamics and fire behaviour.* Ensis-CSIRO,
   Canberra, and Department of Environment and Conservation, Perth. [Fernandes et al. 2009]
+- Noble, I.R.; Bary, G.A.V.; Gill, A.M. 1980. McArthur's fire-danger meters expressed as equations. *Australian
+  Journal of Ecology* 5: 201–203. [Rodrigues et al. 2024]
 - Sá, A.C.L.; Benali, A.; Aparicio, B.A.; Bruni, C.; Mota, C.; Pereira, J.M.C.; Fernandes, P.M. 2023. A
   method to produce a flexible and customized fuel models dataset. *MethodsX* 10: 102218.
   [Fernandes and Loureiro 2025]

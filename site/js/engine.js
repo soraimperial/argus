@@ -139,6 +139,19 @@ function checkMoistureSet(m, name) {
   return m;
 }
 
+// Moisture by class of cell: classOf holds the class of every cell, series one list of hourly sets per class.
+function checkMoistureClasses(m, cells, argus, lim) {
+  const { classOf, series } = m;
+  if (!Array.isArray(series) || series.length < 1 || series.length > 256) invalid('moisture.series must hold from 1 to 256 classes');
+  if (!classOf || classOf.length !== cells) invalid(`moisture.classOf must have ${cells} values`);
+  for (let i = 0; i < cells; i++) if (!isInt(classOf[i]) || classOf[i] < 0 || classOf[i] >= series.length) invalid(`moisture class at cell ${i} does not exist`);
+  series.forEach((list, k) => {
+    if (!Array.isArray(list) || list.length < 1 || list.length > lim.maxWeatherHours) invalid(`moisture.series[${k}] must have between 1 and the maximum number of hours`);
+    if (!argus && list.length !== 1) invalid('Reference mode takes one moisture set per class, not an hourly series');
+    list.forEach((set, h) => checkMoistureSet(set, `moisture.series[${k}][${h}]`));
+  });
+}
+
 function perCell(a, name, n, { min, max }) {
   return a === undefined || a === null ? null : toNumbers(a, name, n, { min, max });
 }
@@ -211,7 +224,7 @@ function runRothermel(g, c, tmax, deadline) {
     const b = cellBehaviour({
       mode: c.mode,
       model: c.models[fuel[i] - 1],
-      moisture: c.moisture(hour),
+      moisture: c.moisture(hour, i),
       wind10Kmh: c.speed[hour],
       windFromDeg: c.wdir[hour],
       slope: c.slope[i],
@@ -285,7 +298,8 @@ function runRothermel(g, c, tmax, deadline) {
  *   Z (m, row 0 at the top), nx, ny, cs (m); fuel: nx*ny whole numbers, 0 = cannot burn, k = models[k - 1];
  *   models: fuel models from fuels.js; src: [[x, y], ...].
  *   weather: { wind10Kmh: [...], windFromDeg: [...] } one value per hour (wind from this direction).
- *   moisture: { h1, h10, h100, herb, woody } as fractions (argus: or a list of these, one per hour).
+ *   moisture: { h1, h10, h100, herb, woody } as fractions (argus: or a list of these, one per hour); or, for moisture that differs between
+ *     cells, { classOf: nx*ny class numbers, series: [one list of hourly sets per class] } (reference: lists of one set; moisture-hourly.js).
  *   neighbours: 32 (default) or 16 steps per cell (32 adds the 3x1 and 3x2 steps; about twice the time; SPREAD_MODEL.md, C1).
  *   month: 1-12 (needed by models whose wind adjustment depends on the season).
  *   canopy: optional { coverPercent: nx*ny values 0-100, heightM: nx*ny values }; noTrees: optional nx*ny of 0 / 1.
@@ -310,7 +324,11 @@ export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weat
   if (month !== undefined && (!isInt(month) || month < 1 || month > 12)) invalid('month must be a whole number from 1 to 12');
 
   let moistureAt;
-  if (Array.isArray(moisture)) {
+  if (moisture !== null && typeof moisture === 'object' && 'classOf' in moisture) {
+    checkMoistureClasses(moisture, cells, mode === 'argus', lim);
+    const { classOf, series } = moisture;
+    moistureAt = (h, i) => { const list = series[classOf[i]]; return list[Math.min(h, list.length - 1)]; };
+  } else if (Array.isArray(moisture)) {
     if (mode === 'reference') invalid('Reference mode takes one moisture set, not an hourly series');
     if (moisture.length < 1 || moisture.length > lim.maxWeatherHours) invalid('moisture series must have between 1 and the maximum number of hours');
     moisture.forEach((m, i) => checkMoistureSet(m, `moisture[${i}]`));
