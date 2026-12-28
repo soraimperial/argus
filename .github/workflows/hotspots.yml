@@ -2,16 +2,16 @@
 name: hotspots
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *" # asked for four times an hour: GitHub delays or drops many scheduled runs
+    - cron: "7,22,37,52 * * * *" # only a backup: GitHub delays or drops many of these, so each run starts the next one (job "next")
   workflow_dispatch:
 permissions: {}
-concurrency:
-  group: hotspots
 jobs:
   hotspots:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: hotspots
     permissions:
       contents: write # only for the branch "data"
     steps:
@@ -41,3 +41,27 @@ jobs:
           git add .
           git commit -q -m "Satellite hotspots"
           git push -q --force "$repo" data
+
+  # Waits, then starts the next run, also when this one failed. On another branch it only says what it would do.
+  next:
+    needs: hotspots
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: hotspot-wait # its wait timer (50 minutes, in the settings of the repository) is the pause between runs
+      deployment: false
+    permissions:
+      actions: write # only to start the next run
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Start the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/hotspots/next.mjs

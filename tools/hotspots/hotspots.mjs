@@ -9,6 +9,7 @@ export const PIECE_DAYS = 5; // the most days FIRMS gives in one answer; the new
 export const PIECES = 6; // 30 days: a fire is followed from its first hotspot, so its outline needs more than the last days
 export const MAX_UNREADABLE = Object.freeze({ rows: 3, share: 0.02 }); // a table past both, or without one good row, counts as not received
 export const MIN_HOTSPOTS = 5; // fires with fewer get no outline: most are farm burning
+const MAX_OLDER = 1000; // the page refuses a file with too many fires
 export const BORDER_M = 5000; // hotspots this close to mainland Portugal are kept too: a fire does not stop at the border
 export const SATELLITES = Object.freeze([
   { id: 'N20', source: 'VIIRS_NOAA20_NRT' },
@@ -119,25 +120,28 @@ export function hotspotFile({ read, sites, concelhos, now }) {
 
 const round4 = (v) => (Array.isArray(v) ? v.map(round4) : Math.round(v * 1e4) / 1e4); // about 10 m
 
-/** The outlines of the fires with a hotspot in the last 5 days, largest first. read: from readTables. */
+/** The outlines of the fires with a hotspot in the last 5 days, largest first; `older`: those that ended before, newest first (the page shows one only while its occurrence is open). read: from readTables. */
 export function perimeterFile({ read, sites, concelhos, now }) {
   const rows = read.rows.filter((h) => h.confidence !== 'l' && nearPortugal(concelhos, h.lon, h.lat));
   const all = trackAll(rows.map(({ lon, lat, time, frp, confidence }) => ({ lon, lat, time, frp, confidence })), undefined, { sites }).fires;
   const lastOf = (f) => f.pixels.reduce((m, p) => Math.max(m, p.t), -Infinity);
   const active = all.filter((f) => f.valid && now - lastOf(f) <= TRACK.activeMs);
   const dropped = (reason) => all.filter((f) => f.reason === reason && now - lastOf(f) <= TRACK.activeMs).length;
-  const fires = active.filter((f) => f.pixels.length >= MIN_HOTSPOTS).map((f) => {
-    const p = fireProperties(f, now), front = fireFront(f);
+  const ended = all.filter((f) => f.valid && now - lastOf(f) > TRACK.activeMs).sort((a, b) => lastOf(b) - lastOf(a));
+  const outlined = (list, withFront) => list.filter((f) => f.pixels.length >= MIN_HOTSPOTS).map((f) => {
+    const p = fireProperties(f, now), front = withFront ? fireFront(f) : null;
     return {
       first: f.pixels.reduce((m, q) => Math.min(m, q.t), Infinity) / 1000, last: lastOf(f) / 1000, hotspots: f.pixels.length,
       areaHa: Math.round(p.areaKm2 * 100), filledHa: Math.round(p.filledKm2 * 100), outline: round4(fireOutline(f).coordinates), front: front && round4(front.coordinates),
     };
   });
+  const fires = outlined(active, true);
   return {
     format: 'argus-perimeters', version: 1, made: new Date(now).toISOString(), days: PIECES * PIECE_DAYS, source: SOURCE,
     method: 'Experimental: PERIMETERS.md, after Chen et al. (2022), doi 10.1038/s41597-022-01343-0',
     satellites: read.satellites.map((s) => ({ id: s.id, ok: s.whole })),
     leftOut: { small: active.length - fires.length, tooLarge: dropped('too-large'), steady: dropped('static') },
     fires: fires.sort((a, b) => b.areaHa - a.areaHa),
+    older: outlined(ended, false).slice(0, MAX_OLDER),
   };
 }
