@@ -4,6 +4,7 @@ import { loadFuelModels } from './fuels.js';
 import { loadMoistureScenarios, loadMoistureTables, scenarioMoisture } from './moisture.js';
 import { moistureFromWeather, RAIN } from './moisture-hourly.js';
 import { slopeAspect } from './terrain.js';
+import { placesAtHeights, orderByHeight } from './heights.js';
 
 export const MODES = Object.freeze(['reference', 'argus']);
 export const HOURS = Object.freeze([3, 6, 12, 24]);
@@ -11,6 +12,21 @@ export const FROM_WEATHER = 'weather'; // dead fuel moisture worked out from the
 const FAR = 1e8; // arrival times from the engine: 1e9 = never
 
 function invalid(msg) { throw new RangeError(msg); }
+
+// Dead fuel moisture a person may enter, in percent: from one dry enough for any fire to one too damp for every fuel model.
+export const OWN_DEAD = Object.freeze({ keys: Object.freeze(['h1', 'h10', 'h100']), min: 1, max: 60 });
+
+/** Three typed values as { h1, h10, h100 } in percent, or null if one is missing or out of range. Nothing is corrected. */
+export function ownDead(typed) {
+  if (!typed || typeof typed !== 'object') return null;
+  const out = {};
+  for (const k of OWN_DEAD.keys) {
+    const v = typeof typed[k] === 'string' && typed[k].trim() !== '' ? Number(typed[k].trim().replace(',', '.')) : typed[k];
+    if (typeof v !== 'number' || !(v >= OWN_DEAD.min && v <= OWN_DEAD.max)) return null;
+    out[k] = v;
+  }
+  return out;
+}
 
 /**
  * Checks the three data files and returns what the controls offer.
@@ -104,15 +120,46 @@ function fuelFromLandcover({ cls, classes, group }, choices, noData, start) {
   return { models, fuel, noTrees };
 }
 
+// The forecasts at several heights that can serve the run, lowest first, and the position of its first hour in them; null if fewer than two can.
+// Where forest burns, a place without its whole record of rain is left out.
+function usableHeights(heights, from, hours, trees) {
+  if (!Array.isArray(heights) || !heights.length) return null;
+  const start = heights[0].time.indexOf(from), end = start + hours;
+  if (start < RAIN.historyHours || end > heights[0].time.length) return null;
+  const list = orderByHeight(heights.filter((w) => !trees || (Array.isArray(w.rain) && w.rain.slice(0, end).every((mm) => typeof mm === 'number'))));
+  return list.length > 1 ? { list, start } : null;
+}
+
+/**
+ * Real places at other heights whose weather a run needs (heights.js); none in Reference mode, with moisture entered by hand, on almost level ground or where the fire
+ * cannot start. grid: with its corners.
+ */
+export function heightPlaces({ choice, choices, grid, terrain, landcover, pointM }) {
+  if (choice.mode !== 'argus' || choice.dead !== FROM_WEATHER || !Number.isFinite(pointM)) return [];
+  let ground;
+  try {
+    ground = fuelFromLandcover(landcover, choices, terrain.noData, grid.centreCell[1] * grid.nx + grid.centreCell[0]);
+  } catch {
+    return []; // buildJob gives the reason
+  }
+  return placesAtHeights({ Z: terrain.Z, fuel: ground.fuel, nx: grid.nx, ny: grid.ny, centreCell: grid.centreCell, corners: grid.corners, pointM });
+}
+
 // Moisture from the forecast, cell by cell. A forecast without the rain or cloud it needs is refused with its own code: neither is guessed.
-function weatherMoisture({ choice, choices, grid, weather, startIndex, place }, Z, ground) {
+function weatherMoisture({ choice, choices, grid, weather, startIndex, place, heights }, Z, ground) {
   if (!choices.tables) invalid('the moisture tables are not loaded');
   const { herb, woody } = scenarioMoisture(choices.scenarios, 'D2', choice.live);
   const forest = ground.noTrees.map((none) => 1 - none);
   const known = (list, from, to) => Array.isArray(list) && from >= 0 && list.length >= to && list.slice(from, to).every((v) => typeof v === 'number');
   const argus = choice.mode === 'argus';
+  const trees = forest.some((f, i) => f === 1 && ground.fuel[i] > 0);
+  const byHeight = argus ? usableHeights(heights, weather.time[startIndex], choice.hours, trees) : null;
+  if (byHeight) {
+    weather = byHeight.list[0];
+    startIndex = byHeight.start;
+  }
   const enough = argus
-    ? !forest.some((f, i) => f === 1 && ground.fuel[i] > 0) || (startIndex >= RAIN.historyHours && known(weather.rain, 0, startIndex + choice.hours))
+    ? !trees || (startIndex >= RAIN.historyHours && known(weather.rain, 0, startIndex + choice.hours))
     : known(weather.cloud, startIndex, startIndex + 1);
   if (!enough) {
     const err = new RangeError(argus ? 'the forecast has no complete rain record for the days before the fire' : 'the forecast has no cloud cover for the first hour');
@@ -120,7 +167,7 @@ function weatherMoisture({ choice, choices, grid, weather, startIndex, place }, 
     throw err;
   }
   return moistureFromWeather({ mode: choice.mode, tables: choices.tables, place, weather, start: startIndex, hours: choice.hours, grid, Z,
-    stationM: weather.elevation ?? null, fuel: ground.fuel, forest, live: { herb, woody } });
+    byHeight: byHeight && byHeight.list, stationM: weather.elevation ?? null, fuel: ground.fuel, forest, live: { herb, woody } });
 }
 
 /**
@@ -128,13 +175,14 @@ function weatherMoisture({ choice, choices, grid, weather, startIndex, place }, 
  *   choice: { mode, fuelId, dead, live, hours, noTrees (true: no trees over the fuel; some models have a second wind adjustment for that) }; choices: from loadChoices; grid: { nx, ny, cs, centreCell };
  *   terrain: { Z, noData } from gridElevation; a cell with no height cannot burn.
  *   weather: parseForecast result; startIndex: first forecast hour of the run.
- *   choice.dead: D1 to D4, or FROM_WEATHER: then place { latitude, longitude } is needed, and the forecast must hold the days before the run.
+ *   choice.dead: D1 to D4, or { h1, h10, h100 } in percent, or FROM_WEATHER: then place { latitude, longitude } is needed, and the forecast must hold the days before the run.
  *   landcover: optional { cls (from gridLandcover), classes (of the crosswalk), group (fuel file group of its models) }.
  *   With it, fuel and tree cover come from the map, and choice.fuelId and choice.noTrees are not used.
+ * heights: forecasts at several heights (getForecasts in weather.js, the fire's own point first), for moisture from the weather in Argus mode; null = one point.
  * moistureNotes: what the page must tell about moisture from the weather (moisture-hourly.js), or null with a scenario.
  * The month is the UTC month of the first hour. Reference mode takes the first hour of weather only (the engine does that).
  */
-export function buildJob({ choice, choices, grid, terrain, weather, startIndex, landcover, place }) {
+export function buildJob({ choice, choices, grid, terrain, weather, startIndex, landcover, place, heights = null }) {
   if (!choice || !MODES.includes(choice.mode)) invalid('mode must be reference or argus');
   if (!HOURS.includes(choice.hours)) invalid(`hours must be one of ${HOURS.join(', ')}`);
   if (!grid || !(grid.nx >= 1) || !(grid.ny >= 1) || !(grid.cs > 0) || !Array.isArray(grid.centreCell)) invalid('grid is not valid');
@@ -148,9 +196,14 @@ export function buildJob({ choice, choices, grid, terrain, weather, startIndex, 
   const [cx, cy] = grid.centreCell;
   const ground = landcover ? fuelFromLandcover(landcover, choices, terrain.noData, cy * grid.nx + cx) : oneFuel(choice, choices, terrain.noData);
   const Z = fillGaps(terrain.Z, terrain.noData, grid.nx, grid.ny);
-  const { moisture, notes } = choice.dead === FROM_WEATHER
-    ? weatherMoisture({ choice, choices, grid, weather, startIndex, place }, Z, ground)
-    : { moisture: scenarioMoisture(choices.scenarios, choice.dead, choice.live), notes: null };
+  let moisture, notes = null;
+  if (choice.dead === FROM_WEATHER) ({ moisture, notes } = weatherMoisture({ choice, choices, grid, weather, startIndex, place, heights }, Z, ground));
+  else if (typeof choice.dead === 'string') moisture = scenarioMoisture(choices.scenarios, choice.dead, choice.live);
+  else {
+    const own = ownDead(choice.dead) ?? invalid(`dead fuel moisture must be from ${OWN_DEAD.min} to ${OWN_DEAD.max} percent`);
+    const { herb, woody } = scenarioMoisture(choices.scenarios, 'D2', choice.live);
+    moisture = { h1: own.h1 / 100, h10: own.h10 / 100, h100: own.h100 / 100, herb, woody };
+  }
   return {
     mode: choice.mode,
     models: ground.models,
@@ -439,13 +492,57 @@ export function isRunResult(result, cells) {
   return !!result && ['T', 'rate', 'flame', 'intensity', 'heat', 'heading', 'from'].every((k) => ArrayBuffer.isView(result[k]) && result[k].length === cells);
 }
 
+/**
+ * Dead fine fuel moisture (1 h, percent) the fire met: { min, max, perHour } over the cells it reached, perHour the average of the cells
+ * first reached in each hour, or null. moisture: as given to the engine. Null if the fire did not leave its start.
+ */
+export function deadMoistureMet(T, moisture, hours) {
+  if (!T || typeof T.length !== 'number' || !moisture || typeof moisture !== 'object') invalid('arrival times or moisture missing');
+  if (!Number.isInteger(hours) || hours < 1) invalid('hours must be a whole number of 1 or more');
+  const { classOf, series } = moisture;
+  if (series && classOf?.length !== T.length) invalid('moisture does not match the arrival times');
+  const sum = new Float64Array(hours), n = new Float64Array(hours);
+  let min = Infinity, max = -Infinity;
+  for (let i = 0; i < T.length; i++) {
+    if (!(T[i] > 0) || T[i] >= FAR) continue;
+    const h = Math.min(hours - 1, Math.max(0, Math.ceil(T[i] / 60) - 1));
+    const list = series && series[classOf[i]];
+    const v = (list ? list[Math.min(h, list.length - 1)] : moisture).h1 * 100;
+    sum[h] += v; n[h] += 1;
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  return max < 0 ? null : { min, max, perHour: Array.from(sum, (s, h) => (n[h] ? s / n[h] : null)) };
+}
+
 /** What a person must know about a run before reading its numbers, as translated lines. */
 export function runNotes(r, t) {
   const notes = [];
   if (reachedEdge(r.T, r.nx, r.ny)) notes.push(t('sim.edge'));
   if (r.noHeight) notes.push(t('sim.no_height_cells', { n: r.noHeight }));
   if (r.noIrrigation) notes.push(t('sim.no_irrigation'));
+  if (stayedAtStart(r.T)) notes.push(t('sim.no_spread'));
+  const m = r.moistureNotes;
+  if (m) {
+    // Only what the fire reached counts: a dry valley is not warned about rain on a far ridge.
+    const cells = new Array(m.classes.length).fill(0);
+    for (let i = 0; i < r.T.length; i++) if (r.T[i] >= 0 && r.T[i] < FAR) cells[r.moisture.classOf[i]] += 1;
+    const met = (test) => m.classes.some((c, k) => cells[k] && test(c));
+    const far = m.classes.reduce((sum, c, k) => sum + (c.far ? cells[k] : 0), 0);
+    if (met((c) => c.wet === true)) notes.push(t('sim.wet_open'));
+    else if (met((c) => c.wet === null)) notes.push(t('sim.wet_unknown'));
+    if (r.heightsFailed) notes.push(t('sim.heights_failed'));
+    if (far) notes.push(t('sim.far_cells', { n: far }));
+    if (m.noStation) notes.push(t('sim.no_station'));
+    if (met((c) => c.atLeast)) notes.push(t('sim.at_least'));
+  }
   return notes;
+}
+
+// True if the fire burnt nothing but the cell it started in.
+function stayedAtStart(T) {
+  for (let i = 0; i < T.length; i++) if (T[i] > 0 && T[i] < FAR) return false;
+  return true;
 }
 
 /** True if the fire reached a cell on the border of the grid, so it would have continued outside it. */

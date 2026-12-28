@@ -19,10 +19,19 @@ const ARGUS_CHANGES = Object.freeze([
   { id: 'weather_hourly', source: null },
 ]);
 
-/** { used, changes } for a mode. `changes` is empty in Reference mode. Throws on an unknown mode. */
-export function modelDetails(mode) {
+// Dead fuel moisture: entered (or a standard scenario), or from the weather, which each mode does in its own way.
+const MOISTURE_FIXED = Object.freeze({ id: 'moisture_fixed', source: null });
+const MOISTURE_TABLES = Object.freeze({ id: 'moisture_tables', source: 'Rothermel 1983' });
+const MOISTURE_ARGUS = Object.freeze([
+  { id: 'moisture_forest', source: 'Rothermel 1983; Argus calibration, SPREAD_MODEL.md 4.7.9' },
+  { id: 'moisture_open', source: 'Noble, Bary and Gill 1980' },
+  { id: 'moisture_heights', source: 'Argus, SPREAD_MODEL.md 4.8' },
+]);
+
+/** { used, changes } for a mode. `changes` is empty in Reference mode. fromWeather: dead fuel moisture from the weather. Throws on an unknown mode. */
+export function modelDetails(mode, fromWeather = false) {
   if (!MODES.includes(mode)) throw new RangeError('mode must be reference or argus');
   return mode === 'reference'
-    ? { used: [...BASE, ...REFERENCE_ONLY], changes: [] }
-    : { used: [...BASE], changes: [...ARGUS_CHANGES] };
+    ? { used: [...BASE, ...REFERENCE_ONLY, fromWeather ? MOISTURE_TABLES : MOISTURE_FIXED], changes: [] }
+    : { used: fromWeather ? [...BASE] : [...BASE, MOISTURE_FIXED], changes: [...ARGUS_CHANGES, ...(fromWeather ? MOISTURE_ARGUS : [])] };
 }

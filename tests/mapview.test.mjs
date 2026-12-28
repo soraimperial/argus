@@ -91,7 +91,19 @@ test('contour labels sit where the edge is farthest from the start', () => {
 
 test('run notes: a fire cut off at the edge and missing data are said, a clean run says nothing', () => {
   const t = (key) => key;
-  assert.deepEqual(runNotes({ T: [1e9, 1e9, 1e9, 1e9, 0, 1e9, 1e9, 1e9, 1e9], nx: 3, ny: 3 }, t), []);
+  assert.deepEqual(runNotes({ T: [1e9, 1e9, 1e9, 1e9, 0, 1e9, 1e9, 1e9, 1e9], nx: 3, ny: 3 }, t), ['sim.no_spread']);
+  const inside = new Array(25).fill(1e9); inside[12] = 0; inside[13] = 30;
+  assert.deepEqual(runNotes({ T: inside, nx: 5, ny: 5 }, t), []);
+  // The fire is on cells 12 and 13 (class 1); class 0 is everywhere else and never counts.
+  const classOf = new Array(25).fill(0); classOf[12] = 1; classOf[13] = 1;
+  const quiet = { wet: false, far: false, atLeast: false }, loud = { wet: true, far: true, atLeast: true };
+  const said = (classes, noStation = false, more = {}) => runNotes({ T: inside, nx: 5, ny: 5, moisture: { classOf }, moistureNotes: { noStation, classes }, ...more }, t);
+  assert.deepEqual(said([loud, quiet]), []);
+  assert.deepEqual(said([quiet, loud], true), ['sim.wet_open', 'sim.far_cells', 'sim.no_station', 'sim.at_least']);
+  assert.deepEqual(said([quiet, { ...quiet, wet: null }]), ['sim.wet_unknown']);
+  assert.deepEqual(said([quiet, quiet], false, { heightsFailed: true }), ['sim.heights_failed']);
+  const count = runNotes({ T: inside, nx: 5, ny: 5, moisture: { classOf }, moistureNotes: { noStation: false, classes: [loud, { ...quiet, far: true }] } }, (k, v) => `${k} ${v?.n}`);
+  assert.deepEqual(count, ['sim.far_cells 2'], 'cells the fire reached, not the whole square');
   assert.deepEqual(runNotes({ ...run, noHeight: 2, noIrrigation: true }, t), ['sim.edge', 'sim.no_height_cells', 'sim.no_irrigation']);
 });
 

@@ -82,7 +82,7 @@ test('Argus mode: shrubs and grass take MK5, forest takes the tables, each hour,
     assert.equal(list.length, 24);
     for (const m of list) { near(m.h10 - m.h1, 0.01); near(m.h100 - m.h1, 0.02); assert.equal(m.herb, 0.6); assert.equal(m.woody, 0.9); }
   }
-  assert.deepEqual(r.notes, { wetOpen: false, farCells: 0, noStation: false, atLeast: false });
+  assert.deepEqual(r.notes, { noStation: false, heights: null, classes: [{ wet: false, far: false, atLeast: false }, { wet: false, far: false, atLeast: false }] });
   // Rain changes forest only.
   const w2 = week(); w2.rain[125] = 6;
   const wet = moistureFromWeather(run({ forest, weather: w2 }));
@@ -93,12 +93,13 @@ test('Argus mode: shrubs and grass take MK5, forest takes the tables, each hour,
 test('height: the class of the tables follows the height above the weather point; too far is read with the nearest class and counted', () => {
   const Z = flat(200); for (let i = 0; i < N * N; i++) Z[i] = i < N ? 1000 : i >= N * (N - 1) ? 600 : 200;
   const fuel = flat(1); fuel[1] = 0; // cannot burn: not counted
+  const far = (x) => fuel.reduce((s, f, i) => s + (f > 0 && x.notes.classes[x.moisture.classOf[i]].far ? 1 : 0), 0);
   const r = moistureFromWeather(run({ forest: flat(1), Z, fuel }));
-  assert.equal(r.notes.farCells, N - 1);
+  assert.equal(far(r), N - 1);
   const top = h1(r, 0)[0], level = h1(r, 2 * N)[0], middle = h1(r, N * N - 1)[0];
   assert.ok(top > level && middle > level);
   const none = moistureFromWeather(run({ forest: flat(1), Z, stationM: null }));
-  assert.equal(none.notes.noStation, true); assert.equal(none.notes.farCells, 0);
+  assert.equal(none.notes.noStation, true); assert.equal(far(none), 0);
 });
 
 test('Reference mode: the published tables at the first hour, with nothing of Argus in them', () => {
@@ -172,4 +173,24 @@ test('a run with moisture from the weather goes through the engine in both modes
     const { moisture } = moistureFromWeather(run({ mode, grid: { nx: n, ny: n, cs: 50 }, Z: new Float64Array(n * n), stationM: 0, fuel, forest, hours: 6 }));
     assert.ok(simulateRothermel(fire({ mode, moisture })).some((t) => t > 0 && t < 1e8), mode);
   }
+});
+
+test('weather by height: each cell takes the weather at its own height, and the height classes serve only what is not covered', () => {
+  const w = week(), low = { ...week(), elevation: 200 }, high = { ...week({ temp: w.temp.map((t) => t - 6), rh: w.rh.map((h) => h - 20) }), elevation: 1200 };
+  const Z = flat(200); Z[1] = 700; Z[2] = 1200; Z[3] = 1300; Z[4] = 2000; Z[5] = 100;
+  const byHeight = [low, high], open = moistureFromWeather(run({ Z, byHeight }));
+  near(h1(open, 0)[0], mk5(w.temp[132], w.rh[132]));
+  near(h1(open, 1)[0], mk5(w.temp[132] - 3, w.rh[132] - 10));
+  for (const i of [2, 3, 4]) near(h1(open, i)[0], mk5(w.temp[132] - 6, w.rh[132] - 20));
+  near(h1(open, 5)[0], h1(open, 0)[0]);
+  assert.deepEqual(open.notes.heights, { count: 2, low: 200, high: 1200 });
+  const trees = moistureFromWeather(run({ Z, byHeight, forest: flat(1) })), farAt = (i) => trees.notes.classes[trees.moisture.classOf[i]].far;
+  assert.equal(h1(trees, 2)[0], forestSeries(T, high, place, { aspect: 0, slopePercent: 0, elevationDiffM: 0 }, 132, 133)[0]);
+  assert.deepEqual([0, 1, 2, 3, 4].map(farAt), [false, false, false, false, true], 'only the cell 800 m above the highest forecast');
+  bad(() => moistureFromWeather(run({ byHeight: [low] })), /two heights/);
+  bad(() => moistureFromWeather(run({ byHeight: [high, low] })), /lowest to the highest/);
+  bad(() => moistureFromWeather(run({ byHeight, mode: 'reference' })), /argus/);
+  bad(() => moistureFromWeather(run({ byHeight: [low, { ...high, time: high.time.map((t) => t + 3600_000) }] })), /hours of the run/);
+  bad(() => moistureFromWeather(run({ byHeight: [low, { ...high, elevation: NaN }] })), /height of a forecast/);
+  bad(() => moistureFromWeather(run({ forest: flat(1), byHeight: [low, { ...high, rain: undefined }] })), /rain/);
 });

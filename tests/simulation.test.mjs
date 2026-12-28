@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds, pointSlope, HOURS, FROM_WEATHER } from '../site/js/simulation.js';
+import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds, pointSlope, heightPlaces, HOURS, FROM_WEATHER, ownDead, deadMoistureMet } from '../site/js/simulation.js';
 import { simulateRothermel } from '../site/js/engine.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url)));
@@ -201,7 +201,7 @@ test('job: moisture from the weather, open ground and forest, runs in both modes
   assert.ok(dead1(forest) > dead1(open));
   assert.equal(open.moisture.series[0].length, 3);
   assert.deepEqual([open.moisture.series[0][0].herb, open.moisture.series[0][0].woody], [0.6, 0.9]);
-  assert.deepEqual(open.moistureNotes, { wetOpen: false, farCells: 0, noStation: false, atLeast: false });
+  assert.deepEqual(open.moistureNotes, { noStation: false, heights: null, classes: [{ wet: false, far: false, atLeast: false }] });
   const reference = fromWeather({}, { mode: 'reference' });
   assert.equal(reference.moisture.series[0].length, 1);
   for (const job of [open, forest, reference]) assert.ok(simulateRothermel(job).some((t) => t > 0 && t < 1e9));
@@ -214,13 +214,13 @@ test('job: rain in the days before moistens the forest and gives a warning for s
   const rain = Array(192).fill(0); rain[110] = 4;
   const wet = eight({ rain });
   assert.ok(dead1(fromWeather({ weather: wet })) > dead1(fromWeather()) + 5);
-  assert.equal(fromWeather({ weather: wet }).moistureNotes.wetOpen, false, 'no open ground');
-  assert.equal(fromWeather({ weather: wet }, { noTrees: true }).moistureNotes.wetOpen, true);
+  assert.equal(fromWeather({ weather: wet }).moistureNotes.classes[0].wet, false, 'no open ground');
+  assert.equal(fromWeather({ weather: wet }, { noTrees: true }).moistureNotes.classes[0].wet, true);
   const old = Array(192).fill(0); old[60] = 4; // more than 48 hours before
-  assert.equal(fromWeather({ weather: eight({ rain: old }) }, { noTrees: true }).moistureNotes.wetOpen, false);
+  assert.equal(fromWeather({ weather: eight({ rain: old }) }, { noTrees: true }).moistureNotes.classes[0].wet, false);
   const during = Array(192).fill(0); during[135] = 1; // in the last hour of the run
-  assert.equal(fromWeather({ weather: eight({ rain: during }) }, { noTrees: true }).moistureNotes.wetOpen, true);
-  assert.equal(fromWeather({ weather: eight({ rain: undefined }) }, { noTrees: true }).moistureNotes.wetOpen, null, 'unknown is said, not guessed');
+  assert.equal(fromWeather({ weather: eight({ rain: during }) }, { noTrees: true }).moistureNotes.classes[0].wet, true);
+  assert.equal(fromWeather({ weather: eight({ rain: undefined }) }, { noTrees: true }).moistureNotes.classes[0].wet, null, 'unknown is said, not guessed');
 });
 
 test('job: land cover decides which cells take the forest reading', () => {
@@ -243,4 +243,59 @@ test('job: weather without the rain or cloud it needs is refused with its own co
   assert.throws(() => fromWeather({ place: undefined }), /place/);
   assert.throws(() => fromWeather({}, { live: 'L9' }), /live/);
   assert.throws(() => loadChoices(files(), scenarios(), { format: 'other' }));
+});
+
+test('own dead fuel moisture: three values from 1 to 60 %, a decimal comma is read, anything else is refused', () => {
+  assert.deepEqual(ownDead({ h1: '6', h10: '7,5', h100: 8 }), { h1: 6, h10: 7.5, h100: 8 });
+  for (const v of ['', ' ', '0', '61', '-3', 'x', null, undefined, NaN, Infinity]) assert.equal(ownDead({ h1: v, h10: 7, h100: 8 }), null, String(v));
+  for (const v of [null, undefined, 'D2', 5]) assert.equal(ownDead(v), null);
+  const job = buildJob({ choice: { ...choice, dead: { h1: 6, h10: 7, h100: 8 } }, choices, grid, terrain, weather, startIndex: 0 });
+  const same = buildJob({ choice, choices, grid, terrain, weather, startIndex: 0 });
+  assert.deepEqual(job.moisture, same.moisture);
+  assert.equal(job.moistureNotes, null);
+  assert.throws(() => buildJob({ choice: { ...choice, dead: { h1: 0, h10: 7, h100: 8 } }, choices, grid, terrain, weather, startIndex: 0 }), /from 1 to 60/);
+});
+
+test('moisture the fire met: range and average per hour, by class and hour; null where nothing burnt', () => {
+  const set = (p) => ({ h1: p / 100 });
+  const moisture = { classOf: [0, 0, 1, 1, 1], series: [[set(5), set(9), set(12)], [set(7), set(11), set(30)]] };
+  const r = deadMoistureMet([0, 30, 60, 61, 1e9], moisture, 3);
+  assert.ok(Math.abs(r.min - 5) < 1e-9 && Math.abs(r.max - 11) < 1e-9);
+  assert.ok(Math.abs(r.perHour[0] - 6) < 1e-9 && Math.abs(r.perHour[1] - 11) < 1e-9);
+  assert.equal(r.perHour[2], null);
+  assert.ok(Math.abs(deadMoistureMet([0, 30, 150], { h1: 0.06 }, 3).perHour[2] - 6) < 1e-9);
+  assert.equal(deadMoistureMet([0, 1e9], { h1: 0.06 }, 3), null);
+  assert.ok(Math.abs(deadMoistureMet([0, 150], { classOf: [0, 0], series: [[set(8)]] }, 3).max - 8) < 1e-9, 'Reference: one value held');
+  assert.throws(() => deadMoistureMet([0, 1], moisture, 3), /match/);
+  assert.throws(() => deadMoistureMet([0, 1], null, 3), /missing/);
+});
+
+test('job: weather at several heights moves the moisture of high ground; a poor set of forecasts falls back to one point', () => {
+  const Z = Float64Array.from({ length: 961 }, (_, i) => 40 * Math.floor(i / 31)), hill = { Z, noData: new Uint8Array(961) };
+  const heights = [eight(), eight({ elevation: 1200, temp: Array(192).fill(18), rh: Array(192).fill(60) })];
+  const job = fromWeather({ terrain: hill, heights }, { noTrees: true }), one = fromWeather({ terrain: hill }, { noTrees: true });
+  assert.ok(dead1(job, 960) > dead1(job, 0) + 3);
+  assert.equal(dead1(one, 960), dead1(one, 0));
+  assert.equal(job.moistureNotes.heights.count, 2);
+  assert.ok(simulateRothermel(job).some((t) => t > 0 && t < 1e9));
+  // Forecasts that begin a day later than the page's own: the hour of the fire is found by its time.
+  const later = heights.map((w) => ({ ...w, time: w.time.map((t) => t - 10 * 3600e3) }));
+  assert.equal(fromWeather({ terrain: hill, heights: later }, { noTrees: true }).moistureNotes.heights.count, 2);
+  const hole = Array(192).fill(0); hole[90] = null;
+  for (const poor of [null, [], [eight()], [eight(), eight({ elevation: 20 })], [eight(), eight({ elevation: null })], heights.map((w) => ({ ...w, time: w.time.map((t) => t + 9e9) }))]) {
+    assert.equal(fromWeather({ terrain: hill, heights: poor }, { noTrees: true }).moistureNotes.heights, null);
+  }
+  assert.equal(fromWeather({ terrain: hill, heights: [eight(), eight({ elevation: 1200, rain: hole })] }, { noTrees: false }).moistureNotes.heights, null);
+  assert.equal(fromWeather({ terrain: hill, heights }, { mode: 'reference' }).moistureNotes.heights, null, 'Reference mode stays as published');
+});
+
+test('job: places at other heights are asked for only in Argus mode with moisture from the weather, on ground where the fire can start', () => {
+  const Z = Float64Array.from({ length: 961 }, (_, i) => 40 * Math.floor(i / 31)), corners = [[-8, 40], [-7.9, 40], [-7.9, 39.9], [-8, 39.9]];
+  const ask = (c = {}, over = {}) => heightPlaces({ choice: { ...choice, mode: 'argus', dead: FROM_WEATHER, ...c }, choices: withTables, grid: { ...grid, corners }, terrain: { Z, noData: new Uint8Array(961) },
+    landcover: { cls: new Int16Array(961), classes: [{ fuel: 'M-PIN', trees: 'forest' }], group: 'portugal' }, pointM: 600, ...over });
+  assert.deepEqual(ask().map((p) => Math.round(p.height / 100)), [0, 3, 9, 12]);
+  assert.deepEqual(ask({ mode: 'reference' }), []);
+  assert.deepEqual(ask({ dead: { h1: 6, h10: 7, h100: 8 } }), []);
+  assert.deepEqual(ask({}, { pointM: null }), []);
+  assert.deepEqual(ask({}, { landcover: { cls: new Int16Array(961).fill(-1), classes: [], group: 'portugal' } }), []);
 });

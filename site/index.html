@@ -68,9 +68,23 @@
         <label><input type="radio" name="mode" value="reference"> <span data-i18n="sim.mode_reference">Reference</span></label>
       </fieldset>
       <p id="mode-note" class="muted small"></p>
+      <div id="dead-auto" class="row">
+        <span><span data-i18n="sim.dead">Dead fuel moisture</span>: <strong data-i18n="sim.dead_auto">from the weather</strong></span>
+        <button id="dead-open" type="button" class="slim" aria-expanded="false" aria-controls="dead-own" data-i18n="sim.dead_enter">Enter my own</button>
+      </div>
+      <fieldset id="dead-own" class="own" hidden>
+        <legend data-i18n="sim.dead_percent">Dead fuel moisture (%)</legend>
+        <div class="row">
+          <label>1 h <input id="dead-h1" type="number" inputmode="decimal" min="1" max="60" step="any"></label>
+          <label>10 h <input id="dead-h10" type="number" inputmode="decimal" min="1" max="60" step="any"></label>
+          <label>100 h <input id="dead-h100" type="number" inputmode="decimal" min="1" max="60" step="any"></label>
+        </div>
+        <div class="row">
+          <span id="dead-presets" class="presets" role="group" data-i18n-aria-label="sim.dead_presets" aria-label="Standard values"></span>
+          <button id="dead-close" type="button" class="slim" data-i18n="sim.dead_use_weather">Use the weather</button>
+        </div>
+      </fieldset>
       <div class="row">
-        <label><span data-i18n="sim.dead">Dead fuel moisture</span>
-          <select id="sim-dead"></select></label>
         <label><span data-i18n="sim.live">Live fuel moisture</span>
           <select id="sim-live"></select></label>
       </div>

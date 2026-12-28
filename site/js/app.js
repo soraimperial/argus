@@ -3,7 +3,7 @@ import { makeT, applyTranslations, compass, formatLocale, LANGS } from './i18n.j
 import { loadRegion, toRasterSource, toReliefSource, toDatedSource, isDated } from './layers.js';
 import { findPictureDay, shiftDate } from './pictures.js';
 import { placeAt } from './countries.js';
-import { getForecast, currentHourIndex, cleanWeatherModel, PAST_DAYS } from './weather.js';
+import { getForecast, getForecasts, currentHourIndex, cleanWeatherModel, PAST_DAYS } from './weather.js';
 import { askEnsemble, cleanEnsembleModel, ENSEMBLE_OF } from './ensemble.js';
 import { fwiWindow, fireHours, fireSources, withValues } from './fwi-series.js';
 import { getAir, alignAir } from './air.js';
@@ -31,7 +31,7 @@ import { cleanKind } from './sounding-chart.js';
 import { createSounding } from './sounding-view.js';
 import { fwiOfRun } from './fwi-class.js';
 import { MAP_LAYERS, layerPicture, fillKey, drawContours, drawPaths, fireThumbnail, PATH_COLOUR } from './mapview.js';
-import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
+import { loadChoices, moisturePercents, buildJob, heightPlaces, ownDead, OWN_DEAD, FROM_WEATHER, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
 import { renderResults, CLASS_COLOURS } from './results.js';
 import { fetchJson } from './net.js';
 import { createBuildingBox } from './building-box.js';
@@ -47,6 +47,7 @@ const DATA = Object.freeze({
   portugalFuels: new URL('../../regions/portugal/fuels.json', import.meta.url).href,
   concelhos: new URL('../../regions/portugal/concelhos.geojson', import.meta.url).href,
   scenarios: new URL('../../tables/scott-burgan-2005-moisture-scenarios.json', import.meta.url).href,
+  moistureTables: new URL('../../tables/rothermel-1983-fine-dead-moisture.json', import.meta.url).href,
 });
 // Simulated area grows with the duration: 3 h = 6 km wide, 24 h = 36 km wide. The number of cells is odd, so that the
 // clicked point is the centre of the cell where the fire starts.
@@ -1318,22 +1319,62 @@ function currentMode() {
 function renderChoiceNotes() {
   $('mode-note').textContent = state.t(currentMode() === 'argus' ? 'sim.mode_note_argus' : 'sim.mode_note_reference');
   if (state.choices) {
-    $('moisture-values').textContent = state.t('sim.moisture_values', moisturePercents(state.choices.scenarios, $('sim-dead').value, $('sim-live').value));
+    const live = state.t('sim.live_values', moisturePercents(state.choices.scenarios, 'D2', $('sim-live').value));
+    const how = state.ownDead ? '' : state.t(currentMode() === 'argus' ? 'sim.dead_how_argus' : 'sim.dead_how_reference');
+    $('moisture-values').textContent = `${how} ${live}`.trim();
+    const typed = typedDead();
+    for (const b of $('dead-presets').children) {
+      const sc = state.choices.scenarios.dead[b.value];
+      b.title = state.t('sim.dead_values', sc);
+      b.setAttribute('aria-pressed', String(OWN_DEAD.keys.every((k) => Number(typed[k]) === sc[k])));
+    }
   }
 }
 
+const typedDead = () => Object.fromEntries(OWN_DEAD.keys.map((k) => [k, $('dead-' + k).value]));
+const typeDead = (values) => { for (const k of OWN_DEAD.keys) $('dead-' + k).value = String(values[k]); };
+
+/** Dead fuel moisture from the weather (false) or from the three boxes (true). Every visit starts with the weather. */
+function setOwnDead(own) {
+  state.ownDead = own;
+  $('dead-auto').hidden = own;
+  $('dead-own').hidden = !own;
+  $('dead-open').setAttribute('aria-expanded', String(own));
+  renderChoiceNotes();
+}
+
 function fillChoices() {
-  for (const [id, sel] of [['dead', $('sim-dead')], ['live', $('sim-live')]]) {
-    for (const key of Object.keys(state.choices.scenarios[id])) {
-      const sc = state.choices.scenarios[id][key];
-      const o = el('option', id === 'dead' ? `${key} (${sc.h1}/${sc.h10}/${sc.h100} %)` : `${key} (${sc.herb}/${sc.woody} %)`);
-      o.value = key;
-      sel.append(o);
-    }
+  const { dead, live } = state.choices.scenarios, sel = $('sim-live');
+  for (const [key, sc] of ['L1', 'L2', 'L3', 'L4'].map((k) => [k, live[k]])) {
+    const o = el('option', `${key} (${sc.herb}/${sc.woody} %)`);
+    o.value = key;
+    sel.append(o);
   }
-  const pick = (sel, saved) => { if ([...sel.options].some((o) => o.value === saved)) sel.value = saved; };
-  pick($('sim-dead'), store.load('sim.dead', 'D2'));
-  pick($('sim-live'), store.load('sim.live', 'L2'));
+  const saved = store.load('sim.live', 'L2');
+  sel.value = [...sel.options].some((o) => o.value === saved) ? saved : 'L2';
+  for (const key of ['D1', 'D2', 'D3', 'D4']) {
+    const b = el('button', key);
+    b.type = 'button';
+    b.value = key;
+    b.addEventListener('click', () => { typeDead(dead[key]); renderChoiceNotes(); });
+    $('dead-presets').append(b);
+  }
+  typeDead(ownDead(store.load('sim.own_dead', null)) ?? dead.D2);
+}
+
+/** Weather of several places for a run, or null if it cannot be had: the run then uses one point and says so. Kept for the next run of the same hour. */
+async function weatherAt(places, hour, signal) {
+  const model = state.weatherModel;
+  const key = JSON.stringify([model, hour, places.map((p) => [p.latitude.toFixed(4), p.longitude.toFixed(4)])]);
+  if (state.heights?.key === key) return state.heights.list;
+  try {
+    const list = await getForecasts(places, { signal, model });
+    state.heights = { key, list };
+    return list;
+  } catch (err) {
+    if (!signal.aborted) console.warn(err);
+    return null;
+  }
 }
 
 async function runSimulation() {
@@ -1360,7 +1401,9 @@ async function runSimulation() {
     setStatus(state.t('sim.too_far_north'), true);
     return;
   }
-  const choice = { mode: currentMode(), dead: $('sim-dead').value, live: $('sim-live').value, hours };
+  const own = state.ownDead ? ownDead(typedDead()) : null;
+  if (state.ownDead && !own) { setStatus(state.t('sim.dead_bad', OWN_DEAD), true); return; }
+  const choice = { mode: currentMode(), dead: own ?? FROM_WEATHER, live: $('sim-live').value, hours };
   state.run = { start: i0, hours };
   renderWeather();
   state.jobId += 1;
@@ -1395,22 +1438,33 @@ async function runSimulation() {
     else setStatus(state.t('sim.no_height_here'), true);
     return;
   }
+  const landcover = { cls: land.cls, classes: state.land.classes, group: REGION };
+  const other = heightPlaces({ choice, choices: state.choices, grid: { nx, ny, centreCell: grid.centreCell, corners: grid.corners }, terrain, landcover, pointM: w.elevation });
+  let heights = null;
+  if (other.length) { // the fire's own point goes along, so that every place comes from the same run of the model
+    setStatus(state.t('sim.loading_heights'));
+    heights = await weatherAt([{ latitude: state.point.lat, longitude: state.point.lon }, ...other], w.time[i0], signal);
+    if (job !== state.jobId) return; // cancelled
+  }
   let args;
   try {
     args = buildJob({ choice, choices: state.choices, grid: { nx, ny, cs, centreCell: grid.centreCell }, terrain, weather: w, startIndex: i0,
-      landcover: { cls: land.cls, classes: state.land.classes, group: REGION } });
+      landcover, heights,
+      place: { latitude: state.point.lat, longitude: state.point.lon } });
   } catch (err) {
     finishRun();
     if (err.code === 'OUTSIDE_MAP') showOutside(state.point);
     else if (err.code === 'NO_FUEL') setStatus(state.t('sim.no_fuel_here'), false, true);
+    else if (err.code === 'NO_MOISTURE_WEATHER') setStatus(state.t('sim.no_moisture_weather'), true);
     else setStatus(state.t('engine.error.INVALID_INPUT', { detail: err.message }), true);
     return;
   }
   args.budgetMs = BUDGET_MS;
   args.details = true;
-  for (const [k, v] of [['dead', choice.dead], ['live', choice.live]]) store.save('sim.' + k, v);
+  store.save('sim.live', choice.live);
+  if (own) store.save('sim.own_dead', own);
   if (!state.worker) state.worker = newWorker();
-  state.pending = { grid, mode: choice.mode, wind: args.weather, rh: w.rh.slice(i0, i0 + hours), temp: w.temp.slice(i0, i0 + hours), hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing, noIrrigation: land.noIrrigation };
+  state.pending = { grid, mode: choice.mode, heightsFailed: other.length > 0 && !heights, moisture: args.moisture, moistureNotes: args.moistureNotes, wind: args.weather, rh: w.rh.slice(i0, i0 + hours), temp: w.temp.slice(i0, i0 + hours), hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing, noIrrigation: land.noIrrigation };
   setStatus(state.t('sim.running'));
   state.worker.postMessage({ id: state.jobId, kind: 'rothermel', args });
 }
@@ -1774,8 +1828,8 @@ async function init() {
   const wetLayer = fuelLayers.find((l) => l.id === irrigatedId) || null;
 
   try {
-    const [pt, sc] = await Promise.all([DATA.portugalFuels, DATA.scenarios].map((u) => fetchJson(u, { timeoutMs: 10000 })));
-    state.choices = loadChoices([{ group: REGION, file: pt, variant: 'simulation-files' }], sc);
+    const [pt, sc, tables] = await Promise.all([DATA.portugalFuels, DATA.scenarios, DATA.moistureTables].map((u) => fetchJson(u, { timeoutMs: 10000 })));
+    state.choices = loadChoices([{ group: REGION, file: pt, variant: 'simulation-files' }], sc, tables);
     fillChoices();
     if (landLayer && state.region.fuel) {
       const file = new URL(`../../regions/${REGION}/${state.region.fuel.crosswalk}`, import.meta.url).href;
@@ -1909,7 +1963,10 @@ async function init() {
     showCover(state.point.lon, state.point.lat, state.weatherCtrl.signal);
   });
   for (const r of document.querySelectorAll('input[name="mode"]')) r.addEventListener('change', renderChoiceNotes);
-  for (const id of ['sim-dead', 'sim-live']) $(id).addEventListener('change', renderChoiceNotes);
+  $('sim-live').addEventListener('change', renderChoiceNotes);
+  for (const k of OWN_DEAD.keys) $('dead-' + k).addEventListener('input', renderChoiceNotes);
+  $('dead-open').addEventListener('click', () => { setOwnDead(true); $('dead-h1').focus(); });
+  $('dead-close').addEventListener('click', () => { setOwnDead(false); $('dead-open').focus(); });
   if (state.dataError) setStatus(state.t('sim.data_error', { detail: state.dataError }), true);
 }
 

@@ -21,8 +21,8 @@ test('an unknown mode is refused', () => {
 test('every item has text in both languages, and a source unless it is a plain use of the forecast', () => {
   for (const l of ['en', 'pt']) {
     const texts = locale(l).details;
-    for (const mode of ['reference', 'argus']) {
-      const { used, changes } = modelDetails(mode);
+    for (const [mode, fromWeather] of [['reference', false], ['reference', true], ['argus', false], ['argus', true]]) {
+      const { used, changes } = modelDetails(mode, fromWeather);
       for (const item of [...used, ...changes]) {
         assert.ok(typeof texts['item_' + item.id] === 'string' && texts['item_' + item.id], `${l}: ${item.id}`);
         assert.ok(item.source === null || item.source.length > 0);
@@ -30,10 +30,17 @@ test('every item has text in both languages, and a source unless it is a plain u
     }
   }
   const noSource = [...modelDetails('reference').used, ...modelDetails('argus').changes].filter((i) => i.source === null).map((i) => i.id);
-  assert.deepEqual(noSource, ['weather_constant', 'weather_hourly']);
+  assert.deepEqual(noSource, ['weather_constant', 'moisture_fixed', 'weather_hourly']);
 });
 
 test('the changes of Argus mode do not appear in Reference mode', () => {
   const ref = new Set(modelDetails('reference').used.map((u) => u.id));
   for (const c of modelDetails('argus').changes) assert.ok(!ref.has(c.id), c.id);
+});
+
+test('dead fuel moisture: entered, the published tables (Reference) or the two hourly methods (Argus)', () => {
+  const ids = (mode, w) => { const d = modelDetails(mode, w); return { used: d.used.map((i) => i.id).filter((i) => i.startsWith('moisture')), changes: d.changes.map((i) => i.id).filter((i) => i.startsWith('moisture')) }; };
+  assert.deepEqual(ids('reference', true), { used: ['moisture_tables'], changes: [] });
+  assert.deepEqual(ids('argus', true), { used: [], changes: ['moisture_forest', 'moisture_open', 'moisture_heights'] });
+  for (const mode of ['reference', 'argus']) assert.deepEqual(ids(mode, false), { used: ['moisture_fixed'], changes: [] });
 });

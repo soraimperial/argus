@@ -21,7 +21,9 @@ they do not tell you.**
 > | Report: CSV of the hourly values and a print page (1.1) | Built |
 
 > **How to read this document.** Each section opens with a short **In plain words** note. The equations after it
-> are there so that every number can be checked against its source. How the weather drives a simulated fire is
+> are there so that every number can be checked against its source. How the weather drives a simulated fire,
+> including the forecast at several heights and its test against mountain stations
+> ([section 4.8](SPREAD_MODEL.md#48-weather-at-several-heights-test-against-station-measurements)), is
 > in [SPREAD_MODEL.md](SPREAD_MODEL.md); where each data source comes from, and its terms, is in
 > [DATA.md](DATA.md).
 

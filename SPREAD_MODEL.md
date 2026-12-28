@@ -22,7 +22,7 @@ This document is about simulated fires. The outlines of real fires drawn from sa
 > | Grid growth with Rothermel behaviour in every cell, both modes (9, 11) | Built and used by the web page |
 > | Behaviour, intensity classes, head, flanks and back, size and shape of a simulated fire (8) | Built and used by the web page |
 > | Dead fuel moisture estimates against measurements (4.7) | Tested: pine and eucalyptus leaves in Portugal, grass in Spain, shrubs in the United Kingdom, day and night in Hawaii; rain term for forest litter calibrated in Portugal and confirmed in Australia |
-> | Moisture in grid runs (4, 11) | The web page offers the standard scenarios only, constant in time. The hourly estimate by cell (4.5) is built and tested in the engine and in the simulation job; it is not yet offered on the page |
+> | Moisture in grid runs (4, 11) | Built and used by the web page: dead fuel moisture from the weather (4.5) by default, or entered; live fuel moisture from the standard scenarios, constant in time |
 > | Model details listed with each result (11) | Planned; results are labelled with the mode |
 > | Stencil error against the analytic ellipse (C1, 12.2) | Measured for 16 and 32 steps |
 > | Fire Weather Index, FWI2025 (4.6): calculation and browser-saved weather history | Built; checked against the official sample season. Shown on the results page as the run's class |
@@ -75,6 +75,7 @@ This document is about simulated fires. The outlines of real fires drawn from sa
   - [4.5 Moisture over time](#45-moisture-over-time)
   - [4.6 Fire Weather Index (FWI2025)](#46-fire-weather-index-fwi2025)
   - [4.7 Choice of the dead fuel moisture estimate: test against measurements](#47-choice-of-the-dead-fuel-moisture-estimate-test-against-measurements)
+  - [4.8 Weather at several heights: test against station measurements](#48-weather-at-several-heights-test-against-station-measurements)
 - [5. Wind](#5-wind)
   - [5.1 From the forecast height to the reference height](#51-from-the-forecast-height-to-the-reference-height)
   - [5.2 Wind adjustment factor](#52-wind-adjustment-factor)
@@ -703,6 +704,9 @@ Tables 3 and 4). Values in percent:
 | L3 one-third cured | 90 | 120 |
 | L4 fully green | 120 | 150 |
 
+On the web page the dead values may be entered from 1 to 60%, or filled in from D1 to D4; they hold for every cell and the whole run, in both modes. The page starts with the
+estimate from the weather (4.5).
+
 Live herbaceous moisture may instead be set from the observed degree of curing (Scott and Burgan
 2005, Table 2), for example 75% for a half-cured fuel bed.
 
@@ -788,8 +792,14 @@ cell and each forecast hour, with the parts listed in Table 4.7-10:
 The upper limit of 35% is the range of the measurements in 4.7. In **Reference mode**, when the moisture is taken from the weather, the tables of 4.2 are read as published for each cell at the first
 hour and kept constant; a cell counts as shaded with a cloud cover of 50% or more, or where the land cover map has forest. The canopy cover of these forests is not known, so this last reading is an assumption.
 
-Temperature and humidity are those of the weather point in every cell. In both modes the tables correct for a difference of height in three classes. A cell more than 2000 ft above or below the weather
-point is outside their range (4.2): it is read with the nearest class, and the number of such cells is reported. MK5 has no correction for height, slope or aspect. A flat cell is read in the tables as facing
+**Weather at the height of each cell.** In **Argus mode** the forecast is requested for the point of the run and for up to five other places inside the simulated square. They are chosen between the lowest and the
+highest ground that can burn, about 300 m apart in height (more if five are not enough); each is the burnable cell nearest to the fire within 50 m of the height wanted. Where the ground differs by less than 100 m from the
+point, no other place is requested. Temperature, humidity and rain at the height of a cell, in steps of 50 m, are interpolated linearly between the places just below and just above it. Outside the range of the places the nearest one is used,
+and in forest the height class of the tables is applied to the remaining difference. The test of this method is in 4.8. If the other forecasts cannot be obtained, the point of the run is used alone and this is
+reported. The wind is that of the point of the run in every cell.
+
+In **Reference mode**, temperature and humidity are those of the point of the run in every cell, and the tables correct for height in three classes. A cell more than 2000 ft above or below the weather
+point is outside their range (4.2): it is read with the nearest class, and the number of such cells reached by the fire is reported. MK5 has no correction for slope or aspect. A flat cell is read in the tables as facing
 north.
 
 The reference systems also offer weather-driven moisture models:
@@ -1282,6 +1292,7 @@ It fails both conditions, and MK5 is kept. The fitted coefficients also depend o
 | Division into forest and open vegetation | Argus | — | No single published method was best in both | 4.7.5 to 4.7.9 |
 | Warning after rain, shrubs and grass | Argus, from 1 mm in 48 hours | — | MK5 has no input for rain | 4.7.7 |
 | Weather | Hourly forecast (9.4) | — | — | — |
+| Weather at the height of each cell | Argus: forecasts of real places at several heights, interpolated | — | The tables correct up to 610 m in three classes; MK5 has no correction | 4.8 |
 
 The combination was not chosen by taking the best method in each data set: that would give a different method for every place and would not hold elsewhere. One method is used for each of the two
 vegetation groups, and a method is replaced only by one that meets a rule written beforehand on data it was not fitted to. The first division, from the data of 4.7.5 and 4.7.6, was made after those results were seen;
@@ -1313,6 +1324,53 @@ shrubs is not tested. The grass at Cabañeros was dried at 60 °C, which can lea
 The rain term
 is fitted at one site and confirmed on 18 wet days at 11 sites, by day only; in the shaded values at night it is an extrapolation.
 The weather at Lousã, Cabañeros and the Australian sites is a reanalysis, and its errors are part of every result. The speed error is for one fuel model and one wind.
+
+### 4.8 Weather at several heights: test against station measurements
+
+> **In plain words.** A forecast is made for one place. On a mountain the air higher up is different, and at night it is often drier than in the valley. Argus therefore asks for the
+> forecast of several real places at different heights around the fire. This was tested on 23 mountain stations over one summer. With the ICON model the error became clearly smaller. With GFS it helped less.
+
+**4.8.1 Objective.** The tables correct for height in three classes, up to 2000 ft (610 m) from the weather source (4.2), and MK5 has no correction. The question was which use of a forecast is nearest to the
+air measured by a station at least 300 m above the point of the run.
+
+**4.8.2 Data.** Hourly temperature and dew point from 15 June to 15 September 2023 (NOAA global hourly data), at 23 high stations in southern Europe (36 to 45° N), each paired with the nearest station at
+least 300 m lower within 60 km: 15,572 daytime hours (10 to 18 UTC). Three pairs are in the Iberian Peninsula and none in Portugal. Forecasts: Open-Meteo Historical Forecast API, ICON and GFS; it returned no ECMWF IFS 0.25°
+values for that period. A second set has 17 pairs of IPMA stations in mainland Portugal within 25 km, for the 24 hours to 14:00 UTC on 28 December 2026.
+
+**4.8.3 Methods.** Four uses were compared: (a) the forecast at the low station; (b) the same with the height class of the tables; (c) the forecast at the low station, requested for the height of the high
+one; (d) the forecast at another real place, 5 to 12 km from the high station, with the ground height nearest to its own. The station's own place was not allowed in (d). The moisture (MK5, and the tables read as shaded) was
+computed from the forecast air and from the measured air, and the two were compared. The rule of decision was written before the scores: (d) is adopted if by day its moisture error is lower than (a) for MK5 and
+lower than (b) for the tables, in the median and in more than half of the pairs, and not worse by more than 0.5 points at night.
+
+**4.8.4 Results.**
+
+**Table 4.8-1.** Median over the pairs of the mean absolute error, summer 2023. Temperature in °C, humidity and moisture in percentage points.
+
+| Model, hours | Variable | (a) One point | (b) Table class | (c) One point, other height | (d) Real place at the height | Pairs where (d) is better |
+|---|---|---|---|---|---|---|
+| ICON, day | Temperature | 3.62 | – | 2.28 | 1.28 | – |
+| ICON, day | Relative humidity | 14.31 | – | 13.30 | 9.09 | – |
+| ICON, day | Moisture, MK5 | 2.57 | – | 2.29 | 1.55 | 23 of 23, against (a) |
+| ICON, day | Moisture, tables | 1.71 | 1.80 | 1.64 | 0.99 | 20 of 23, against (b) |
+| ICON, night | Moisture, MK5 | 4.33 | – | 4.20 | 2.21 | 21 of 22, against (a) |
+| ICON, night | Moisture, tables | 5.24 | 5.24 | 5.22 | 2.78 | 21 of 22, against (b) |
+| GFS, day | Moisture, MK5 | 2.46 | – | 2.70 | 2.33 | 20 of 23, against (a) |
+| GFS, day | Moisture, tables | 1.67 | 1.64 | 1.55 | 1.73 | 13 of 23, against (b) |
+| GFS, night | Moisture, MK5 | 4.61 | – | 3.06 | 3.11 | 19 of 22, against (a) |
+| GFS, night | Moisture, tables | 4.68 | 4.68 | 4.61 | 3.66 | 17 of 22, against (b) |
+
+In the 13 pairs more than 610 m apart, by day and with ICON, the error fell from 4.46 to 2.24 points with MK5 and from 2.12 (b) to 1.13 with the tables. The height class of the tables was better than no
+correction in 11 of 23 pairs. In the Portuguese set, by day and with ICON, the error fell from 5.24 to 2.96 points with MK5 and from 1.22 (b) to 0.78 with the tables; at night there was no clear change (3.65 to 3.21 and 2.56 to 2.63).
+
+**4.8.5 Conclusions.** With ICON the rule is met, and (d) is used in Argus mode (4.5). With GFS it is not met by day in forest. The method is nevertheless used with every model, so that a change of model does not also change the method.
+
+**4.8.6 Limitations.**
+- *Measured air, not measured fuel:* the errors of the moisture formulas themselves are in 4.7.
+- *Coarse models:* the squares of ECMWF and GFS can cover a whole mountain. In a check near Loriga on 28 December 2026, ECMWF gave the same relative humidity at six heights from 343 to 1846 m, so only the temperature
+  changed with height. The method was not tested with ECMWF.
+- *Lower ground:* all stations tested were above the point of the run. Ground below it is not tested.
+- *Use in the grid:* the test used one place near the height of the station. The grid interpolates between places; this step was not tested.
+- *Few places near Portugal in summer,* as stated in 4.8.2. The Portuguese set is one winter day.
 
 ---
 
