@@ -57,6 +57,7 @@ This document is about simulated fires. The outlines of real fires drawn from sa
   - [2.5 Custom fuel models](#25-custom-fuel-models)
   - [2.6 Rate of spread adjustment factors](#26-rate-of-spread-adjustment-factors)
   - [2.7 Fuel models from land cover: Portugal](#27-fuel-models-from-land-cover-portugal)
+  - [2.8 Typical stands from land cover: Portugal](#28-typical-stands-from-land-cover-portugal)
 - [3. Surface fire spread: Rothermel (1972) with Albini (1976a)](#3-surface-fire-spread-rothermel-1972-with-albini-1976a)
   - [3.1 Model structure](#31-model-structure)
   - [3.2 Weighting factors](#32-weighting-factors)
@@ -92,6 +93,8 @@ This document is about simulated fires. The outlines of real fires drawn from sa
   - [9.2 Non-burnable cells](#92-non-burnable-cells)
   - [9.3 Search](#93-search)
   - [9.4 Weather during the run](#94-weather-during-the-run)
+  - [9.5 The area simulated](#95-the-area-simulated)
+  - [9.6 Build-up of a new fire (Argus mode)](#96-build-up-of-a-new-fire-argus-mode)
 - [10. Concessions for computation in a browser](#10-concessions-for-computation-in-a-browser)
 - [11. Reference mode and Argus mode](#11-reference-mode-and-argus-mode)
   - [11.1 Ensembles and conditional burn probability (Argus mode)](#111-ensembles-and-conditional-burn-probability-argus-mode)
@@ -118,15 +121,16 @@ flowchart LR
     U --> R
     R --> V[Wind and slope combined<br/>section 6]
     V --> S[Fire shape<br/>section 7]
-    S --> O[Intensity, flame length<br/>section 8]
-    S --> G[Growth over the map<br/>section 9]
+    S --> C[Fire in the tree crowns<br/>section 8.1]
+    C --> O[Intensity, flame length<br/>section 8]
+    C --> G[Growth over the map<br/>section 9]
 ```
 
 ---
 
 ## Abstract
 
-Argus computes surface fire behaviour and growth in a web browser from public weather, terrain and
+Argus computes surface and crown fire behaviour and growth in a web browser from public weather, terrain and
 land cover data. Surface rate of spread, reaction intensity, fireline intensity and flame length
 follow Rothermel (1972) with the corrections of Albini (1976a), in the form documented by Andrews
 (2018), using the 13 fuel models of Anderson (1982), the 40 fuel models of Scott and Burgan (2005)
@@ -134,7 +138,8 @@ and region-specific fuel models such as the Portuguese set of Fernandes and Lour
 reduced from the 10 m forecast height to the 20 ft reference height and then to midflame height
 following Andrews (2012). Wind and slope effects are combined as vectors. Fire shape is elliptical
 (Anderson 1983, as modified by Finney 1998), and growth over the landscape is computed as a minimum
-travel time problem (Finney 2002). Dead fine fuel moisture can be entered or estimated from
+travel time problem (Finney 2002). In forest, the start, type and rate of crown fire are calculated for a typical stand of each forest type
+(section 8.1). Dead fine fuel moisture can be entered or estimated from
 temperature, relative humidity, date, time and site with the tables of Rothermel (1983). The Canadian
 Fire Weather Index is computed hourly (FWI2025) as a separate measure of fire weather; it does not
 enter the spread calculation.
@@ -172,7 +177,7 @@ shape (Finney 1998). Argus implements those rules, not FARSITE's perimeter-expan
 
 ### 1.3 Scope
 
-Argus models **surface fire** only. Crown fire, spotting and fire acceleration are not modelled
+Argus models **surface fire** and, in forest, **crown fire** (section 8.1). Spotting is not modelled
 (section 13). Results describe steady-state spread under the stated inputs.
 
 ### 1.4 Units
@@ -495,7 +500,7 @@ value per class, are future work.
 ### 2.8 Typical stands from land cover: Portugal
 
 **Status.** Reference mode uses the height and the cover to slow the wind under the trees (section 5.2). The crown base and the
-density are for the crown fire method of section 8.1 and are not used yet. Table: `regions/portugal/stands.json`.
+density are used by the crown fire method of section 8.1, in both modes. Table: `regions/portugal/stands.json`.
 
 > **In plain words.** Whether a surface fire climbs into the trees depends on how high the crowns start and how much
 > fine fuel they hold. No map of these two values was found accurate enough for Portugal. Until one exists, each
@@ -1792,8 +1797,7 @@ cells; this is a display rule of Argus.
 **Intensity classes.** Fireline intensity is sorted into five classes, as in the fire danger interpretation used in
 Portugal alongside the FWI classes (Fernandes, n.d.): low (below 500 kW/m), moderate (500 to 2 000), high (2 000 to 4 000), very high
 (4 000 to 10 000) and extreme (10 000 and above). A value on a limit belongs to the higher class. Burnt area and edge
-length are reported for each class. Only surface fire is modelled, so where the canopy would also burn the real class
-can be higher.
+length are reported for each class. In forest the intensity includes the canopy burnt (section 8.1).
 
 **Head, flanks and back of a simulated fire.** These are defined on the outer edge at the end of the run. Each piece of
 edge faces the side on which the surrounding unburnt cells lie (searched up to four cells away). It belongs to the head
@@ -1810,7 +1814,7 @@ each hour is the 95th percentile over the cells first reached in that hour.
 
 ### 8.1 Crown fire in forest cells
 
-**Status: calculation written and tested (`site/js/crown.js`, `tests/crown.test.mjs`).** The simulator does not use it yet: every run is still surface fire only.
+**Status: used by the simulator in both modes** where fuel comes from the land cover map (`site/js/crown.js`, `site/js/engine.js`).
 
 > **In plain words.** Three questions are asked in every forest cell. Is the surface fire strong enough to set the crowns
 > alight? If so, are the crowns dense enough, and the fire fast enough, for flames to run from crown to crown? And how
@@ -1870,16 +1874,30 @@ Reinhardt 2001, eq. 22):
 
 $$I = \frac{(H_A + 18\,000\,W\,C)\,R}{60}$$
 
-**Slope.** The equation of Cruz et al. has no slope term; the authors suggest an equivalent wind. The slope is to be
+**Flame length.** An active crown fire has the flame length of Thomas (1963), as given by Rothermel (1991, eq. 3), who found that the equation of Byram
+seriously underpredicts the flames of crown fires. In metres, with $I$ in kW/m:
+
+$$L = 0.3048 \times 0.2\left(\frac{I}{3.4615}\right)^{2/3}$$
+
+Surface and passive crown fires keep the equation of Byram (section 8), with the intensity of step 5. Using it for passive crown fires is a choice of Argus.
+
+**Slope.** The equation of Cruz et al. has no slope term; the authors suggest an equivalent wind. The slope is
 converted to wind with the coefficients of fuel model 10 and a wind factor of 0.4, those of Finney (1998) for the direction of crown
-fires. Joining the two is a choice of Argus. **Direction.** The tests are to be applied with the rate and intensity of each spread direction, as
-Finney (1998) does, so the flanks and the back can stay on the surface while the head is in the crowns.
+fires. Joining the two is a choice of Argus. 
+
+**Direction and shape.** The tests are applied with the rate and intensity of each spread direction, as
+Finney (1998) does, so the flanks and the back can stay on the surface while the head is in the crowns. The crown fire has an ellipse of its own (Finney 1998): its
+direction is that of fuel model 10 with a wind factor of 0.4, and its length-to-breadth ratio (section 7.1) is that of half the open wind at 6.1 m added, as a vector, to the wind
+equivalent to the slope for the surface fuel. In a given direction $R_c$ is the head rate reduced by that ellipse. In eucalypt and other broadleaved classes the ellipse of the surface fire is kept.
+
+**Growth.** The travel time of a step (section 9.1) uses the rate $R$ of each cell crossed. Every cell is tested by itself: a crown fire that enters a stand where the surface fire is
+too weak to set the crowns alight goes back to the surface.
 
 #### 8.1.4 Reference mode: the FARSITE and FlamMap method
 
 FARSITE uses one method for all trees, with no distinction between conifers and broadleaved species (Finney 1998). FlamMap offers a choice between
-that method and the one of Scott and Reinhardt (2001) (FlamMap 6 help, technical documentation of crown fire). **Reference mode is to
-use the method of Finney (1998).** Steps 1, 4 and 5 are those of section 8.1.3, and passive crown fire also moves at the surface rate. Three things differ from Argus mode.
+that method and the one of Scott and Reinhardt (2001) (FlamMap 6 help, technical documentation of crown fire). **Reference mode
+uses the method of Finney (1998).** Steps 1, 4 and 5, the flame length and the ellipse are those of section 8.1.3, and passive crown fire also moves at the surface rate. Three things differ from Argus mode.
 
 **Wind under the trees.** The wind factor of the surface fire is the sheltered form of section 5.2, from the canopy cover and height of the stand. The
 published factor of the fuel model is not used.
@@ -1895,7 +1913,7 @@ $E$ is the rate in the direction considered divided by the head rate, from the e
 
 $$R_c = R_s + C\,(R_{\max} - R_s)$$
 
-The crown fire is active if $R_c \ge R_{ac}$, and then $R = R_c$; otherwise it is passive, and $R = R_s$. The ellipse of an active crown fire uses half of the open wind at 6.1 m.
+The crown fire is active if $R_c \ge R_{ac}$, and then $R = R_c$; otherwise it is passive, and $R = R_s$.
 
 **The other FlamMap option.** In Scott and Reinhardt (2001), $C$ rises linearly from the start of crown fire to 1 at the
 surface rate $R_{sa}$ reached in the wind that makes $R_{\max} = R_{ac}$, and passive crown fires also speed up:
@@ -1945,7 +1963,11 @@ The equations were checked against published examples before use.
 | $3.34\,R_{10}$ (m/min) | As above, dead 8, 9, 10% | 20.4 | 20.4 |
 
 The small excess in $R_c$ (up to 3%) is consistent with the rounding of the printed coefficients. The tests of the code repeat these
-examples, and recalculate every row of Table 8.1-3 and of the Finney columns of Table 8.1-4.
+examples, and recalculate every row of Table 8.1-3 and of the Finney columns of Table 8.1-4. The flame length agrees with Table 4 of Rothermel (1991) within 0.5%.
+
+**In the simulator.** On a level, uniform pine forest the arrival time at the head equals the distance divided by the crown fire rate, and at the back the distance divided by the surface
+rate. Where the crown fire is passive, arrival times are identical to those of a run without crown fire. On a grid of 299 × 299 cells of hilly ground covered by maritime pine, 12 hours of
+wind of 30 to 34 km/h burnt 2.3 times the area of the surface fire alone in Argus mode and the same area in Reference mode.
 
 **Table 8.1-3.** The Argus mode method applied to the typical stands of section 2.8: level ground, 10 m wind of 40 km/h, dead fuel moisture 7, 8 and 8% (1-h,
 10-h, 100-h), live fuel 85%, August. The last two columns are the 10 m winds at which the crowns start to burn and at which the crown fire becomes active.
@@ -1997,6 +2019,7 @@ maritime pine instead of 6.0, 29.1 in eucalypt instead of 8.4, and 16.6 in cork 
   fuel moisture of 7 to 12%, on level ground. The typical Portuguese pine stands (0.070 and 0.073 kg/m³), stronger wind and drier fuel are outside that range.
 - Fernandes (2009) found that the structure of a stand (height, density, crown base) explains its fire hazard better than its species. With typical stands, the result says only what an average stand would do. Dense pine becomes active in less wind: 16 km/h
   for the mean stand of Gómez-Vázquez et al. (2012), 0.139 kg/m³, against 29 km/h above.
+- The stand is the average one of each forest type. The page does not know the height or density of the real trees.
 - The constant of $I_0$ rests on one set of fires in a red pine plantation.
 - Canopy fuel is leaves only. The oils and hanging bark of eucalypts, and burning embers, are not represented.
 - Crown fires driven by their own smoke column, instead of the wind, are not covered.
@@ -2090,6 +2113,9 @@ In **Reference mode** weather and moisture are constant during a run, as in Flam
 time. In **Argus mode** they change hour by hour: the travel time of each segment is computed with
 the conditions of the hour in which fire reaches the start of the segment (section 10, C3).
 
+**Entered wind.** The user can replace the forecast wind by one speed (0 to 150 km/h at 10 m) and one direction (16 compass points), held for the whole run and the whole
+area in both modes. Dead fuel moisture calculated from the weather does not depend on it, and the Fire Weather Index keeps the forecast wind.
+
 **Which forecast drives the run.** The hourly wind (speed and direction at 10 m), temperature and relative
 humidity come from one weather model of the user's choice, through the Open-Meteo Forecast API: DWD ICON
 (default), ECMWF IFS 0.25° or NCEP GFS. The same request brings the hourly rain and cloud cover and the five days before today, which the
@@ -2108,6 +2134,82 @@ another name. The test is one forecast run in one month and says nothing about o
 The models differ enough to matter. For one point north of Lisbon at 16:00 UTC on 22 December 2026, ICON, ECMWF IFS
 and GFS gave 12.6, 13.2 and 12.7 °C, wind of 20.8, 24.9 and 30.1 km/h from about 343°, and humidity of 80, 70 and
 76 %. The weather panel (see [WEATHER.md](WEATHER.md)) shows the models side by side.
+
+### 9.5 The area simulated
+
+> **In plain words.** The simulation starts on a square around the ignition. If the fire reaches a side of it, the
+> run is repeated on a larger area until the whole fire fits. A fire cut off by the edge of the area is never shown.
+
+The first area is a square centred on the ignition: 6 km wide for 3 h (cells of 25 m), 12 km for 6 h (40 m), 21 km for
+12 h (70 m) and 36 km for 24 h (120 m). After the search, the earliest arrival time $t_s$ on each side $s$ of the grid is
+read. Where the fire reached a side, the distance $d_s$ from the ignition to that side becomes
+
+$$d_s' = d_s \cdot \min\left(4,\ \max\left(1.5,\ 1.3\,\frac{t_{run}}{t_s}\right)\right)$$
+
+and the run is repeated from the ignition; the other sides stay. This continues until no side is reached. In a
+comparison both modes are repeated on the same area. No side is moved more than two cells beyond the box of the region.
+
+- **Cell size.** It is kept while the grid has at most 700 000 cells and 1199 cells a side (360 000 and 799 on a narrow screen).
+  Beyond that the cells are enlarged to cover the same ground, which generalises land cover and terrain. The same is done, by
+  half, when a run uses up its time budget.
+- **Check.** On uniform fuel, a fire that starts on too small a grid ends with the same burnt cells and arrival times as on
+  a grid that is large enough from the start (`tests/area.test.mjs`).
+- **Limit.** The land cover map ends at the border and at the coast. Ground outside it does not burn, so a fire stops at the border with Spain.
+
+### 9.6 Build-up of a new fire (Argus mode)
+
+> **In plain words.** A fire that has just started from a point is slower than the same fire half an hour later. In Argus mode the
+> speed grows to 90 % of its full value in the first 20 minutes. After that the fire stays about 9 minutes behind one that had its full speed from the start.
+
+**Method.** With constant conditions, the rate $R_t$ of a fire $t$ minutes after its ignition at a point is (McAlpine and Wakimoto 1991 and Forestry
+Canada Fire Danger Group 1992, as given by Finney 1998, eqs. 29 and 31)
+
+$$R_t = R\,g(t), \qquad g(t) = 1 - e^{-a t}, \qquad D(t) = R\,s(t), \qquad s(t) = t - \frac{g(t)}{a}$$
+
+where $R$ is the full (equilibrium) rate, $D$ the distance covered and $a$ = 0.115 min⁻¹ for a fire from a point. $s$ is the time a fire at full speed
+would need for the same distance. As $g$ depends only on the time since the ignition, it is the same for the whole fire, and the search of section 9.3 stays exact: with $s_0 = s(t_0)$
+at the start of a step and $\Delta t$ the travel time at full speed (9.1), the step ends at the time $t$ for which $s(t) = s_0 + \Delta t$ (found by Newton's method).
+
+**Behaviour.** The rate of spread and the fireline intensity at arrival are multiplied by $g$; flame length follows from the intensity.
+
+**Crown fire.** The surface intensity $I_s$ and the crown rate $R_c$ grow with the same share, so in a given direction a crown fire that would be active at
+full speed starts to carry the fire when
+
+$$g(t) = \max\left(\frac{I_0}{I_s},\ \frac{R_{ac}}{R_c}\right)$$
+
+(symbols of section 8.1; in broadleaved forest $R_c$ is the surface rate). Before that moment the fire moves at the rate of the surface fire. The change is placed at that moment, also inside a cell.
+
+**Choices.**
+
+- **One value for all fuels.** 0.115 min⁻¹ was suggested for Canadian timber (Finney 1998, p. 12). The Canadian system uses the same value for grass, and a lower one, dependent on the
+  share of the crowns burnt, in closed conifer stands (`cffdrs`, function `distance_at_time`). That second form is not used, because the share is not calculated in Argus mode where a crown fire is active.
+- **No measured value for Portuguese fuels was found.** The shrubland experiments of Fernandes (2001) were lit as lines of 10 to 100 m, which gives no build-up time for a point. In shrubland, fires from lines shorter than 50 m
+  spread clearly more slowly than expected (Anderson et al. 2015).
+- **Only the start.** A grown fire that meets a faster fuel or a stronger wind takes the new rate at once. FARSITE lets each part of the front build up again.
+- **Reference mode** has no build-up, as minimum travel time in FlamMap.
+
+**Effect.** For constant conditions the burnt area is multiplied by $(s(t)/t)^2$.
+
+*Table 9.6-1. Change in burnt area for other build-up times, constant conditions, uniform fuel.*
+
+| Time to 90 % of full speed | 1 h | 3 h | 6 h |
+|---|---|---|---|
+| 5 min | −7 % | −2 % | −1 % |
+| 10 min | −14 % | −5 % | −2 % |
+| 20 min (used) | −27 % | −9 % | −5 % |
+
+*Table 9.6-2. Burnt area of a fire in the Sintra hills (maritime pine, shrubland; dead fuel moisture 6, 7 and 8 %), with and without build-up.*
+
+| Wind | Duration | Without (ha) | With (ha) | Change |
+|---|---|---|---|---|
+| 25 km/h | 3 h | 283 | 240 | −15 % |
+| 25 km/h | 6 h | 782 | 749 | −4 % |
+| 25 km/h | 12 h | 1817 | 1792 | −1 % |
+| 40 km/h | 6 h | 1694 | 1664 | −2 % |
+
+At 3 h the change is larger than in Table 9.6-1, because crown fire also starts later.
+
+**Check.** On uniform fuel every cell burns at the time the equations give from the run without build-up, and crown fire starts at the calculated minute (`tests/build-up.test.mjs`).
 
 ---
 
@@ -2143,10 +2245,12 @@ Each concession below changes the numerical method, not the physics, and its eff
 | Herbaceous curing transfer (dynamic models) | $T = (1.2 - M)/0.9$, not the rounded printed form | Same | Scott and Burgan (2005) end points; BehavePlus 7.1.4 run (2.3) |
 | 10 m → 20 ft wind | ÷ 1.15 | Same | — |
 | Wind adjustment factor | FARSITE/FlamMap rule, with the typical stand of each forest class (2.8) | BehavePlus rule (sheltered only if $f_c > 0.05$); Portuguese models: published factors | Andrews (2012, p. 32); Fernandes and Loureiro (2025) |
+| Crown fire (8.1) | Finney (1998): one method for all trees, rate of Rothermel (1991) | Rate of Cruz et al. (2005) in conifers, of the fuel model in other forests | Van Wagner (1977); Cruz et al. (2005); Fernandes and Loureiro (2025) |
 | Wind limit | Not imposed (as BehavePlus 7) | Not imposed; head rate capped, $R_H \le U_E$ | Andrews et al. (2013) |
 | Wind–slope | Vector addition; direction of maximum spread is the full angle of the resultant (beyond 90° from upslope when a downslope wind wins) | Same | Finney (1998); Rothermel (1983) |
 | Slope and aspect | 3×3 weighted difference of the elevation grid (6.2) | Same | Horn (1981) |
 | Travel time over the grid | Sum over the cells crossed, each with its own behaviour and slope along the step; no upper limit on slope | Same | Finney (2002) |
+| Speed of a new fire | Full from the first moment | Builds up, 90 % after 20 minutes (9.6) | McAlpine and Wakimoto (1991); Finney (1998) |
 | Fire shape | Finney (1998), capped at 8 | Same | — |
 | Dead fuel moisture | Entered, or table estimate at ignition time, constant | Estimate per cell and hour: tables with rain term in forest, MK5 in shrubland and grassland | Origin of each part: Table 4.7-10 |
 | Weather in time | Constant during the run | Hourly | — |
@@ -2180,8 +2284,8 @@ the cell within the simulated duration, given the ignition. The term follows Fla
 probabilities from many random ignitions are "properly interpreted as conditional probabilities",
 because they assume that a large fire occurs (Finney 2006, p. 216). In Argus the condition is
 narrower: one given ignition, and the weather of the forecast members. Burnt area is reported as the 10th
-percentile, median and 90th percentile across members. Members whose fire reaches the edge of the
-grid are counted and reported, because their area is underestimated.
+percentile, median and 90th percentile across members. The area simulated must hold the whole fire of every
+member (section 9.5).
 
 ---
 
@@ -2326,10 +2430,11 @@ those are the values BehavePlus and FlamMap load.
 
 - **Terrain** comes partly from a surface model (Copernicus DEM GLO-30), which includes trees and
   buildings; edges of forest can then read as slopes.
-- **Surface fire only.** Crown fire initiation and spread, and spotting, are not modelled. Where
-  canopy fire is likely, the results underestimate spread and intensity.
-- **Steady state.** Spread is at the steady rate for the conditions from the first moment; there is
-  no acceleration from a point ignition.
+- **Crown fire** is calculated for the average stand of each forest type, with equations from conifer fires (limits in section 8.1.7).
+  The rate changes abruptly at the wind where crown fire becomes active, and one stand per type puts that change at the same wind everywhere.
+- **Spotting** is not modelled. Where embers carry the fire ahead, the results underestimate spread.
+- **Build-up of a new fire.** Reference mode has the steady rate from the first moment. Argus mode builds up with one value from Canadian timber for
+  every fuel (section 9.6); if shrubland is faster, the first hour is underestimated there. Fire that keeps accelerating in canyons is not modelled.
 - **No fire–atmosphere coupling.** The fire does not change the wind.
 - **Wind** is the forecast wind adjusted only vertically; terrain effects on wind speed and direction
   are not modelled.
@@ -2359,10 +2464,8 @@ switchable and listed in the results when used.
 - **Grass curing and the FWI2025 grassland indices**, once a source for the degree of curing in
   Portugal has been read. The default curing calendar of the official code describes Canadian plains
   and is not used.
-- **Crown fire:** initiation and type of crown fire (Van Wagner 1977), crown fire spread rate
-  (Rothermel 1991), and the linking of surface and crown fire models of Scott and Reinhardt (2001).
-  This needs canopy layers: canopy base height, canopy bulk density, cover and height, and foliar
-  moisture content. Typical stands by forest type are in section 2.8 and the method under review in section 8.1.
+- **Crown fire with measured trees:** canopy height, base and density of the real stand in place of the average of its type (section 2.8), foliar moisture by species, and the
+  option of Scott and Reinhardt (2001) in Reference mode for comparisons with FlamMap.
 - **Fire growth not limited to a grid of directions**, to reduce the shape error of very narrow fires (12.2); perimeter expansion as in FARSITE (Finney 1998) is the reference, and any method used must be fast enough for the browser.
 - **Spotting** from burning trees (Albini 1979).
 - **Shrubland spread models** run alongside Rothermel, never replacing it silently: the generic
@@ -2589,6 +2692,10 @@ full citation is as printed in the source named in brackets.
 - Albini, F.A.; Baughman, R.G. 1979. *Estimating windspeeds for predicting wildland fire behavior.* Res.
   Pap. INT-221. Ogden, UT: USDA Forest Service, Intermountain Forest and Range Experiment Station.
   12 p. [Andrews 2012]
+- Forestry Canada Fire Danger Group 1992. *Development and structure of the Canadian Forest Fire Behavior Prediction System.* Information Report ST-X-3.
+  Ottawa: Forestry Canada. [Finney 1998; equations as coded in the R package `cffdrs`, https://github.com/cffdrs/cffdrs_r]
+- McAlpine, R.S.; Wakimoto, R.H. 1991. The acceleration of fire from point source to equilibrium spread. *Forest Science* 37(5): 1314–1337.
+  [Finney 1998]
 - Alexander, M.E. 1985. Estimating the length-to-breadth ratio of elliptical forest fire patterns. In:
   *Proceedings of the 8th Conference on Fire and Forest Meteorology*, pp. 287–304. [Finney 1998]
 - Anderson, H.E. 1969. *Heat transfer and fire spread.* Res. Pap. INT-69. Ogden, UT: USDA Forest

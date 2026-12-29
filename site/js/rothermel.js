@@ -55,6 +55,12 @@ function category(ps, model) {
 // 3.4; exactly 0 at or above extinction (the polynomial is 0 at r = 1 only up to rounding)
 const damping = (r) => (r >= 1 ? 0 : 1 - 2.59 * r + 5.11 * r * r - 3.52 * r * r * r);
 
+/** Length to breadth of the fire ellipse for an effective wind at flame height in ft/min (Finney 1998, eq. 13, after Anderson 1983; capped at 8). */
+export function ellipseShape(windFtMin) {
+  const u = windFtMin * 0.00508; // m/s
+  return Math.min(8, Math.max(1, 0.936 * Math.exp(0.2566 * u) + 0.461 * Math.exp(-0.1548 * u) - 0.397));
+}
+
 /**
  * Surface fire behaviour at one point.
  *   model: from loadFuelModels (US units); moisture: {h1,h10,h100,herb,woody} as fractions;
@@ -140,8 +146,7 @@ export function surfaceFire({ model, moisture, wind = 0, slope = 0, windToUpslop
   }
 
   // 7.1 shape: Finney (1998) for growth (U in m/s, capped at 8); BehavePlus form for point comparison
-  const u = UE * 0.00508;
-  const LB = Math.min(8, Math.max(1, 0.936 * Math.exp(0.2566 * u) + 0.461 * Math.exp(-0.1548 * u) - 0.397));
+  const LB = ellipseShape(UE);
   const LWbehave = 1 + 0.25 * UE / 88;
   const e = Math.sqrt(LB * LB - 1) / LB;
   const back = RH * (1 - e) / (1 + e);
@@ -159,6 +164,6 @@ export function surfaceFire({ model, moisture, wind = 0, slope = 0, windToUpslop
     reactionIntensity: IR, heatPerArea: HA, firelineIntensity: IB, flameLength: FB,
     lengthToBreadth: LB, lengthToWidthBehave: LWbehave,
     sigma, bulkDensity: rhob, packingRatio: beta, relativePacking: ratio,
-    phiW, phiS, liveExtinction: live.length ? mx[1] : null, herbTransferred: transferred,
+    phiW, phiS, slopeWind: windFromPhi(phiS), liveExtinction: live.length ? mx[1] : null, herbTransferred: transferred,
   };
 }

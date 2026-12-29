@@ -76,7 +76,7 @@ refused as a whole. Fields:
 
 ## Typical stands: `regions/<id>/stands.json` (optional)
 One typical forest stand per class of the land cover crosswalk (`SPREAD_MODEL.md`, section 2.8), named by `fuel.stands` in `region.json`. Checked by `checkStands`; a file with
-any problem is refused as a whole. Reference mode reads `cover` and `height`. Fields:
+any problem is refused as a whole. Reference mode reads `cover` and `height` for the wind under the trees; both modes read `height`, `crownBase`, `canopyDensity` and `conifer` for fire in the crowns. Fields:
 - `format` `"argus-stands"`, `version` 1, `name`, `source`, `licence`.
 - `units`: exactly `{"height":"m","diameter":"cm","trees":"1/ha","crownBase":"m","cover":"%","crownDensity":"kg/m3","canopyDensity":"kg/m3"}`.
 - `stands`: list of `{code, group, conifer, plots, height, diameter, trees, crownBase, cover, crownDensity, canopyDensity, coefficients, basis}`.

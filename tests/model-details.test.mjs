@@ -9,9 +9,10 @@ const locale = (l) => JSON.parse(readFileSync(new URL(`../site/locales/${l}.json
 test('Reference mode lists its methods and no changes; Argus mode lists the changes', () => {
   const ref = modelDetails('reference'), arg = modelDetails('argus');
   assert.deepEqual(ref.changes, []);
-  assert.deepEqual(arg.changes.map((c) => c.id), ['waf_argus', 'head_cap', 'weather_hourly']);
+  assert.deepEqual(arg.changes.map((c) => c.id), ['waf_argus', 'crown_argus', 'build_up', 'head_cap', 'weather_hourly']);
   assert.ok(ref.used.some((u) => u.id === 'waf_reference'));
   assert.ok(!arg.used.some((u) => u.id === 'waf_reference'));
+  assert.ok(ref.used.some((u) => u.id === 'crown_reference') && !arg.used.some((u) => u.id === 'crown_reference'));
 });
 
 test('an unknown mode is refused', () => {
@@ -36,6 +37,15 @@ test('every item has text in both languages, and a source unless it is a plain u
 test('the changes of Argus mode do not appear in Reference mode', () => {
   const ref = new Set(modelDetails('reference').used.map((u) => u.id));
   for (const c of modelDetails('argus').changes) assert.ok(!ref.has(c.id), c.id);
+});
+
+test('own wind takes the place of the forecast wind in both modes, and has its text', () => {
+  for (const mode of ['reference', 'argus']) {
+    const { used, changes } = modelDetails(mode, true, true), ids = [...used, ...changes].map((i) => i.id);
+    assert.ok(used.some((i) => i.id === 'wind_own'), mode);
+    assert.ok(!ids.includes('weather_constant') && !ids.includes('weather_hourly'), mode);
+  }
+  for (const l of ['en', 'pt']) assert.ok(locale(l).details.item_wind_own);
 });
 
 test('dead fuel moisture: entered, the published tables (Reference) or the two hourly methods (Argus)', () => {

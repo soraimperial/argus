@@ -117,8 +117,8 @@ export function methodList(items, t) {
 }
 
 /** The methods the run used and, in Argus mode, its changes from Reference mode with their sources. Shown on hover. */
-function detailsPopover(mode, fromWeather, t) {
-  const { used, changes } = modelDetails(mode, fromWeather);
+function detailsPopover(r, t) {
+  const { used, changes } = modelDetails(r.mode, Boolean(r.moistureNotes), Boolean(r.wind.own));
   const pop = el('div', undefined, 'pop');
   pop.append(el('h4', t('details.title')), el('h4', t('details.used')), methodList(used, t));
   if (changes.length) pop.append(el('h4', t('details.changes')), methodList(changes, t));
@@ -174,7 +174,7 @@ export function fwiCard({ classes, status, run }, { t, lang }) {
 }
 
 /** The strip at the top: the few figures that say how bad the run is. */
-function strip(sum, fwi, fromWeather, { t, lang }) {
+function strip(sum, fwi, r, { t, lang }) {
   const one = new Intl.NumberFormat(formatLocale(lang), { maximumFractionDigits: 1 });
   const node = el('div', undefined, 'strip');
   const high = sum.intensityClass?.high;
@@ -192,7 +192,7 @@ function strip(sum, fwi, fromWeather, { t, lang }) {
   const run = figure(t('results.sum_run'), `${t('sim.mode_' + sum.mode)} · ${sum.hours} h`);
   run.classList.add('has-pop');
   run.tabIndex = 0; // a tap or the keyboard shows the model details where there is no hover
-  run.append(detailsPopover(sum.mode, fromWeather, t));
+  run.append(detailsPopover(r, t));
   node.append(run);
   return node;
 }
@@ -232,7 +232,10 @@ export function renderResults(into, r, { t, lang, picture, notes = [], fwi = nul
   wind.title = t('results.wind_note');
   const at = r.moistureNotes?.heights;
   const heightNote = at && el('p', t('results.heights_used', { n: at.count, low: whole.format(at.low), high: whole.format(at.high) }), 'muted small');
-  const windNote = el('p', t(!r.moistureNotes ? 'results.moisture_own' : r.mode === 'argus' ? 'results.moisture_hourly' : 'results.moisture_first'), 'muted small');
+  const noteKeys = r.wind.own
+    ? ['wind_own', !r.moistureNotes ? 'moisture_own' : r.mode === 'argus' ? 'dead_hourly' : 'dead_first']
+    : [!r.moistureNotes ? 'moisture_own' : r.mode === 'argus' ? 'moisture_hourly' : 'moisture_first'];
+  const windNote = el('p', noteKeys.map((key) => t('results.' + key)).join(' '), 'muted small');
 
   const behaviour = table(['', t('sim.mean'), t('sim.high'), t('sim.max')],
     [['rate', one], ['flame', one], ['intensity', whole], ['heat', whole]].map(([key, format]) => {
@@ -307,6 +310,6 @@ export function renderResults(into, r, { t, lang, picture, notes = [], fwi = nul
     return node;
   };
   into.classList.toggle('has-notes', notes.length > 0);
-  into.replaceChildren(area_('left', ...left), strip(sum, fwi, Boolean(r.moistureNotes), { t, lang }), area_('cards', area_('column', ...cardsA), area_('column', ...cardsB)));
+  into.replaceChildren(area_('left', ...left), strip(sum, fwi, r, { t, lang }), area_('cards', area_('column', ...cardsA), area_('column', ...cardsB)));
   if (notes.length) into.prepend(area_('run-notes', ...notes.map((text) => el('p', text, 'note'))));
 }

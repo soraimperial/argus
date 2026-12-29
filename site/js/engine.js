@@ -6,6 +6,8 @@
 import { cellBehaviour } from './behaviour.js';
 import { slopeAspect } from './terrain.js';
 import { CANOPY_HEIGHT_FT } from './wind.js';
+import { crownCell, crownFire, criticalIntensity, criticalRate } from './crown.js';
+import { speedShare, fullSpeedMinutes, realMinutes, minutesToShare } from './build-up.js';
 import { checkLoadedModel } from './fuels.js';
 
 // Hard limits. A page may pass smaller ones (a phone, for example), never larger.
@@ -203,6 +205,9 @@ function buildStencil(n) {
 }
 const STENCILS = { 16: buildStencil(16), 32: buildStencil(32) };
 
+/** Types of fire in the crowns, by the number in a run's `crown` list (-1: the fire did not arrive, or started there). */
+export const CROWN_TYPES = Object.freeze(['surface', 'passive', 'active']);
+
 function runRothermel(g, c, tmax, deadline) {
   const { fuel, nx, ny, cs, src } = g;
   const cells = nx * ny;
@@ -218,24 +223,36 @@ function runRothermel(g, c, tmax, deadline) {
   // Fire behaviour where the front arrived, kept only when asked for. NaN: not reached, or where the fire started.
   const out = c.details ? Object.fromEntries(['rate', 'flame', 'intensity', 'heat', 'heading'].map((k) => [k, new Float32Array(cells).fill(NaN)])) : null;
   if (out) out.from = new Int32Array(cells).fill(-1); // the cell each cell's fire came from
-  const bInt = out && new Float64Array(cells), bFlame = out && new Float64Array(cells), bHeat = out && new Float64Array(cells);
+  if (out) out.crown = new Int8Array(cells).fill(-1); // type of fire in the crowns, position in CROWN_TYPES
+  const bInt = out && new Float64Array(cells), bFlame = out && new Float64Array(cells), bHeat = out || c.crown ? new Float64Array(cells) : null;
+  const bCrown = c.crown ? new Array(cells).fill(null) : null; // crownCell of the current hour; null: the fire stays on the surface
   const behaviour = (i, hour) => {
     if (bHour[i] === hour + 1) return;
+    const here = { mode: c.mode, moisture: c.moisture(hour, i), wind10Kmh: c.speed[hour], windFromDeg: c.wdir[hour], slope: c.slope[i], aspectDeg: c.aspect[i] };
     const b = cellBehaviour({
-      mode: c.mode,
+      ...here,
       model: c.models[fuel[i] - 1],
-      moisture: c.moisture(hour, i),
-      wind10Kmh: c.speed[hour],
-      windFromDeg: c.wdir[hour],
-      slope: c.slope[i],
-      aspectDeg: c.aspect[i],
       canopy: c.cover === null ? null : { coverPercent: c.cover[i], heightFt: c.height[i] / 0.3048 },
       month: c.month,
       noTrees: c.noTrees === null ? undefined : c.noTrees[i] > 0,
     });
     bHead[i] = b.rateHead; bTow[i] = b.bearing; bEcc[i] = b.eccentricity; bHour[i] = hour + 1;
-    if (out) { bInt[i] = b.firelineIntensity; bFlame[i] = b.flameLength; bHeat[i] = b.heatPerArea; }
+    if (out) { bInt[i] = b.firelineIntensity; bFlame[i] = b.flameLength; }
+    if (bHeat) bHeat[i] = b.heatPerArea;
+    if (bCrown) {
+      const n = c.crown.standOf[i];
+      bCrown[i] = n > 0 ? crownCell({ ...here, stand: c.crown.stands[n - 1], surface: b, model10: c.crown.model10 }) : null;
+    }
   };
+  const along = (head, e, bearing, beta) => head * (1 - e) / (1 - e * Math.cos((beta - bearing) * Math.PI / 180)); // rate in a direction of an ellipse
+  // Fire in the crowns of cell i, whose surface fire has this rate in the direction beta.
+  // share: of their full speed that both have, for a fire that is still building up.
+  const inCrowns = (i, surfaceRate, beta, share = 1) => {
+    const k = bCrown[i];
+    return crownFire({ mode: c.mode, stand: c.crown.stands[c.crown.standOf[i] - 1], surfaceRate: share * surfaceRate, heatPerArea: bHeat[i],
+      crownRate: k.head === null ? null : share * along(k.head, k.eccentricity, k.bearing, beta) });
+  };
+  const a = c.buildUp;
 
   let pops = 0;
   while (heap.n > 0) {
@@ -246,6 +263,7 @@ function runRothermel(g, c, tmax, deadline) {
     if (t > T[idx] + 1e-9) continue;
     const y = (idx / nx) | 0, x = idx - y * nx;
     const hour = c.argus ? Math.min(Math.floor(t / 60), c.hours - 1) : 0;
+    const s0 = a === null ? 0 : fullSpeedMinutes(t, a);
     steps:
     for (let k = 0; k < st.n; k++) {
       const x2 = x + st.offX[k], y2 = y + st.offY[k];
@@ -256,7 +274,8 @@ function runRothermel(g, c, tmax, deadline) {
       if (side !== null && fuel[(y + side[0][1]) * nx + x + side[0][0]] <= 0 && fuel[(y + side[1][1]) * nx + x + side[1][0]] <= 0) continue;
       // Travel time: the sum over the cells crossed of length / (rate in the direction of the step x cos of the slope angle there).
       const beta = st.bear[k], len = cs * Math.hypot(st.offX[k], st.offY[k]);
-      let dt = 0, last = 0; // last: rate in the final cell crossed, which is the one the step ends in
+      let dt = 0, last = 0, lastSurface = 0; // dt: minutes at full speed
+      // rate in the final cell crossed, which is the one the step ends in, and that of its surface fire
       for (const [ox, oy, share] of st.cross[k]) {
         const xc = x + ox, yc = y + oy;
         if (xc < 0 || yc < 0 || xc >= nx || yc >= ny) continue steps;
@@ -264,24 +283,40 @@ function runRothermel(g, c, tmax, deadline) {
         if (fuel[ic] <= 0) continue steps;
         behaviour(ic, hour);
         if (!(bHead[ic] > 0)) continue steps;
-        const e = bEcc[ic];
-        const rate = bHead[ic] * (1 - e) / (1 - e * Math.cos((beta - bTow[ic]) * Math.PI / 180));
+        let rate = along(bHead[ic], bEcc[ic], bTow[ic], beta);
         if (!(rate > 0)) continue steps;
+        lastSurface = rate;
+        let fromCrowns = 0; // full-speed minutes after which the crowns carry the fire: while it builds up, only the surface fire does
+        if (bCrown !== null && bCrown[ic] !== null && bCrown[ic].runs) {
+          const up = inCrowns(ic, rate, beta);
+          rate = up.rate;
+          if (a !== null && up.type === 'active') {
+            // Both limits of crown fire are proportional to the speed, so each is met at a known share of it.
+            const k = bCrown[ic], crownRate = k.head === null ? lastSurface : along(k.head, k.eccentricity, k.bearing, beta);
+            const at = minutesToShare(Math.max(up.criticalIntensity / up.surfaceIntensity, up.criticalRate / crownRate), a);
+            fromCrowns = at === Infinity ? Infinity : fullSpeedMinutes(at, a);
+          }
+        }
         const tanPhi = c.slope[ic] * Math.cos((beta - (c.aspect[ic] + 180)) * Math.PI / 180); // slope along the step
-        dt += share * len * Math.sqrt(1 + tanPhi * tanPhi) / rate;
+        const path = share * len * Math.sqrt(1 + tanPhi * tanPhi), wait = fromCrowns - (s0 + dt);
+        if (wait > 0) dt += path <= wait * lastSurface ? path / lastSurface : wait + (path - wait * lastSurface) / rate;
+        else dt += path / rate;
         last = rate;
       }
-      const tt = t + dt;
+      const tt = a === null ? t + dt : Math.max(t, realMinutes(s0 + dt, a));
       if (tt < T[i2] && tt <= tmax) {
         T[i2] = tt; heap.push(tt, i2);
         if (out) {
           // Byram: intensity goes with the rate, flame length with intensity^0.46; heat per area does not change.
-          const part = last / bHead[i2];
-          out.rate[i2] = last;
-          out.intensity[i2] = bInt[i2] * part;
-          out.flame[i2] = bFlame[i2] * part ** 0.46;
-          out.heat[i2] = bHeat[i2];
-          out.heading[i2] = bTow[i2];
+          const full = a === null ? 1 : speedShare(tt, a), part = full * lastSurface / bHead[i2];
+          const up = bCrown !== null && bCrown[i2] !== null ? inCrowns(i2, lastSurface, beta, full) : null;
+          const burning = up !== null && up.type !== 'surface';
+          out.rate[i2] = a === null ? last : up !== null ? up.rate : full * last;
+          out.intensity[i2] = burning ? up.intensity : bInt[i2] * part;
+          out.flame[i2] = burning ? up.flame : bFlame[i2] * part ** 0.46;
+          out.heat[i2] = burning ? up.heatPerArea : bHeat[i2];
+          out.heading[i2] = burning && up.type === 'active' ? bCrown[i2].bearing : bTow[i2];
+          out.crown[i2] = burning ? CROWN_TYPES.indexOf(up.type) : 0;
           out.from[i2] = idx;
         }
       }
@@ -290,9 +325,24 @@ function runRothermel(g, c, tmax, deadline) {
   return out ? { T, ...out } : T;
 }
 
+function checkCrown(crown, cells) {
+  if (crown === undefined || crown === null) return null;
+  if (typeof crown !== 'object') invalid('crown must be an object with standOf, stands and model10');
+  const { stands, model10 } = crown;
+  if (!Array.isArray(stands) || stands.length < 1) invalid('crown.stands must be a list of forest stands');
+  stands.forEach((s, i) => {
+    if (s === null || typeof s !== 'object' || typeof s.conifer !== 'boolean' || !(s.height > s.crownBase && s.height <= 150)) invalid(`forest stand ${i + 1} is not valid`);
+    try { criticalIntensity(s.crownBase); criticalRate(s.canopyDensity); } catch (e) { invalid(`forest stand ${i + 1}: ${e.detail}`); }
+  });
+  if (model10?.code !== 'FM10' || checkLoadedModel(model10).length) invalid('crown.model10 must be fuel model FM10');
+  const standOf = toNumbers(crown.standOf, 'crown.standOf', cells, { min: 0, max: stands.length });
+  if (!standOf.every(isInt)) invalid('crown.standOf must hold whole numbers');
+  return { standOf, stands, model10 };
+}
+
 /**
  * One run with Rothermel fire behaviour in every cell. Returns minutes until each cell burns (1e9 = never).
- *   details: true returns { T, rate (m/min), flame (m), intensity (kW/m), heat (kJ/m2), heading (degrees) }: each cell's
+ *   details: true returns { T, rate (m/min), flame (m), intensity (kW/m), heat (kJ/m2), heading (degrees), crown (position in CROWN_TYPES) }: each cell's
  *   values in the direction the fire arrived from; from is the index of the cell it came from, -1 if none; heading is the compass bearing of fastest spread there; NaN where it did not arrive or where it started.
  *   mode: 'reference' (first hour of weather, one moisture set) or 'argus' (hourly weather; moisture one set or one per hour).
  *   Z (m, row 0 at the top), nx, ny, cs (m); fuel: nx*ny whole numbers, 0 = cannot burn, k = models[k - 1];
@@ -303,12 +353,19 @@ function runRothermel(g, c, tmax, deadline) {
  *   neighbours: 32 (default) or 16 steps per cell (32 adds the 3x1 and 3x2 steps; about twice the time; SPREAD_MODEL.md, C1).
  *   month: 1-12 (needed by models whose wind adjustment depends on the season).
  *   canopy: optional { coverPercent: nx*ny values 0-100, heightM: nx*ny values }; noTrees: optional nx*ny of 0 / 1.
+ *   crown: optional { standOf: nx*ny whole numbers, 0 = no trees, k = stands[k - 1]; stands: [{ height, crownBase (m), canopyDensity (kg/m3), conifer }, ...];
+ *     model10: fuel model FM10 from fuels.js }. Without it every fire stays on the surface (SPREAD_MODEL.md, 8.1).
+ *   buildUp: optional, Argus mode only: how fast a new fire reaches its full speed, per minute (build-up.js). Without it the fire has its full speed at once.
  * Slope and aspect are computed from Z (terrain.js); there is no upper limit on slope.
  */
-export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weather, moisture, month, canopy, noTrees, minutes = 360, neighbours = 32, details = false, limits, budgetMs }) {
+export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weather, moisture, month, canopy, noTrees, crown, buildUp = null, minutes = 360, neighbours = 32, details = false, limits, budgetMs }) {
   if (mode !== 'reference' && mode !== 'argus') invalid('mode must be "reference" or "argus"');
   if (neighbours !== 16 && neighbours !== 32) invalid('neighbours must be 16 or 32');
   if (typeof details !== 'boolean') invalid('details must be true or false');
+  if (buildUp !== null) {
+    if (mode !== 'argus') invalid('only Argus mode has a build-up');
+    if (typeof buildUp !== 'number' || !(buildUp >= 0.01 && buildUp <= 10)) invalid('buildUp must be a number from 0.01 to 10');
+  }
   const lim = limitsFrom(limits);
   if (!Array.isArray(models) || models.length < 1) invalid('models must be a list of fuel models');
   models.forEach((m, i) => { const p = checkLoadedModel(m); if (p.length) invalid(`fuel model ${i + 1}${m && m.code ? ` (${m.code})` : ''}: ${p.join('; ')}`); });
@@ -354,7 +411,7 @@ export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weat
   const nt = perCell(noTrees, 'noTrees', cells, { min: 0, max: 1 });
 
   const { slope, aspect } = slopeAspect({ Z: g.Z, nx, ny, csx: cs, csy: cs });
-  const ctx = { mode, neighbours, details, argus: mode === 'argus', models, hours, speed, wdir, moisture: moistureAt, month, slope, aspect, cover, height, noTrees: nt };
+  const ctx = { mode, neighbours, details, argus: mode === 'argus', models, hours, speed, wdir, moisture: moistureAt, month, slope, aspect, cover, height, noTrees: nt, buildUp, crown: checkCrown(crown, cells) };
   try {
     const deadline = deadlineFrom(budgetMs);
     return runRothermel(g, ctx, checkMinutes(minutes, lim), deadline);

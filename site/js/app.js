@@ -16,6 +16,7 @@ import { ensembleBlock, modelsBlock, fireBlock, convectionBlock, pirBlock, merge
 import { cHainesClass } from './chaines.js';
 import { chartShape, drawChart, drawLegend, hourAt, readAt, setCursor } from './meteogram.js';
 import { gridAround } from './geo.js';
+import { firstArea, gridOf, grownArea, coarserArea } from './area.js';
 import { zoomFor, MAX_ZOOM } from './elevation.js';
 import { gridElevation } from './elevation-load.js';
 import { gridLandcover } from './landcover.js';
@@ -33,7 +34,7 @@ import { fwiOfRun } from './fwi-class.js';
 import { MAP_LAYERS, layerPicture, fillKey, drawContours, drawPaths, fireThumbnail, PATH_COLOUR, drawEdges, FIRE_LAYERS } from './mapview.js';
 import { COMPARED, MODE_COLOURS, BOTH_COLOUR, groundPixels, boundsOfBoth, joinNotes } from './compare.js';
 import { modeMark, renderCompareBox, renderComparison } from './compare-view.js';
-import { loadChoices, moisturePercents, buildJob, heightPlaces, ownDead, OWN_DEAD, FROM_WEATHER, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
+import { loadChoices, moisturePercents, buildJob, heightPlaces, ownDead, OWN_DEAD, ownWind, OWN_WIND, nearestPoint, FROM_WEATHER, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
 import { renderResults, CLASS_COLOURS } from './results.js';
 import { fetchJson } from './net.js';
 import { createBuildingBox } from './building-box.js';
@@ -50,13 +51,18 @@ const DATA = Object.freeze({
   concelhos: new URL('../../regions/portugal/concelhos.geojson', import.meta.url).href,
   scenarios: new URL('../../tables/scott-burgan-2005-moisture-scenarios.json', import.meta.url).href,
   moistureTables: new URL('../../tables/rothermel-1983-fine-dead-moisture.json', import.meta.url).href,
+  crownFuel: new URL('../../fuels/anderson-1982.json', import.meta.url).href, // model FM10, for fire in the crowns
 });
-// Simulated area grows with the duration: 3 h = 6 km wide, 24 h = 36 km wide. The number of cells is odd, so that the
+// The first area of a run by its duration: 3 h = 6 km wide, 24 h = 36 km wide. The number of cells is odd, so that the
 // clicked point is the centre of the cell where the fire starts.
 const GRIDS = Object.freeze({
   3: { nx: 241, ny: 241, cs: 25 }, 6: { nx: 299, ny: 299, cs: 40 },
   12: { nx: 299, ny: 299, cs: 70 }, 24: { nx: 299, ny: 299, cs: 120 },
 });
+// The area then grows until the whole fire fits. Most cells of a grown area: fewer on a phone.
+const MOST = Object.freeze({ wide: { maxCells: 700_000, maxSide: 1199 }, phone: { maxCells: 360_000, maxSide: 799 } });
+const COARSEST_M = 1000; // metres; a run too slow in cells of this size is given up
+const LARGE_MAP_MS = 60_000; // the land cover service takes longer to draw a large area
 const NEWEST_DAYS_BACK = 2; // the newest satellite pictures are about two days old
 const daysAgo = (n) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 const TERRAIN_3D_ZOOM = 11; // finest height tiles for the 3D shape
@@ -1325,7 +1331,13 @@ function currentMode() {
   return r && r.value === 'argus' ? 'argus' : 'reference';
 }
 
+/** The compass points of the wind list, in the page's language. */
+function nameWindPoints() {
+  for (const o of $('wind-from').options) o.textContent = compass(Number(o.value), state.t('weather.compass'));
+}
+
 function renderChoiceNotes() {
+  nameWindPoints();
   if (state.choices) {
     $('sim-live').title = state.t('sim.live_values', moisturePercents(state.choices.scenarios, 'D2', $('sim-live').value));
     const typed = typedDead();
@@ -1347,6 +1359,35 @@ function setOwnDead(own) {
   $('dead-own').hidden = !own;
   $('dead-open').setAttribute('aria-expanded', String(own));
   renderChoiceNotes();
+}
+
+const typedWind = () => ({ speed: $('wind-speed').value, from: $('wind-from').value });
+
+/** Wind from the forecast (false) or from the two boxes (true), like the moisture. Empty boxes start with the forecast of this hour. */
+function setOwnWind(own) {
+  state.ownWind = own;
+  $('wind-auto').hidden = own;
+  $('wind-own').hidden = !own;
+  $('wind-open').setAttribute('aria-expanded', String(own));
+  const w = state.weather, i = w ? currentHourIndex(w.time) : -1;
+  if (own && $('wind-speed').value === '' && i >= 0) {
+    $('wind-speed').value = String(Math.round(w.speed[i]));
+    $('wind-from').value = String(nearestPoint(w.wdir[i]));
+  }
+}
+
+function fillWind() {
+  for (let k = 0; k < OWN_WIND.points; k++) {
+    const o = el('option');
+    o.value = String(k * 360 / OWN_WIND.points);
+    $('wind-from').append(o);
+  }
+  const saved = ownWind(store.load('sim.own_wind', null));
+  if (saved) {
+    $('wind-speed').value = String(saved.speed);
+    $('wind-from').value = String(nearestPoint(saved.from));
+  }
+  nameWindPoints();
 }
 
 function fillChoices() {
@@ -1404,25 +1445,38 @@ async function runSimulation(modes) {
   const w = state.weather, i0 = currentHourIndex(w.time);
   const size = GRIDS[hours];
   if (!size || i0 < 0 || i0 + hours > w.time.length) { setStatus(state.t('sim.no_weather'), true); return; }
-  const { nx, ny, cs } = size;
+  const own = state.ownDead ? ownDead(typedDead()) : null;
+  if (state.ownDead && !own) { setStatus(state.t('sim.dead_bad', OWN_DEAD), true); return; }
+  const wind = state.ownWind ? ownWind(typedWind()) : null;
+  if (state.ownWind && !wind) { setStatus(state.t('sim.wind_bad', OWN_WIND), true); return; }
+  const choice = { mode: modes.includes('argus') ? 'argus' : modes[0], dead: own ?? FROM_WEATHER, live: $('sim-live').value, hours, wind };
+  state.run = { start: i0, hours };
+  renderWeather();
+  store.save('sim.live', choice.live);
+  if (own) store.save('sim.own_dead', own);
+  if (wind) store.save('sim.own_wind', wind);
+  await simulateArea({ modes, choice, w, i0, hours, point: state.point }, firstArea(size));
+}
+
+/** One run of a plan on an area. Where the fire reaches a side, onWorkerMessage calls it again with a larger area: a cut fire is never shown. */
+async function simulateArea(plan, area) {
+  const { modes, choice, w, i0, hours, point } = plan;
   let grid;
   try {
-    grid = gridAround(state.point.lon, state.point.lat, nx, ny, cs);
+    grid = gridOf(point.lon, point.lat, area);
   } catch {
+    finishRun();
     setStatus(state.t('sim.too_far_north'), true);
     return;
   }
-  const own = state.ownDead ? ownDead(typedDead()) : null;
-  if (state.ownDead && !own) { setStatus(state.t('sim.dead_bad', OWN_DEAD), true); return; }
-  const choice = { mode: modes.includes('argus') ? 'argus' : modes[0], dead: own ?? FROM_WEATHER, live: $('sim-live').value, hours };
-  state.run = { start: i0, hours };
-  renderWeather();
+  const { nx, ny, cs } = grid;
   state.jobId += 1;
   const job = state.jobId;
   state.running = true;
   enableRun(false);
   $('sim-cancel').hidden = false;
-  setStatus(state.t('sim.loading_terrain'));
+  const km = Math.round(Math.max(nx, ny) * cs / 1000);
+  setStatus(state.t(plan.grown ? 'sim.growing' : 'sim.loading_terrain', { km }));
   state.terrainCtrl = new AbortController();
   const { signal } = state.terrainCtrl;
   // Heights and land cover are fetched together; the first failure says which one is missing.
@@ -1430,9 +1484,9 @@ async function runSimulation(modes) {
   let terrain, land;
   try {
     [terrain, land] = await Promise.all([
-      gridElevation({ template: state.terrain.url, corners: grid.corners, nx, ny, z: zoomFor(cs, state.point.lat), cache: state.tiles, signal })
+      gridElevation({ template: state.terrain.url, corners: grid.corners, nx, ny, z: zoomFor(cs, point.lat), cache: state.tiles, signal })
         .catch(failed('sim.terrain_error')),
-      gridLandcover({ ...state.land, corners: grid.corners, nx, ny, cs, signal }).catch(failed('sim.landcover_error')),
+      gridLandcover({ ...state.land, corners: grid.corners, nx, ny, cs, signal, ...(plan.grown && { timeoutMs: LARGE_MAP_MS }) }).catch(failed('sim.landcover_error')),
     ]);
   } catch (err) {
     if (job !== state.jobId) return; // cancelled
@@ -1445,35 +1499,36 @@ async function runSimulation(modes) {
   const centre = grid.centreCell[1] * nx + grid.centreCell[0];
   if (terrain.noData[centre]) {
     finishRun();
-    if (land.cls[centre] < 0) showOutside(state.point);
+    if (land.cls[centre] < 0) showOutside(point);
     else setStatus(state.t('sim.no_height_here'), true);
     return;
   }
+  // In larger cells the start could fall on ground that does not burn: it keeps the class of the first, finest area.
+  if (plan.startClass === undefined) plan.startClass = land.cls[centre];
+  else land.cls[centre] = plan.startClass;
   const landcover = { cls: land.cls, classes: state.land.classes, group: REGION, stands: state.land.stands };
   const other = heightPlaces({ choice, choices: state.choices, grid: { nx, ny, centreCell: grid.centreCell, corners: grid.corners }, terrain, landcover, pointM: w.elevation });
   let heights = null;
   if (other.length) { // the fire's own point goes along, so that every place comes from the same run of the model
     setStatus(state.t('sim.loading_heights'));
-    heights = await weatherAt([{ latitude: state.point.lat, longitude: state.point.lon }, ...other], w.time[i0], signal);
+    heights = await weatherAt([{ latitude: point.lat, longitude: point.lon }, ...other], w.time[i0], signal);
     if (job !== state.jobId) return; // cancelled
   }
   let jobs;
   try {
     jobs = modes.map((mode) => buildJob({ choice: { ...choice, mode }, choices: state.choices, grid: { nx, ny, cs, centreCell: grid.centreCell }, terrain, weather: w, startIndex: i0,
       landcover, heights,
-      place: { latitude: state.point.lat, longitude: state.point.lon } }));
+      place: { latitude: point.lat, longitude: point.lon } }));
   } catch (err) {
     finishRun();
-    if (err.code === 'OUTSIDE_MAP') showOutside(state.point);
+    if (err.code === 'OUTSIDE_MAP') showOutside(point);
     else if (err.code === 'NO_FUEL') setStatus(state.t('sim.no_fuel_here'), false, true);
     else if (err.code === 'NO_MOISTURE_WEATHER') setStatus(state.t('sim.no_moisture_weather'), true);
     else setStatus(state.t('engine.error.INVALID_INPUT', { detail: err.message }), true);
     return;
   }
-  store.save('sim.live', choice.live);
-  if (own) store.save('sim.own_dead', own);
-  const run = { grid, rh: w.rh.slice(i0, i0 + hours), temp: w.temp.slice(i0, i0 + hours), hours, nx, ny, cs, start: w.time[i0], origin: state.point, noHeight: terrain.missing, noIrrigation: land.noIrrigation };
-  state.pending = { done: [], queue: jobs.map((args) => ({
+  const run = { grid, rh: w.rh.slice(i0, i0 + hours), temp: w.temp.slice(i0, i0 + hours), hours, nx, ny, cs, start: w.time[i0], origin: point, noHeight: terrain.missing, noIrrigation: land.noIrrigation };
+  state.pending = { plan, area, done: [], queue: jobs.map((args) => ({
     args: { ...args, budgetMs: BUDGET_MS, details: true },
     run: { ...run, mode: args.mode, heightsFailed: args.mode === 'argus' && other.length > 0 && !heights, moisture: args.moisture, moistureNotes: args.moistureNotes, wind: args.weather },
   })) };
@@ -1522,8 +1577,12 @@ function finishRun() {
 function onWorkerMessage(e) {
   const msg = e.data;
   if (!msg || msg.id !== state.jobId) return; // an old, cancelled job
-  const { queue, done } = state.pending;
+  const { plan, area, queue, done } = state.pending;
   const { run } = queue[done.length];
+  if (!msg.ok && msg.code === 'TIMEOUT' && area.cs < COARSEST_M) {
+    simulateArea({ ...plan, grown: true }, coarserArea(area));
+    return;
+  }
   if (!msg.ok) {
     finishRun();
     setStatus(state.t('engine.error.' + msg.code, { detail: msg.detail }), true);
@@ -1534,6 +1593,12 @@ function onWorkerMessage(e) {
     state.worker.terminate();
     state.worker = null;
     setStatus(state.t('sim.old_files'), true);
+    return;
+  }
+  const larger = grownArea({ area, T: msg.result.T, minutes: plan.hours * 60, lon: plan.point.lon, lat: plan.point.lat, bbox: state.region.bbox,
+    ...(matchMedia('(max-width: 760px)').matches ? MOST.phone : MOST.wide) });
+  if (larger) { // both modes of a comparison start again, on the same ground
+    simulateArea({ ...plan, grown: true }, larger);
     return;
   }
   done.push({ ...run, ...msg.result });
@@ -1918,8 +1983,9 @@ async function init() {
   const wetLayer = fuelLayers.find((l) => l.id === irrigatedId) || null;
 
   try {
-    const [pt, sc, tables] = await Promise.all([DATA.portugalFuels, DATA.scenarios, DATA.moistureTables].map((u) => fetchJson(u, { timeoutMs: 10000 })));
-    state.choices = loadChoices([{ group: REGION, file: pt, variant: 'simulation-files' }], sc, tables);
+    const [pt, sc, tables, us] = await Promise.all([DATA.portugalFuels, DATA.scenarios, DATA.moistureTables, DATA.crownFuel].map((u) => fetchJson(u, { timeoutMs: 10000 })));
+    state.choices = loadChoices([{ group: REGION, file: pt, variant: 'simulation-files' }], sc, tables, us);
+    fillWind();
     fillChoices();
     if (landLayer && state.region.fuel) {
       const file = new URL(`../../regions/${REGION}/${state.region.fuel.crosswalk}`, import.meta.url).href;
@@ -2067,6 +2133,8 @@ async function init() {
   for (const k of OWN_DEAD.keys) $('dead-' + k).addEventListener('input', renderChoiceNotes);
   $('dead-open').addEventListener('click', () => { setOwnDead(true); $('dead-h1').focus(); });
   $('dead-close').addEventListener('click', () => { setOwnDead(false); $('dead-open').focus(); });
+  $('wind-open').addEventListener('click', () => { setOwnWind(true); $('wind-speed').focus(); });
+  $('wind-close').addEventListener('click', () => { setOwnWind(false); $('wind-open').focus(); });
   if (state.dataError) setStatus(state.t('sim.data_error', { detail: state.dataError }), true);
 }
 

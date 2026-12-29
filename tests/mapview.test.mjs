@@ -89,7 +89,7 @@ test('contour labels sit where the edge is farthest from the start', () => {
   assert.deepEqual(contourLabels(east, 'hour', hourContours(run.T, 5, 1, 2), tools)[1].at, [5, 0.5]);
 });
 
-test('run notes: a fire cut off at the edge and missing data are said, a clean run says nothing', () => {
+test('run notes: missing data are said, a clean run says nothing', () => {
   const t = (key) => key;
   assert.deepEqual(runNotes({ T: [1e9, 1e9, 1e9, 1e9, 0, 1e9, 1e9, 1e9, 1e9], nx: 3, ny: 3 }, t), ['sim.no_spread']);
   const inside = new Array(25).fill(1e9); inside[12] = 0; inside[13] = 30;
@@ -104,7 +104,7 @@ test('run notes: a fire cut off at the edge and missing data are said, a clean r
   assert.deepEqual(said([quiet, quiet], false, { heightsFailed: true }), ['sim.heights_failed']);
   const count = runNotes({ T: inside, nx: 5, ny: 5, moisture: { classOf }, moistureNotes: { noStation: false, classes: [loud, { ...quiet, far: true }] } }, (k, v) => `${k} ${v?.n}`);
   assert.deepEqual(count, ['sim.far_cells 2'], 'cells the fire reached, not the whole square');
-  assert.deepEqual(runNotes({ ...run, noHeight: 2, noIrrigation: true }, t), ['sim.edge', 'sim.no_height_cells', 'sim.no_irrigation']);
+  assert.deepEqual(runNotes({ ...run, noHeight: 2, noIrrigation: true }, t), ['sim.no_height_cells', 'sim.no_irrigation']);
 });
 
 test('Portuguese numbers are written the European way', () => {

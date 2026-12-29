@@ -1,0 +1,53 @@
+// The start of the Ignis panel: the functions of app.js that fill the lists, run in the page's own order on stand-in elements.
+// app.js itself needs a browser, so its functions are taken from the file.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadChoices, moisturePercents, ownDead, OWN_DEAD, ownWind, OWN_WIND, nearestPoint } from '../site/js/simulation.js';
+import { compass, makeT } from '../site/js/i18n.js';
+
+const text = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+const read = (p) => JSON.parse(text(p));
+const app = text('site/js/app.js');
+const names = ['nameWindPoints', 'renderChoiceNotes', 'setOwnDead', 'setOwnWind', 'fillWind', 'fillChoices'];
+const source = [...names.map((n) => app.match(new RegExp(`^function ${n}\\(.*?^}`, 'ms'))[0]),
+  ...['typedDead', 'typeDead', 'typedWind'].map((n) => app.match(new RegExp(`^const ${n} = .*$`, 'm'))[0])].join('\n');
+// The two calls as the page makes them when it starts, in the same order.
+const start = [...app.matchAll(/^ {4}(fillWind|fillChoices)\(\);$/gm)].map((m) => m[0].trim());
+
+// A list keeps a value only if it has that option, as in a browser.
+function element() {
+  let value = '';
+  const kids = [];
+  return { options: kids, children: kids, hidden: false, title: '', setAttribute() {}, addEventListener() {}, append: (k) => { if (!kids.length) value = k.value; kids.push(k); },
+    get value() { return value; }, set value(v) { if (!kids.length || kids.some((k) => k.value === v)) value = v; } };
+}
+function panel(saved = {}, weather = null) {
+  const found = new Map(), $ = (id) => found.get(id) ?? found.set(id, element()).get(id);
+  const state = { weather, t: makeT(read('site/locales/pt.json'), read('site/locales/en.json')),
+    choices: loadChoices([{ group: 'portugal', file: read('regions/portugal/fuels.json'), variant: 'simulation-files' }], read('tables/scott-burgan-2005-moisture-scenarios.json')) };
+  const tools = { $, state, compass, moisturePercents, ownDead, OWN_DEAD, ownWind, OWN_WIND, nearestPoint, currentHourIndex: () => 0,
+    store: { load: (key, other) => saved[key] ?? other }, el: (_, words) => ({ ...element(), value: '', textContent: words ?? '' }) };
+  const made = new Function(...Object.keys(tools), `${source}\n${start.join('\n')}\nreturn { ${names.join(', ')}, typedWind };`)(...Object.values(tools)); // eslint-disable-line no-new-func
+  return { $, ...made };
+}
+
+test('the panel starts: both lists filled, compass points named, no saved values', () => {
+  assert.deepEqual([...start].sort(), ['fillChoices();', 'fillWind();']);
+  const { $, typedWind } = panel();
+  assert.equal($('sim-live').value, 'L2');
+  assert.equal($('wind-from').options.length, 16);
+  assert.deepEqual([$('wind-from').options[0].textContent, $('wind-from').options[8].textContent], ['N', 'S']);
+  assert.deepEqual(typedWind(), { speed: '', from: '0' });
+});
+
+test('own wind: empty boxes take the forecast of the hour, saved values come back, bad saved values do not', () => {
+  const first = panel({}, { time: [0], speed: [22.6], wdir: [265] });
+  first.setOwnWind(true);
+  assert.deepEqual(first.typedWind(), { speed: '23', from: '270' });
+  assert.deepEqual([first.$('wind-auto').hidden, first.$('wind-own').hidden], [true, false]);
+  first.setOwnWind(false);
+  assert.deepEqual([first.$('wind-auto').hidden, first.$('wind-own').hidden], [false, true]);
+  assert.deepEqual(panel({ 'sim.own_wind': { speed: 40, from: 337.5 } }).typedWind(), { speed: '40', from: '337.5' });
+  assert.deepEqual(panel({ 'sim.own_wind': { speed: 999, from: 0 } }).typedWind(), { speed: '', from: '0' });
+});

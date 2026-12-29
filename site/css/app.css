@@ -370,7 +370,7 @@ table.compact .sw { display: inline-block; width: 10px; height: 10px; margin-rig
 .modes { display: flex; gap: 14px; align-items: center; border: 0; padding: 0; margin: 6px 0; }
 .modes legend { float: left; padding: 0 10px 0 0; color: var(--muted); }
 #sim-fuel, #sim-live { max-width: 100%; }
-#dead-auto[hidden], .own[hidden] { display: none; }
+#dead-auto[hidden], #wind-auto[hidden], .own[hidden] { display: none; }
 .own { border: 1px solid var(--line); margin: 6px 0; padding: 2px 8px 4px; min-width: 0; }
 .own legend { padding: 0 4px; color: var(--muted); }
 .own input { width: 58px; font: inherit; color: var(--text); background: var(--input); border: 1px solid var(--line); border-radius: 0; padding: 4px 6px; }
@@ -380,6 +380,7 @@ table.compact .sw { display: inline-block; width: 10px; height: 10px; margin-rig
   .own input::-webkit-inner-spin-button { appearance: none; margin: 0; }
 }
 .own input:invalid { border-color: var(--threat); }
+#wind-own .row { flex-wrap: wrap; }
 button.slim { padding: 2px 8px; font-size: 12px; }
 .presets { display: inline-flex; gap: 4px; } .presets button { padding: 2px 8px; font-size: 12px; }
 

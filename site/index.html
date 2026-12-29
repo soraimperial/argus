@@ -68,6 +68,18 @@
         <label data-i18n-title="sim.mode_note_argus"><input type="radio" name="mode" value="argus" checked> <span data-i18n="sim.mode_argus">Argus</span></label>
         <label data-i18n-title="sim.mode_note_reference"><input type="radio" name="mode" value="reference"> <span data-i18n="sim.mode_reference">Reference</span></label>
       </fieldset>
+      <div id="wind-auto" class="row">
+        <span><span data-i18n="sim.wind">Wind</span>: <strong data-i18n="sim.wind_auto">from the forecast</strong></span>
+        <button id="wind-open" type="button" class="slim" aria-expanded="false" aria-controls="wind-own" data-i18n="sim.dead_enter">Enter my own</button>
+      </div>
+      <fieldset id="wind-own" class="own" hidden>
+        <legend data-i18n="sim.wind_whole" data-i18n-title="sim.wind_hint">Wind, whole run</legend>
+        <div class="row">
+          <label><input id="wind-speed" type="number" inputmode="decimal" min="0" max="150" step="any" data-i18n-aria-label="sim.wind_speed" aria-label="Wind speed, km/h"> km/h</label>
+          <label><span data-i18n="sim.wind_from">from</span> <select id="wind-from"></select></label>
+          <button id="wind-close" type="button" class="slim" data-i18n="sim.wind_use_forecast">Use the forecast</button>
+        </div>
+      </fieldset>
       <div id="dead-auto" class="row">
         <span><span data-i18n="sim.dead">Dead fuel moisture</span>: <strong data-i18n="sim.dead_auto">from the weather</strong></span>
         <button id="dead-open" type="button" class="slim" aria-expanded="false" aria-controls="dead-own" data-i18n="sim.dead_enter">Enter my own</button>

@@ -11,13 +11,19 @@ const BASE = Object.freeze([
 ]);
 const REFERENCE_ONLY = Object.freeze([
   { id: 'waf_reference', source: 'Andrews 2012; trees: Nunes et al. 2022' },
+  { id: 'crown_reference', source: 'Finney 1998; trees: Nunes et al. 2022' },
   { id: 'weather_constant', source: null },
 ]);
 const ARGUS_CHANGES = Object.freeze([
   { id: 'waf_argus', source: 'Andrews 2012; Fernandes and Loureiro 2025' },
+  { id: 'crown_argus', source: 'Van Wagner 1977; Cruz et al. 2005; trees: Nunes et al. 2022' },
+  { id: 'build_up', source: 'McAlpine and Wakimoto 1991; Finney 1998' },
   { id: 'head_cap', source: 'Andrews, Cruz and Rothermel 2013' },
   { id: 'weather_hourly', source: null },
 ]);
+
+const WIND_OWN = Object.freeze({ id: 'wind_own', source: null }); // in place of the forecast wind, in both modes
+const FORECAST_WIND = ['weather_constant', 'weather_hourly'];
 
 // Dead fuel moisture: entered (or a standard scenario), or from the weather, which each mode does in its own way.
 const MOISTURE_FIXED = Object.freeze({ id: 'moisture_fixed', source: null });
@@ -28,10 +34,12 @@ const MOISTURE_ARGUS = Object.freeze([
   { id: 'moisture_heights', source: 'Argus, SPREAD_MODEL.md 4.8' },
 ]);
 
-/** { used, changes } for a mode. `changes` is empty in Reference mode. fromWeather: dead fuel moisture from the weather. Throws on an unknown mode. */
-export function modelDetails(mode, fromWeather = false) {
+/** { used, changes } for a mode. `changes` is empty in Reference mode. fromWeather: dead fuel moisture from the weather. windOwn: wind entered by the user. Throws on an unknown mode. */
+export function modelDetails(mode, fromWeather = false, windOwn = false) {
   if (!MODES.includes(mode)) throw new RangeError('mode must be reference or argus');
+  const wind = (items) => (windOwn ? items.filter((item) => !FORECAST_WIND.includes(item.id)) : items);
+  const own = windOwn ? [WIND_OWN] : [];
   return mode === 'reference'
-    ? { used: [...BASE, ...REFERENCE_ONLY, fromWeather ? MOISTURE_TABLES : MOISTURE_FIXED], changes: [] }
-    : { used: fromWeather ? [...BASE] : [...BASE, MOISTURE_FIXED], changes: [...ARGUS_CHANGES, ...(fromWeather ? MOISTURE_ARGUS : [])] };
+    ? { used: [...BASE, ...wind(REFERENCE_ONLY), ...own, fromWeather ? MOISTURE_TABLES : MOISTURE_FIXED], changes: [] }
+    : { used: [...BASE, ...own, ...(fromWeather ? [] : [MOISTURE_FIXED])], changes: [...wind(ARGUS_CHANGES), ...(fromWeather ? MOISTURE_ARGUS : [])] };
 }

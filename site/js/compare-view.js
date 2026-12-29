@@ -95,7 +95,7 @@ export function renderComparison(into, runs, { t, lang, picture, notes = [], fwi
     Array.from({ length: hours }, (_, h) => row([t('sim.hours_after', { n: h + 1 }), ...both.map((r) => wind(r, h)),
       ...dead.map((d) => (d && d.perHour[h] !== null ? `${whole.format(d.perHour[h])}%` : '–'))])));
 
-  const details = both.map((r) => modelDetails(r.mode, Boolean(r.moistureNotes)));
+  const details = both.map((r) => modelDetails(r.mode, Boolean(r.moistureNotes), Boolean(r.wind.own)));
   const known = new Set(details[0].used.map((item) => item.id));
   const methods = fold('compare-methods', t('compare.methods'), '', '',
     el('h4', t('sim.mode_argus')), methodList(details[0].changes, t),
@@ -111,7 +111,7 @@ export function renderComparison(into, runs, { t, lang, picture, notes = [], fwi
   if (picture) left.unshift(card(t('results.picture_title'), picture));
   const first = [card(t('results.size_title'), comparisonTable(rows.size, tools)), card(t('compare.behaviour'), comparisonTable(rows.behaviour, tools)),
     card(t('sim.classes_title'), comparisonTable(rows.classes, tools))];
-  const second = [card(t('sim.sectors_title'), comparisonTable(rows.edge, tools)), methods, fold('compare-weather', t('results.wind_title'), '', '', weather)];
+  const second = [card(t('sim.sectors_title'), comparisonTable(rows.edge, tools)), methods, fold('compare-weather', t('results.wind_title'), '', '', weather, ...(both[0].wind.own ? [el('p', t('results.wind_own'), 'muted small')] : []))];
   if (fwi?.classes) second.push(fwiCard(fwi, tools));
   into.classList.toggle('has-notes', notes.length > 0);
   into.replaceChildren(block('left', ...left), strip, block('cards', block('column', ...first), block('column', ...second)));

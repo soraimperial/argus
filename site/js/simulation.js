@@ -1,6 +1,7 @@
 // Page helpers for a Rothermel run: the lists the controls offer, the job sent to the worker, and the numbers read
 // back from the arrival times. No page code here, so each part is tested on its own (SPREAD_MODEL.md, sections 9 and 11).
 import { loadFuelModels } from './fuels.js';
+import { BUILD_UP } from './build-up.js';
 import { loadMoistureScenarios, loadMoistureTables, scenarioMoisture } from './moisture.js';
 import { moistureFromWeather, RAIN } from './moisture-hourly.js';
 import { slopeAspect } from './terrain.js';
@@ -28,13 +29,28 @@ export function ownDead(typed) {
   return out;
 }
 
+// Wind a person may enter for a whole run: km/h at 10 m, and one of the 16 compass points it blows from.
+export const OWN_WIND = Object.freeze({ min: 0, max: 150, points: 16 });
+
+/** Typed wind as { speed (km/h), from (degrees) }, or null if a value is missing or out of range. Nothing is corrected. */
+export function ownWind(typed) {
+  if (!typed || typeof typed !== 'object') return null;
+  const [speed, from] = [typed.speed, typed.from].map((v) => (typeof v === 'string' && v.trim() !== '' ? Number(v.trim().replace(',', '.')) : v));
+  if (typeof speed !== 'number' || !(speed >= OWN_WIND.min && speed <= OWN_WIND.max)) return null;
+  return typeof from === 'number' && from >= 0 && from < 360 ? { speed, from } : null;
+}
+
+/** The compass point (0 = north, clockwise, in degrees) nearest to a wind direction. */
+export const nearestPoint = (degrees) => (Math.round(degrees * OWN_WIND.points / 360) % OWN_WIND.points) * 360 / OWN_WIND.points;
+
 /**
  * Checks the three data files and returns what the controls offer.
  * fuelFiles: [{ group: 'portugal', file, variant }, { group: 'scott-burgan', file }]; scenarios: the moisture scenario file;
- * tables: the Rothermel moisture tables (without them, moisture from the weather is not offered).
+ * tables: the Rothermel moisture tables (without them, moisture from the weather is not offered);
+ * crownFuelFile: the fuel file with model FM10, needed where forest stands are given (crown.js).
  * Every file is checked whole; a bad one stops the page with a message naming the problem.
  */
-export function loadChoices(fuelFiles, scenariosFile, tablesFile) {
+export function loadChoices(fuelFiles, scenariosFile, tablesFile, crownFuelFile) {
   if (!Array.isArray(fuelFiles) || fuelFiles.length < 1) invalid('no fuel model files');
   const fuels = [];
   const seen = new Set();
@@ -49,7 +65,8 @@ export function loadChoices(fuelFiles, scenariosFile, tablesFile) {
     }
   }
   const scenarios = loadMoistureScenarios(scenariosFile);
-  return { fuels, scenarios, tables: tablesFile === undefined ? null : loadMoistureTables(tablesFile) };
+  return { fuels, scenarios, tables: tablesFile === undefined ? null : loadMoistureTables(tablesFile),
+    model10: crownFuelFile === undefined ? null : loadFuelModels(crownFuelFile).get('FM10') ?? invalid('fuel model FM10 is missing') };
 }
 
 /** The moisture values a pair of scenarios stands for, in percent, for showing next to the menus. */
@@ -92,7 +109,8 @@ function oneFuel(choice, choices, noData) {
 
 // Each cell takes the model of its land cover class. It cannot burn if the class does not, if the map has nothing
 // there (-1) or if it has no height. A fire cannot start on such a cell: the error code tells the two cases apart.
-// With the typical stands (stands), each forest cell also gets the canopy cover and height of its class; other cells have none.
+// With the typical stands (stands), each forest cell also gets the canopy cover and height of its class, and the stand
+// whose crowns can burn; other cells have none.
 function fuelFromLandcover({ cls, classes, group, stands }, choices, noData, start) {
   if (!cls || cls.length !== noData.length) invalid('the land cover does not match the grid');
   if (!Array.isArray(classes)) invalid('the list of land cover classes is missing');
@@ -100,6 +118,8 @@ function fuelFromLandcover({ cls, classes, group, stands }, choices, noData, sta
   const fuel = new Float64Array(cls.length), noTrees = new Float64Array(cls.length);
   const byCode = stands ? new Map(stands.map((s) => [s.code, s])) : null;
   const canopy = stands ? { coverPercent: new Float64Array(cls.length), heightM: new Float64Array(cls.length) } : null;
+  if (stands && !choices.model10) invalid('fuel model FM10, needed for fire in the crowns, is not loaded');
+  const crown = stands ? { standOf: new Float64Array(cls.length), stands: stands.map(({ height, crownBase, canopyDensity, conifer }) => ({ height, crownBase, canopyDensity, conifer })), model10: choices.model10 } : null;
   for (let i = 0; i < cls.length; i++) {
     if (cls[i] === -1) continue;
     const c = classes[cls[i]];
@@ -119,6 +139,7 @@ function fuelFromLandcover({ cls, classes, group, stands }, choices, noData, sta
       if (!stand) invalid(`no typical stand for the forest class ${c.code}`);
       canopy.coverPercent[i] = stand.cover;
       canopy.heightM[i] = stand.height;
+      crown.standOf[i] = stands.indexOf(stand) + 1;
     }
   }
   if (!(fuel[start] > 0)) {
@@ -126,7 +147,7 @@ function fuelFromLandcover({ cls, classes, group, stands }, choices, noData, sta
     err.code = cls[start] === -1 ? 'OUTSIDE_MAP' : 'NO_FUEL';
     throw err;
   }
-  return { models, fuel, noTrees, canopy };
+  return { models, fuel, noTrees, canopy, crown };
 }
 
 // The forecasts at several heights that can serve the run, lowest first, and the position of its first hour in them; null if fewer than two can.
@@ -185,7 +206,8 @@ function weatherMoisture({ choice, choices, grid, weather, startIndex, place, he
  *   terrain: { Z, noData } from gridElevation; a cell with no height cannot burn.
  *   weather: parseForecast result; startIndex: first forecast hour of the run.
  *   choice.dead: D1 to D4, or { h1, h10, h100 } in percent, or FROM_WEATHER: then place { latitude, longitude } is needed, and the forecast must hold the days before the run.
- *   landcover: optional { cls (from gridLandcover), classes (of the crosswalk), group (fuel file group of its models), stands (optional: of the stands file; without them forest is taken as open to the wind where the canopy rule is used) }.
+ *   choice.wind: optional { speed (km/h at 10 m), from (degrees) }, held for the whole run in place of the forecast wind; the job's weather.own then says so.
+ *   landcover: optional { cls (from gridLandcover), classes (of the crosswalk), group (fuel file group of its models), stands (optional: of the stands file; without them forest is taken as open to the wind where the canopy rule is used, and its crowns do not burn) }.
  *   With it, fuel and tree cover come from the map, and choice.fuelId and choice.noTrees are not used.
  * heights: forecasts at several heights (getForecasts in weather.js, the fire's own point first), for moisture from the weather in Argus mode; null = one point.
  * moistureNotes: what the page must tell about moisture from the weather (moisture-hourly.js), or null with a scenario.
@@ -205,6 +227,7 @@ export function buildJob({ choice, choices, grid, terrain, weather, startIndex, 
   const [cx, cy] = grid.centreCell;
   const ground = landcover ? fuelFromLandcover(landcover, choices, terrain.noData, cy * grid.nx + cx) : oneFuel(choice, choices, terrain.noData);
   const Z = fillGaps(terrain.Z, terrain.noData, grid.nx, grid.ny);
+  const wind = choice.wind ? ownWind(choice.wind) ?? invalid(`wind must be from ${OWN_WIND.min} to ${OWN_WIND.max} km/h, with a direction`) : null;
   let moisture, notes = null;
   if (choice.dead === FROM_WEATHER) ({ moisture, notes } = weatherMoisture({ choice, choices, grid, weather, startIndex, place, heights }, Z, ground));
   else if (typeof choice.dead === 'string') moisture = scenarioMoisture(choices.scenarios, choice.dead, choice.live);
@@ -221,8 +244,11 @@ export function buildJob({ choice, choices, grid, terrain, weather, startIndex, 
     fuel: ground.fuel,
     noTrees: ground.noTrees,
     canopy: ground.canopy ?? null,
+    crown: ground.crown ?? null,
+    buildUp: choice.mode === 'argus' ? BUILD_UP : null,
     src: [grid.centreCell],
-    weather: { wind10Kmh: weather.speed.slice(startIndex, end), windFromDeg: weather.wdir.slice(startIndex, end) },
+    weather: wind ? { wind10Kmh: Array(choice.hours).fill(wind.speed), windFromDeg: Array(choice.hours).fill(wind.from), own: true }
+      : { wind10Kmh: weather.speed.slice(startIndex, end), windFromDeg: weather.wdir.slice(startIndex, end), own: false },
     moisture,
     moistureNotes: notes,
     month,
@@ -499,7 +525,7 @@ export function highPerHour(T, values, hours) {
  * the browser answers in another shape.
  */
 export function isRunResult(result, cells) {
-  return !!result && ['T', 'rate', 'flame', 'intensity', 'heat', 'heading', 'from'].every((k) => ArrayBuffer.isView(result[k]) && result[k].length === cells);
+  return !!result && ['T', 'rate', 'flame', 'intensity', 'heat', 'heading', 'from', 'crown'].every((k) => ArrayBuffer.isView(result[k]) && result[k].length === cells);
 }
 
 /**
@@ -528,7 +554,6 @@ export function deadMoistureMet(T, moisture, hours) {
 /** What a person must know about a run before reading its numbers, as translated lines. */
 export function runNotes(r, t) {
   const notes = [];
-  if (reachedEdge(r.T, r.nx, r.ny)) notes.push(t('sim.edge'));
   if (r.noHeight) notes.push(t('sim.no_height_cells', { n: r.noHeight }));
   if (r.noIrrigation) notes.push(t('sim.no_irrigation'));
   if (stayedAtStart(r.T)) notes.push(t('sim.no_spread'));
@@ -553,15 +578,6 @@ export function runNotes(r, t) {
 function stayedAtStart(T) {
   for (let i = 0; i < T.length; i++) if (T[i] > 0 && T[i] < FAR) return false;
   return true;
-}
-
-/** True if the fire reached a cell on the border of the grid, so it would have continued outside it. */
-export function reachedEdge(T, nx, ny) {
-  if (!T || T.length !== nx * ny) invalid('arrival times do not match the grid');
-  const hit = (i) => T[i] >= 0 && T[i] < FAR;
-  for (let x = 0; x < nx; x++) if (hit(x) || hit((ny - 1) * nx + x)) return true;
-  for (let y = 0; y < ny; y++) if (hit(y * nx) || hit(y * nx + nx - 1)) return true;
-  return false;
 }
 
 /**

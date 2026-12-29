@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, reachedEdge, burntBounds, pointSlope, heightPlaces, HOURS, FROM_WEATHER, ownDead, deadMoistureMet } from '../site/js/simulation.js';
+import { loadChoices, moisturePercents, buildJob, burntAreaPerHour, burntBounds, pointSlope, heightPlaces, HOURS, FROM_WEATHER, ownDead, ownWind, nearestPoint, deadMoistureMet } from '../site/js/simulation.js';
 import { simulateRothermel } from '../site/js/engine.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url)));
@@ -11,7 +11,7 @@ const files = () => [
   { group: 'scott-burgan', file: read('fuels/scott-burgan-2005.json') },
 ];
 const scenarios = () => read('tables/scott-burgan-2005-moisture-scenarios.json');
-const choices = loadChoices(files(), scenarios());
+const choices = loadChoices(files(), scenarios(), undefined, read('fuels/anderson-1982.json'));
 const grid = { nx: 31, ny: 31, cs: 30, centreCell: [15, 15] };
 const terrain = { Z: new Float64Array(961), noData: new Uint8Array(961) }; // flat, every cell with a height
 const T0 = Date.UTC(2026, 6, 15, 10); // 15 July 2026, 10:00 UTC
@@ -105,15 +105,6 @@ test('burnt area: cumulative hectares from arrival times; never-reached and bad 
   assert.throws(() => burntAreaPerHour(T, 3, 0));
 });
 
-test('edge check: finds a burnt cell on any side, ignores the inside', () => {
-  const n = 5, never = () => new Float64Array(n * n).fill(1e9);
-  const inside = never(); inside[2 * n + 2] = 0;
-  assert.equal(reachedEdge(inside, n, n), false);
-  for (const i of [0, 4, 20, 24, 2, 22, 10, 14]) { const T = never(); T[i] = 10; assert.equal(reachedEdge(T, n, n), true, `cell ${i}`); }
-  assert.throws(() => reachedEdge(never(), 4, 4));
-  assert.throws(() => reachedEdge(null, 5, 5));
-});
-
 test('a Portuguese model with a second wind adjustment for no trees runs in both modes, and the choice changes the fire', () => {
   const run = (mode, noTrees) => simulateRothermel(buildJob({ choice: { ...choice, mode, fuelId: 'portugal:V-MMa', noTrees }, choices, grid, terrain, weather, startIndex: 0 }));
   for (const mode of ['reference', 'argus']) {
@@ -186,7 +177,7 @@ test('land cover: every burnable class of the COS2025 crosswalk has a loaded mod
   for (const c of classes.filter((k) => k.fuel !== null)) assert.equal(mapped(cover(c.code)).models[0].code, c.fuel, c.code);
 });
 
-test('land cover: forest gets the canopy of its typical stand; Reference mode slows down under it, Argus mode does not change', () => {
+test('land cover: forest gets the canopy of its typical stand; Reference mode slows down under it, in Argus mode the crowns can burn', () => {
   const { stands } = read('regions/portugal/stands.json');
   const land = cover('5.1.2.1', (x) => (x > 25 ? '6.1.1.1' : null));
   const job = (mode, trees) => mapped({ ...land, stands: trees }, { choice: { ...choice, mode } });
@@ -196,7 +187,12 @@ test('land cover: forest gets the canopy of its typical stand; Reference mode sl
   assert.equal(without.canopy, null);
   const at = 15 * 31 + 18;
   assert.ok(simulateRothermel(withTrees)[at] > 2 * simulateRothermel(without)[at]);
-  assert.deepEqual(simulateRothermel(job('argus', stands)), simulateRothermel(job('argus')), 'the published factors already count the trees');
+  const argus = job('argus', stands), noCrowns = simulateRothermel({ ...argus, crown: null });
+  assert.deepEqual(noCrowns, simulateRothermel(job('argus')), 'the published wind factors already count the trees');
+  assert.ok(simulateRothermel(argus).every((t, i) => t <= noCrowns[i]), 'crowns never slow a fire down');
+  assert.deepEqual([argus.crown.standOf[30], argus.crown.stands[argus.crown.standOf[0] - 1].canopyDensity], [0, 0.073]);
+  assert.equal(without.crown, null);
+  assert.throws(() => mapped({ ...land, stands }, { choices: loadChoices(files(), scenarios()) }), /FM10/);
   assert.throws(() => job('reference', []), /no typical stand/);
 });
 
@@ -257,6 +253,26 @@ test('job: weather without the rain or cloud it needs is refused with its own co
   assert.throws(() => fromWeather({ place: undefined }), /place/);
   assert.throws(() => fromWeather({}, { live: 'L9' }), /live/);
   assert.throws(() => loadChoices(files(), scenarios(), { format: 'other' }));
+});
+
+test('own wind: 0 to 150 km/h and a direction, held for the whole run in both modes; anything else is refused', () => {
+  assert.deepEqual(ownWind({ speed: '42,5', from: '337.5' }), { speed: 42.5, from: 337.5 });
+  assert.deepEqual(ownWind({ speed: 0, from: 0 }), { speed: 0, from: 0 });
+  for (const v of ['', ' ', '-1', '151', 'x', null, undefined, NaN, Infinity]) assert.equal(ownWind({ speed: v, from: 0 }), null, String(v));
+  for (const v of ['', '360', '-1', 'N', null, undefined]) assert.equal(ownWind({ speed: 10, from: v }), null, String(v));
+  for (const v of [null, undefined, 40]) assert.equal(ownWind(v), null);
+  assert.deepEqual([0, 11, 12, 180, 349, 359].map(nearestPoint), [0, 0, 22.5, 180, 0, 0]);
+  for (const mode of ['reference', 'argus']) {
+    const job = (wind) => buildJob({ choice: { ...choice, mode, wind }, choices, grid, terrain, weather, startIndex: 0 });
+    const own = job({ speed: 40, from: 270 }), forecast = job(null);
+    assert.deepEqual(own.weather, { wind10Kmh: Array(choice.hours).fill(40), windFromDeg: Array(choice.hours).fill(270), own: true });
+    assert.equal(forecast.weather.own, false);
+    assert.deepEqual(forecast.weather.wind10Kmh, weather.speed.slice(0, choice.hours));
+    assert.deepEqual(own.moisture, forecast.moisture, 'the moisture does not depend on it');
+    const T = simulateRothermel(own);
+    assert.ok(T[15 * 31 + 17] < T[15 * 31 + 13], 'runs east with a west wind');
+    assert.throws(() => job({ speed: 200, from: 0 }), /0 to 150/);
+  }
 });
 
 test('own dead fuel moisture: three values from 1 to 60 %, a decimal comma is read, anything else is refused', () => {
