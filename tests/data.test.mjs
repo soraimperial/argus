@@ -147,4 +147,5 @@ test('stands check rejects bad files', () => {
   assert.match(bad((x) => { x.stands[0].height = '6.5'; }), /height must be a number/);
   assert.match(bad((x) => { x.stands[0].crownBase = 9; }), /below height/);
   assert.match(bad((x) => { x.stands[0].extra = 1; }), /unknown field/);
+  for (const wrong of [[0.2], [0.2, 9], ['0.2', 1.2], 0.2, null]) assert.match(bad((x) => { x.stands[0].crownBaseFromHeight = wrong; }), /crownBaseFromHeight must be/);
 });

@@ -154,7 +154,7 @@ export function checkCrosswalk(x, fuelCodes) {
 }
 
 const STANDS_KEYS = ['format', 'version', 'name', 'source', 'licence', 'units', 'stands'];
-const STAND_KEYS = ['code', 'group', 'conifer', 'plots', 'height', 'diameter', 'trees', 'crownBase', 'cover', 'crownDensity', 'canopyDensity', 'coefficients', 'basis'];
+const STAND_KEYS = ['code', 'group', 'conifer', 'plots', 'height', 'diameter', 'trees', 'crownBase', 'cover', 'crownDensity', 'canopyDensity', 'coefficients', 'crownBaseFromHeight', 'basis'];
 const STAND_UNITS = { height: 'm', diameter: 'cm', trees: '1/ha', crownBase: 'm', cover: '%', crownDensity: 'kg/m3', canopyDensity: 'kg/m3' };
 
 /** Typical forest stands: exactly one for each forest class of a crosswalk. classes: those of an already checked crosswalk. */
@@ -181,6 +181,9 @@ export function checkStands(x, classes) {
     between('cover', 1, 100);
     between('canopyDensity', 0.001, 2);
     need(s.crownBase < s.height, `${at}: crownBase must be below height`);
+    const power = s.crownBaseFromHeight;
+    need(power === undefined || (Array.isArray(power) && power.length === 2 && power.every((v) => typeof v === 'number') && power[0] >= 0.01 && power[0] <= 0.5 && power[1] >= 0.5 && power[1] <= 1.3),
+      `${at}: crownBaseFromHeight must be two numbers, from 0.01 to 0.5 and from 0.5 to 1.3`);
   });
   for (const code of missing) problems.push(`forest class ${code} has no stand`);
   return problems;

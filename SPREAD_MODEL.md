@@ -558,6 +558,79 @@ inventories also hold open stands.
 - **Carob.** The values of holm oak are used: 6.3 m, crown base 1.6 m, cover 33% and 0.027 kg/m³. In a carob plantation in southern Spain the mean height was
   4.3 m and a tree held 5.35 kg of leaves (Palacios-Rodríguez et al. 2022). At its planting density of 330 trees per hectare this is 0.18 kg/m² of leaves, against 0.13 in the holm oak stand. No crown size was reported.
 
+**Stands from a measured height and cover (experimental).** No simulation uses this part yet. Where the height $h$ (m) and the crown cover
+$C$ (%) of a place are measured, the forest class gives the species and its coefficients, and
+
+$$H_b = h \left(1 - \frac{1}{1 + a_0 e^{-a_1 D}}\right) \qquad \rho = \bar{\rho} \, \frac{C}{\bar{C}}$$
+
+where $\bar{\rho}$ and $\bar{C}$ are the canopy layer density and the cover of the typical stand. The ratio $\bar{\rho}/\bar{C}$ is the density of a
+single crown, which is assumed not to change with cover. $D$ keeps the value of the typical stand, since the number of trees is not
+measured. Maritime pine has its own equation, given below. For carob and acacia $H_b$ keeps its share of the height. At the height and cover of the typical stand both equations return
+the values of the table above, except the crown base of maritime pine (4.1 m against 3.6 m). Code: `site/js/canopy.js`.
+
+For maritime pine the crown base is that of Gómez-Vázquez et al. (2012, Table 5), $H_b = 0.2037\,h^{1.243}$
+($R^2$ 0.890), fitted to the means of stands with mean heights of 4.7 to 18.9 m in north-western Spain. Its crown base is the lowest height at which needles and fine twigs, dead
+twigs included, reach 0.037 kg/m³.
+
+| Pine height (m) | $H_b$, Nunes et al. (m) | $H_b$, Gómez-Vázquez et al. (m) |
+|---|---|---|
+| 5 | 1.6 | 1.5 |
+| 10 | 3.3 | 3.6 |
+| 15 | 4.9 | 5.9 |
+| 18.9 | 6.2 | 7.9 |
+
+The two agree within 0.3 m up to 10 m. In taller stands Nunes et al. give lower crowns, which catch fire more easily.
+The equation of Gómez-Vázquez et al. describes whole stands, as Argus does; that of Nunes et al. describes single trees, so the two $R^2$ are not
+comparable. Its use in the drier interior of Portugal was not tested.
+
+For eucalypt the crown base was compared with the mean heights and crown bases measured in seven sets of trials and plots of *Eucalyptus
+globulus* in Portugal (Soares and Tomé 2001, Table I).
+
+| Mean age (years) | Mean height (m) | $H_b$ measured (m) | $H_b$ calculated (m) |
+|---|---|---|---|
+| 2.8 | 7.8 | 2.6 | 2.9 |
+| 4.6 | 9.4 | 3.9 | 3.5 |
+| 3.1 | 11.0 | 3.4 | 4.0 |
+| 5.3 | 13.3 | 3.9 | 4.9 |
+| 6.1 | 16.8 | 10.5 | 6.2 |
+| 7.3 | 17.6 | 6.6 | 6.5 |
+| 17.9 | 23.6 | 17.7 | 8.7 |
+
+Up to 13 m the difference is at most 1 m. In taller trees the crown can start much higher than calculated: in the oldest trial at twice the
+height. The equation of the same authors for the crown ratio ($R^2$ 0.77) is not used, since it needs the age of the stand, the trunk
+diameter and the number of trees, which are not mapped.
+
+**Structure of the stands in seven sample areas.** Tree height and cover were measured from the 2 m surface and terrain models of the national LiDAR survey
+(DGT, flown in April to July 2024), in cells of 25 m: cover is the share of the cell with a surface more than 2 m above the ground, height the 95th percentile. One
+area of about 140 km² was taken in each NUTS II region, 1006 km² in all. The class of COS2025 gives the species, and cells at the edge of a COS polygon were left out.
+Stands are open under 50% cover and low under 8 m; under 10% cover or 2 m a cell counts as without trees. These limits were chosen for this work; with them, the mean cover
+and height of the four types of maritime pine are 24% and 5.0 m, 36% and 11.6 m, 70% and 6.3 m, 85% and 15.5 m, against 22% and 5.8 m, 44% and
+10.4 m, 60% and 6.0 m, 84% and 9.8 m in the forest types of Fernandes (2009, Table III, all species).
+
+| Species | Area | Measured (ha) | No trees (%) | Open, low (%) | Open, tall (%) | Closed, low (%) | Closed, tall (%) |
+|---|---|---|---|---|---|---|---|
+| Maritime pine | Norte | 745 | 2 | 7 | 7 | 8 | 77 |
+| Maritime pine | Centro (Lousã) | 3,082 | 10 | 9 | 10 | 5 | 65 |
+| Maritime pine | Oeste e Vale do Tejo | 646 | 18 | 41 | 19 | 4 | 17 |
+| Maritime pine | Grande Lisboa | 963 | 3 | 9 | 5 | 5 | 77 |
+| Maritime pine | Península de Setúbal | 1,550 | 44 | 36 | 6 | 4 | 9 |
+| Maritime pine | Alentejo | 1,512 | 35 | 51 | 5 | 6 | 3 |
+| Maritime pine | Algarve | 424 | 26 | 25 | 6 | 14 | 30 |
+| Eucalypt | Norte | 709 | 2 | 2 | 3 | 3 | 90 |
+| Eucalypt | Centro (Lousã) | 1,181 | 7 | 8 | 4 | 8 | 72 |
+| Eucalypt | Oeste e Vale do Tejo | 1,637 | 8 | 15 | 5 | 16 | 56 |
+| Eucalypt | Grande Lisboa | 347 | 13 | 9 | 3 | 7 | 69 |
+| Eucalypt | Península de Setúbal | 109 | 42 | 38 | 1 | 14 | 5 |
+| Eucalypt | Alentejo | 1,183 | 24 | 58 | 2 | 13 | 3 |
+| Eucalypt | Algarve | 943 | 13 | 24 | 2 | 25 | 35 |
+| Cork oak | Oeste e Vale do Tejo | 983 | 9 | 46 | 15 | 8 | 21 |
+| Cork oak | Península de Setúbal | 792 | 6 | 43 | 3 | 33 | 15 |
+| Cork oak | Alentejo | 1,926 | 15 | 52 | 3 | 22 | 8 |
+| Cork oak | Algarve | 1,602 | 19 | 39 | 2 | 29 | 11 |
+
+Closed, tall stands dominate in the north, in the centre and around Lisbon, open and low ones in the Alentejo, and a large part of the land mapped as pine has no trees in
+the Península de Setúbal (44%) and the Alentejo (35%). Each row describes one sample area, not its whole region.
+
 **Check of the wind reduction.** Fernandes (2009, Tables I and III) calculated the wind factors of Portuguese forest types by the method of FARSITE. The table compares them with the
 factors that the stands above give.
 
@@ -578,7 +651,7 @@ The typical stands fall inside the range of each type. The range itself shows wh
 - $H_b$ is the height at which the crown of a tree starts. Shrubs, ladder fuels and dead branches below it are not included.
 - Stands of the same height and tree density can have very different crown lengths: the crown length equation fits weakly for
   maritime pine ($R^2$ 0.377) and eucalypt (0.258).
-- Carob (5.1.1.5) and acacia (5.1.1.7) have no stand: the source names no group for them.
+- The source names no group for carob (5.1.1.5) and acacia (5.1.1.7); their stands are estimates.
 - Agroforestry and silvopastoral land (4.x) has no stand either, since its trees are scattered.
 - The European maps of canopy fuel (Kutchartt et al. 2025) were examined and not used: their crown base equations cover
   neither maritime pine nor eucalypt, and their error in crown base height was 3.9 m over 804 plots, 411 of them in Portugal.
@@ -2613,6 +2686,8 @@ original reports (section 1.4).
   Research Station.
 - Copernicus DEM GLO-30. © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018,
   provided under COPERNICUS by the European Union and ESA. https://doi.org/10.5270/ESA-c5d3d65
+- DGT. 2024. Modelo Digital do Terreno and Modelo Digital de Superfície, 2 m, national LiDAR survey. Direção-Geral do Território, Centro de Dados.
+  https://cdd.dgterritorio.gov.pt (CC BY 4.0)
 - Horn, B.K.P. 1981. Hill shading and the reflectance map. *Proceedings of the IEEE* 69(1): 14–47.
 - Hung, W.-T.; Campbell, P.C.; Moon, Z.; Saylor, R.; Kochendorfer, J.; Lee, T.R.; Massman, W. 2024.
   Evaluation of an in-canopy wind and wind adjustment factor model for wildfire spread applications
@@ -2670,6 +2745,8 @@ original reports (section 1.4).
 - Scott, J.H.; Reinhardt, E.D. 2001. *Assessing crown fire potential by linking models of surface and
   crown fire behavior.* Res. Pap. RMRS-RP-29. Fort Collins, CO: USDA Forest Service, Rocky Mountain
   Research Station. 59 p.
+- Soares, P.; Tomé, M. 2001. A tree crown ratio prediction equation for eucalypt plantations. *Annals of Forest Science* 58:
+  193–202.
 - Van Wagner, C.E.; Pickett, T.L. 1985. *Equations and FORTRAN program for the Canadian Forest Fire
   Weather Index System.* Forestry Technical Report 33. Canadian Forestry Service.
 - Viegas, D.X.; Alves, D.; Almeida, M.; Ribeiro, L.M.; Viegas, M.T.; Rodrigues, T. 2024. *Field measurements of

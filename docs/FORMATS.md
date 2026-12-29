@@ -79,12 +79,13 @@ One typical forest stand per class of the land cover crosswalk (`SPREAD_MODEL.md
 any problem is refused as a whole. Reference mode reads `cover` and `height` for the wind under the trees; both modes read `height`, `crownBase`, `canopyDensity` and `conifer` for fire in the crowns. Fields:
 - `format` `"argus-stands"`, `version` 1, `name`, `source`, `licence`.
 - `units`: exactly `{"height":"m","diameter":"cm","trees":"1/ha","crownBase":"m","cover":"%","crownDensity":"kg/m3","canopyDensity":"kg/m3"}`.
-- `stands`: list of `{code, group, conifer, plots, height, diameter, trees, crownBase, cover, crownDensity, canopyDensity, coefficients, basis}`.
+- `stands`: list of `{code, group, conifer, plots, height, diameter, trees, crownBase, cover, crownDensity, canopyDensity, coefficients, crownBaseFromHeight, basis}`.
   Every forest class has exactly one. `code`, `group`, `conifer`, `height`, `crownBase`, `cover` and `canopyDensity` are required. `basis` says where
   the values come from when they are not a mean stand of the source.
   `code` is a class of the crosswalk with `trees` `forest`. `group` is the species group of the source. `crownDensity` is
   the bulk density of one crown, `canopyDensity` that of the whole canopy layer, gaps included. `coefficients` holds
   `length` `[a0, a1]`, `width` `[b0, b1, b2]` and `leaves` `[c0, c1]`.
+  `crownBaseFromHeight` (optional) is `[a, b]`: crown base = a × height^b, used instead of `length` where the height is measured.
 
 ## Fire danger classes by FWI: `regions/<id>/fwi-classes.json`
 Turns a Fire Weather Index value into the danger class of an agency. Checked by `checkFwiClasses`; a file with any
