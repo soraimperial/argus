@@ -8,7 +8,7 @@ Squares with nothing in them are not written. The mark comes from the contents: 
 never read an old square with a new index.
 
 One number stands for the land cover class, the fuel model and the step of build.py that chose it. There is room for 255. When
-there are more, the rarest take the step of the most common cells with the same class and fuel: the fuel never changes.
+there are more, the rarest take the step of the most common cells with the same class and fuel, bare or not alike: the fuel and the trees never change.
 
 Run from the repository folder with the Python that has GDAL and numpy (conda environment gis_env):
     python tools/fuel-map/tiles.py 2027-01-01 sources/fuel-map/tiles
@@ -57,6 +57,10 @@ def strip(layers, top, rows):
     return joined(*(ds.ReadAsArray(0, top, ds.RasterXSize, height) for ds in layers))
 
 
+def bare(kind):
+    return build.is_bare(kind // STEPS // 256, kind % STEPS)
+
+
 def number_kinds(total, most=MOST):
     """The kinds kept, in order (the first is number 1), and the number of every kind."""
     kept = dict(total)
@@ -64,7 +68,7 @@ def number_kinds(total, most=MOST):
     for kind in sorted(total, key=lambda k: (total[k], k)):
         if len(kept) <= most:
             break
-        same = [k for k in kept if k != kind and k // STEPS == kind // STEPS]
+        same = [k for k in kept if k != kind and k // STEPS == kind // STEPS and bare(k) == bare(kind)]
         if same:
             moved[kind] = max(same, key=lambda k: (total[k], k))
             del kept[kind]
@@ -81,9 +85,11 @@ def number_kinds(total, most=MOST):
 
 
 def value(kind):
-    """What a number means: the class as in the crosswalk file, the model number (null = does not burn) and the step."""
+    """What a number means: the class as in the crosswalk file, the model number (null = does not burn), the step, and bare
+    where the class is forest but the trees burnt and are not back."""
     cover, fuel, step = kind // STEPS // 256, kind // STEPS % 256, kind % STEPS
-    return {'cover': '.'.join(str(cover)), 'fuel': None if fuel == build.NO_FUEL else fuel, 'step': step}
+    meaning = {'cover': '.'.join(str(cover)), 'fuel': None if fuel == build.NO_FUEL else fuel, 'step': step}
+    return {**meaning, 'bare': True} if build.is_bare(cover, step) else meaning
 
 
 def png(array):

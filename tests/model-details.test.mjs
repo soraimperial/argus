@@ -15,6 +15,13 @@ test('Reference mode lists its methods and no changes; Argus mode lists the chan
   assert.ok(ref.used.some((u) => u.id === 'crown_reference') && !arg.used.some((u) => u.id === 'crown_reference'));
 });
 
+test('the fuel comes from land cover alone or from the fuel map, in both modes', () => {
+  for (const mode of ['reference', 'argus']) {
+    const ids = (fromMap) => modelDetails(mode, true, false, true, fromMap).used.map((i) => i.id).filter((i) => i.startsWith('fuel_'));
+    assert.deepEqual([ids(true), ids(false)], [['fuel_map'], ['fuel_cover']]);
+  }
+});
+
 test('an unknown mode is refused', () => {
   for (const m of ['Reference', '', undefined, null, 5]) assert.throws(() => modelDetails(m), RangeError, String(m));
 });

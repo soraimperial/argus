@@ -97,6 +97,14 @@ class FireAge(unittest.TestCase):
 
 
 class BurntFarmland(unittest.TestCase):
+    def test_young_burnt_pine_is_marked_in_argus_only(self):
+        for since, step in ((5, 4), (6, build.STEP_YOUNG_PINE), (9, build.STEP_YOUNG_PINE), (10, 7), (30, 7)):
+            self.assertEqual(run(build.MARITIME, since=since, interval=8)[1], step)
+        self.assertEqual(run(build.MARITIME, since=7), (233, build.STEP_YOUNG_PINE))
+        self.assertEqual(run(build.MARITIME, since=7, signs=None), (233, 7))
+        for cover in (build.STONE, 5123, build.EUCALYPT, 5111):
+            self.assertNotEqual(run(cover, since=7)[1], build.STEP_YOUNG_PINE)
+
     def test_low_grass_again_after_one_year(self):
         for cover in (2111, 2211, 2231, 2311, 3111, 3121):
             self.assertEqual(run(cover, since=1), (build.NO_FUEL, 4))

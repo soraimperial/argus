@@ -73,6 +73,9 @@ CORK_HOLM, EUCALYPT, MARITIME, STONE, SHRUB = (5111, 5112), 5116, 5121, 5122, 61
 OAK_PASTURE, CROPS = (4211, 4212), 2111
 FARMLAND = (2000, 4000)  # crops, vines, orchards, olives and pasture (COS classes 2 and 3)
 LOW_GRASS = 232
+CONIFERS = (5120, 5130)  # COS classes 5.1.2
+STEP_YOUNG_PINE = 70  # step 7 where the last fire was less than BARE_YEARS ago (Argus)
+BARE_YEARS = 10  # whole years after a fire during which conifers have almost no tree cover
 
 
 def grid(cell):
@@ -364,10 +367,17 @@ def fumod(cover, trees, irrigated, shrubs, since, interval, table, signs=None):
     put((cover == EUCALYPT) & (since >= 3) & (since <= 5), 233, 6)
     pine = cover == MARITIME
     put(pine & (since >= 6), 233, 7)
+    if signs is not None:
+        step[pine & (since >= 6) & (since < BARE_YEARS)] = STEP_YOUNG_PINE
     put(pine & (since >= 10) & (since <= 20) & (interval > 12), 4, 7)
     fuel[(shrubs == 2) & (fuel == 233)] = 236
     fuel[(shrubs == 2) & (fuel == 234)] = 237
     return fuel, step
+
+
+def is_bare(cover, step):
+    """Forest of the land cover map whose trees burnt and are not back: conifers up to 5 years after a fire (step 4), maritime pine up to 9."""
+    return (CONIFERS[0] <= cover < CONIFERS[1] and step == 4) or step == STEP_YOUNG_PINE
 
 
 def make_map(cell, year):

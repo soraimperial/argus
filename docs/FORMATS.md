@@ -16,7 +16,7 @@ Where a pack applies and what it switches on. Portugal is a pack under `world`; 
 | `defaultLanguage` | `en` or `pt` |
 | `features` | On/off switches: layers, simulator, inspector, risk, statistics, early_warning, news, cameras, radio |
 | `layers` | Ids from any `layers.json` |
-| `fuel` | `null` or `{ "crosswalk": "file.json" }`, a land cover crosswalk in the same folder; optional `"stands": "file.json"`, its typical forest stands |
+| `fuel` | `null` or `{ "crosswalk": "file.json" }`, a land cover crosswalk in the same folder; optional `"stands": "file.json"`, its typical forest stands; optional `"map": "folder/"`, a fuel map (see below), an https address or a folder relative to the region file |
 | `fwiClasses` | Optional file name in the same folder: fire danger classes by FWI (see below). Without it the page shows no FWI table |
 | `calibration` | `null` or a calibration file in the same folder |
 
@@ -121,6 +121,23 @@ simplified (about 500 m for Portugal and Spain, 2 km elsewhere).
 A crosswalk class may carry `"irrigable": true` (only a class that burns): the class mixes irrigated and rainfed land.
 A region may name a layer in its `fuel` entry, `"irrigated": "<layer id>"`: a WMS layer of a GeoServer whose
 `params.filter` (CQL) leaves only irrigated land drawn. Cells of an irrigable class under a drawn pixel do not burn.
+
+## Fuel map (optional)
+
+A folder named by `fuel.map` in `region.json`, made by `tools/fuel-map/tiles.py` and read by `site/js/fuel-map.js`. Where it can be read, every
+cell of a run takes its fuel from it; otherwise from the land cover crosswalk, and the page says so.
+
+`index.json` is checked by `checkFuelMap`; a file with any problem is refused whole:
+
+- `format` `"argus-fuel-map"`, `version` 1; `date`: the land as it was on that day; `lastFireYear`: burnt areas are known until the end of that year.
+- `crs` `"EPSG:32629"`; `west`, `north`: corner in metres; `cell`: metres; `width`, `height`: cells of the whole map; `side`: cells on each side of a square.
+- `folder`: where the squares are. It changes with the contents, so that squares and index always belong together.
+- `values`: what each number means, `{cover, fuel, step, bare}`: a class code of the crosswalk, a model number (`null` = does not burn) and the step of
+  `SPREAD_MODEL.md` section 2.7.1 that decided it (111 = step 11 from height maps, 112 = step 11 from the yearly land cover map, 70 = step 7 less than 10 years after the fire). `bare`: `true` where the class
+  is forest but its trees burnt and are not back; otherwise absent. The first is `null`: outside the map.
+- `files`: names of the squares that exist, `row-column` from the north-west. A square that is not listed is empty.
+
+Each square is `<folder>/<row>-<column>.png`: grey, 8 bits, one pixel per cell, the position in `values`.
 
 ## Permanent heat sources: `regions/<id>/static-sites.json` (optional)
 

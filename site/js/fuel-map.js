@@ -1,8 +1,9 @@
 // Fuel model of each grid cell, read from the national fuel map: squares of 512 x 512 cells of 25 m, each cell one grey number
 // that stands for a land cover class, a fuel model and the step that chose it (made by tools/fuel-map/tiles.py).
 // The map is in UTM; the grid of a run is in longitude and latitude, so every place is converted before it is looked up.
-import { fetchPicture, pixelsPerCell } from './landcover.js';
-import { NetError } from './net.js';
+import { withIrrigated } from './irrigation.js';
+import { fetchPicture, gridLandcover, pixelsPerCell } from './landcover.js';
+import { fetchJson, NetError } from './net.js';
 import { readPicture } from './picture-reader.js';
 
 export const AT_ONCE = 6; // squares asked for at the same time
@@ -31,7 +32,8 @@ export function checkFuelMap(x, coverCodes, fuelNumbers) {
     if (!v || !covers.has(v.cover)) invalid(`value ${i} has an unknown land cover class`);
     if (v.fuel !== null && !fuels.has(v.fuel)) invalid(`value ${i} has an unknown fuel model`);
     if (!whole(v.step, 1, 255)) invalid(`value ${i} has no valid step`);
-    return Object.freeze({ cover: v.cover, fuel: v.fuel, step: v.step });
+    if (v.bare !== undefined && v.bare !== true) invalid(`value ${i} has no valid mark for burnt trees`);
+    return Object.freeze({ cover: v.cover, fuel: v.fuel, step: v.step, bare: v.bare === true });
   });
   const rows = Math.ceil(x.height / x.side), columns = Math.ceil(x.width / x.side);
   if (!Array.isArray(x.files) || !x.files.length || x.files.length > MAX_SQUARES) invalid('the list of squares is not valid');
@@ -160,4 +162,64 @@ export async function gridFuelMap({ base, map, corners, nx, ny, cs, signal, time
   for (let i = 0; i < points.length; i++) { const s = read.get(square[i]); if (s) points[i] = s[inside[i]]; }
   const value = commonValues(points, nx, ny, n, map.values);
   return { value, outside: value.reduce((sum, v) => sum + (v === 0 ? 1 : 0), 0) };
+}
+
+const IRRIGATED = 2, LOW_GRASS = 232; // step of tools/fuel-map/build.py; number of the low grass model
+// Steps that say more than the land cover does. Burnt land by its age in whole years; shrubs under oaks seen in height maps or inferred.
+const REASONS = Object.freeze({ 3: 'open', 4: 'burnt_1_5', 5: 'burnt_1_10', 6: 'burnt_2_5', 7: 'burnt_10', 70: 'burnt_6_9', 111: 'shrubs_seen', 112: 'shrubs_likely' });
+
+/** Why a cell has its fuel, as the end of a text key, or null where the land cover alone decided. */
+export function reasonOf({ fuel, step }) {
+  if (fuel === null) return step === 4 || step === 5 ? 'burnt_0' : null;
+  if (fuel === LOW_GRASS && step === 111) return 'grass_seen';
+  if (fuel === LOW_GRASS && step === 112) return 'grass_likely';
+  return REASONS[step] ?? null;
+}
+
+/**
+ * The values of the map as a list of land cover classes, position v - 1 for value v: the class of the crosswalk with the fuel
+ * of the map in place of its own, and without trees where they burnt and are not back. codes: Map from model number to model code.
+ */
+export function classesOfMap(map, classes, codes) {
+  const byCode = new Map(classes.map((c) => [c.code, c]));
+  return map.values.slice(1).map((v) => {
+    const { code, name, trees } = byCode.get(v.cover);
+    return { code, name, trees: v.bare ? 'none' : trees ?? 'none', fuel: v.fuel === null ? null : codes.get(v.fuel), reason: reasonOf(v), ...(v.step === IRRIGATED && { irrigated: true }) };
+  });
+}
+
+/**
+ * Reads the index of the fuel map in a folder: { base, map, classes }, for gridFuel. classes: those of the checked crosswalk; codes: Map from the
+ * number of every fuel model the page has to its code.
+ */
+export async function loadFuelMap(base, classes, codes, { fetchImpl, timeoutMs = 10000 } = {}) {
+  const map = checkFuelMap(await fetchJson(new URL('index.json', base).href, { timeoutMs, fetchImpl }), classes.map((c) => c.code), codes.keys());
+  return { base, map, classes: classesOfMap(map, classes, codes) };
+}
+
+/**
+ * Class and fuel of every cell of a grid: { cls, classes, from }, cls[i] a position in classes or -1 where there is no map.
+ * from: 'map', or 'cover' where the region has no fuel map or it cannot be read: then the fuel comes from land cover alone,
+ * and mapFailed says that a map was expected. getMap: null, or gives what loadFuelMap returns. land: options of gridLandcover.
+ */
+export async function gridFuel({ getMap, land, corners, nx, ny, cs, signal, timeoutMs, fetchImpl, readFile }) {
+  const grid = { corners, nx, ny, cs, signal, ...(timeoutMs && { timeoutMs }), ...(fetchImpl && { fetchImpl }) };
+  if (getMap) {
+    try {
+      const { base, map, classes } = await getMap();
+      const { value } = await gridFuelMap({ base, map, ...grid, ...(readFile && { readFile }) });
+      return { cls: Int16Array.from(value, (v) => v - 1), classes, from: 'map', date: map.date, lastFireYear: map.lastFireYear };
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      console.warn('Fuel map not available:', err);
+    }
+  }
+  const cover = await gridLandcover({ ...land, ...grid });
+  return { ...cover, classes: withIrrigated(land.crosswalk.classes).classes, from: 'cover', mapFailed: Boolean(getMap) };
+}
+
+/** The position in classes of the same ground as start, a class of an earlier reading: the very same, else one with its land cover that burns; -1 if none. */
+export function sameGround(start, classes) {
+  const same = classes.indexOf(start);
+  return same >= 0 ? same : classes.findIndex((c) => c.code === start.code && c.fuel !== null);
 }

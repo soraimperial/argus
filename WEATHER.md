@@ -145,7 +145,7 @@ model is downloaded, and its codes counted from the season start, only when its 
 tab is drawn as soon as any part of it arrives (rural fire danger, HDW, air quality, IPMA's values or a model's FWI) and
 drawn again as each further part comes; the line under the charts names the models still loading or not answering.
 
-**Downloads.** The first visit to a square of 0.1° needs the hourly weather since the season start, from the Historical
+**Downloads.** The first visit to a square of 0.1° needs the hourly weather since 1 January of the year before (SPREAD_MODEL.md, 4.6), from the Historical
 Forecast API. The free service processes one request at a time for each internet address, keeps at most five, waiting
 ones included, and refuses more with status 429 ("Too many concurrent requests"); a request given up by the browser keeps
 its place until the server has answered it (Open-Meteo, *API rate limiting*, and the source code of its queue). The
@@ -362,8 +362,8 @@ difference), not at 12 UTC. Table 4.4-4 and Figure 4.4-7 give the pooled bias at
    for GFS (+1.2 to +6.1). IPMA's daily value therefore resembles an afternoon value, but its hour of validity has not
    been confirmed.
 
-**4.4.6 Limitations.** One year, six places and one start date (1 January). At the start of the year the DC differs
-because Argus starts at 15 while IPMA carries its own value from 2025 (Évora, 15 January: 159 against 15 to 20); the
+**4.4.6 Limitations.** One year, six places and one start date (1 January 2026; the page has since moved its start one year back). At the start of the year the DC differs
+because this comparison starts at 15 while IPMA carries its own value from 2025 (Évora, 15 January: 159 against 15 to 20); the
 difference disappears after the wet late winter. Neither series was compared with observed fuel moisture or gauge
 rain, so a model that appears wrong may be right. IPMA gives no value at some pixels (the centres of Lisbon and Porto),
 which were not tested. The comparison was run on 23 and 24 December 2026 and reproduces with the scripts in

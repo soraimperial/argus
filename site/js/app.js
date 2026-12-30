@@ -19,8 +19,7 @@ import { gridAround } from './geo.js';
 import { firstArea, gridOf, grownArea, coarserArea } from './area.js';
 import { zoomFor, MAX_ZOOM } from './elevation.js';
 import { gridElevation } from './elevation-load.js';
-import { gridLandcover } from './landcover.js';
-import { withIrrigated } from './irrigation.js';
+import { gridFuel, loadFuelMap, sameGround } from './fuel-map.js';
 import { checkCrosswalk, checkCountries, checkFwiClasses, checkStands } from './validate.js';
 import { askFireWeather } from './fwi-history.js';
 import { LIVE_FROM_WEATHER, LIVE_BASE, OWN_LIVE, ownLive, droughtCodeAt } from './live-moisture.js';
@@ -35,7 +34,7 @@ import { fwiOfRun } from './fwi-class.js';
 import { MAP_LAYERS, layerPicture, fillKey, drawContours, drawPaths, fireThumbnail, PATH_COLOUR, drawEdges, FIRE_LAYERS } from './mapview.js';
 import { COMPARED, MODE_COLOURS, BOTH_COLOUR, groundPixels, boundsOfBoth, joinNotes } from './compare.js';
 import { modeMark, renderCompareBox, renderComparison } from './compare-view.js';
-import { loadChoices, buildJob, heightPlaces, ownDead, OWN_DEAD, ownWind, OWN_WIND, nearestPoint, FROM_WEATHER, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
+import { loadChoices, codesByNumber, buildJob, heightPlaces, ownDead, OWN_DEAD, ownWind, OWN_WIND, nearestPoint, FROM_WEATHER, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
 import { renderResults, CLASS_COLOURS } from './results.js';
 import { fetchJson } from './net.js';
 import { createBuildingBox } from './building-box.js';
@@ -102,7 +101,7 @@ const state = {
   pictureDate: daysAgo(NEWEST_DAYS_BACK), pictureNote: '', pictureCtrl: null, overlays: new Map(), mapReady: false, // overlays: layer id -> layer, of those laid over the basemap
   run: null, // { start, hours } of the last run at this point: the weather table then shows those hours
   fwiClasses: null, fwi: null, // fwiClasses: the region's checked class file; fwi: { result, status, run } of the shown run
-  land: null, cover: null, // land: { url, crosswalk, classes, irrigated, stands }; cover: what is at the clicked point
+  land: null, cover: null, // land: { url, crosswalk, irrigated, stands, getMap }; cover: what is at the clicked point
 };
 
 /** boxed: a red warning box, for a fire that cannot start where the point is. */
@@ -1224,7 +1223,8 @@ function coverText() {
   if (!c) return '';
   if (typeof c === 'string') return state.t('point.cover_' + c);
   if (c.irrigated) return state.t('point.cover_irrigated', { name: c.name });
-  return c.fuel === null ? state.t('point.cover_no_fuel', { name: c.name }) : state.t('point.cover', { name: c.name, fuel: c.fuel });
+  const text = c.fuel === null ? state.t('point.cover_no_fuel', { name: c.name }) : state.t('point.cover', { name: c.name, fuel: c.fuel });
+  return c.reason ? `${text} (${state.t('point.why_' + c.reason)})` : text;
 }
 
 /** Land cover where a fire started at the clicked point would begin: a class, 'outside' or 'error'. */
@@ -1234,9 +1234,9 @@ async function showCover(lon, lat, signal) {
   let cover;
   try {
     const { corners } = gridAround(lon, lat, AROUND, AROUND, cs);
-    const { cls } = await gridLandcover({ ...state.land, corners, nx: AROUND, ny: AROUND, cs, signal });
+    const { cls, classes } = await gridFuel({ getMap: state.land.getMap, land: state.land, corners, nx: AROUND, ny: AROUND, cs, signal });
     const k = cls[(cls.length - 1) / 2];
-    cover = k < 0 ? 'outside' : state.land.classes[k];
+    cover = k < 0 ? 'outside' : classes[k];
   } catch (err) {
     if (signal.aborted) return;
     console.warn(err);
@@ -1509,7 +1509,7 @@ async function simulateArea(plan, area) {
     [terrain, land] = await Promise.all([
       gridElevation({ template: state.terrain.url, corners: grid.corners, nx, ny, z: zoomFor(cs, point.lat), cache: state.tiles, signal })
         .catch(failed('sim.terrain_error')),
-      gridLandcover({ ...state.land, corners: grid.corners, nx, ny, cs, signal, ...(plan.grown && { timeoutMs: LARGE_MAP_MS }) }).catch(failed('sim.landcover_error')),
+      gridFuel({ getMap: state.land.getMap, land: state.land, corners: grid.corners, nx, ny, cs, signal, ...(plan.grown && { timeoutMs: LARGE_MAP_MS }) }).catch(failed('sim.landcover_error')),
     ]);
   } catch (err) {
     if (job !== state.jobId) return; // cancelled
@@ -1527,9 +1527,9 @@ async function simulateArea(plan, area) {
     return;
   }
   // In larger cells the start could fall on ground that does not burn: it keeps the class of the first, finest area.
-  if (plan.startClass === undefined) plan.startClass = land.cls[centre];
-  else land.cls[centre] = plan.startClass;
-  const landcover = { cls: land.cls, classes: state.land.classes, group: REGION, stands: state.land.stands };
+  if (plan.startClass === undefined) plan.startClass = land.classes[land.cls[centre]] ?? null;
+  else if (plan.startClass) land.cls[centre] = sameGround(plan.startClass, land.classes);
+  const landcover = { cls: land.cls, classes: land.classes, group: REGION, stands: state.land.stands };
   const other = heightPlaces({ choice, choices: state.choices, grid: { nx, ny, centreCell: grid.centreCell, corners: grid.corners }, terrain, landcover, pointM: w.elevation });
   let heights = null;
   if (other.length) { // the fire's own point goes along, so that every place comes from the same run of the model
@@ -1560,7 +1560,7 @@ async function simulateArea(plan, area) {
     else setStatus(state.t('engine.error.INVALID_INPUT', { detail: err.message }), true);
     return;
   }
-  const run = { grid, rh: w.rh.slice(i0, i0 + hours), temp: w.temp.slice(i0, i0 + hours), hours, nx, ny, cs, start: w.time[i0], origin: point, noHeight: terrain.missing, noIrrigation: land.noIrrigation };
+  const run = { grid, rh: w.rh.slice(i0, i0 + hours), temp: w.temp.slice(i0, i0 + hours), hours, nx, ny, cs, start: w.time[i0], origin: point, noHeight: terrain.missing, noIrrigation: land.noIrrigation, fuelFrom: land.from, fuelMapFailed: land.mapFailed };
   state.pending = { plan, area, done: [], queue: jobs.map((args) => ({
     args: { ...args, budgetMs: BUDGET_MS, details: true },
     run: { ...run, mode: args.mode, heightsFailed: args.mode === 'argus' && other.length > 0 && !heights, moisture: args.moisture, moistureNotes: args.moistureNotes, liveNotes: args.liveNotes, wind: args.weather },
@@ -2037,7 +2037,10 @@ async function init() {
         stands = trees.stands;
       }
       const irrigated = wetLayer && { url: wetLayer.url, layer: wetLayer.params.layers, filter: wetLayer.params.filter };
-      state.land = { url: landLayer.url, crosswalk, classes: withIrrigated(crosswalk.classes).classes, irrigated, stands };
+      const { map } = state.region.fuel;
+      let known = null; // the index of the fuel map, asked for when first needed and again if that failed
+      const getMap = map === undefined ? null : async () => (known ??= await loadFuelMap(new URL(map, file).href, crosswalk.classes, codesByNumber(state.choices)));
+      state.land = { url: landLayer.url, crosswalk, irrigated, stands, getMap };
     }
   } catch (err) {
     console.error(err);

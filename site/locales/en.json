@@ -56,7 +56,18 @@
     "cover_no_fuel": "{name}, does not burn",
     "cover_outside": "no land cover map here",
     "cover_error": "land cover not available",
-    "cover_irrigated": "{name}, irrigated: does not burn"
+    "cover_irrigated": "{name}, irrigated: does not burn",
+    "why_open": "open stand",
+    "why_burnt_0": "burnt less than a year ago",
+    "why_burnt_1_5": "burnt 1 to 5 years ago",
+    "why_burnt_1_10": "burnt 1 to 10 years ago",
+    "why_burnt_2_5": "burnt 2 to 5 years ago",
+    "why_burnt_6_9": "burnt 6 to 9 years ago",
+    "why_burnt_10": "burnt 10 or more years ago",
+    "why_shrubs_seen": "shrubs under the trees, measured",
+    "why_shrubs_likely": "shrubs under the trees, estimated",
+    "why_grass_seen": "few shrubs under the trees, measured",
+    "why_grass_likely": "few shrubs under the trees, estimated"
   },
   "weather": {
     "hour": "Hour",
@@ -758,6 +769,8 @@
     "outside_country": "Why are you trying to set fire to {people}?",
     "outside_islands": "Location not yet subscribed to continental SGIFR. Guess we have to wait.",
     "outside_sea": "Why are you trying to set SpongeBob's house on fire?",
+    "fuel_map_failed": "The fuel map could not be loaded: fuels come from land cover alone, without burnt land or open stands.",
+    "fuel_map_failed_short": "fuels from land cover alone: map not loaded",
     "no_irrigation": "The irrigated areas could not be loaded, so irrigated fields burn.",
     "no_irrigation_short": "irrigated fields burn: map not loaded"
   },
@@ -1002,6 +1015,8 @@
     "used": "Methods used",
     "changes": "Changes from Reference mode",
     "source": "Source",
+    "item_fuel_cover": "Fuel: one fuel model for each land cover class. Burnt land and open stands are not known.",
+    "item_fuel_map": "Fuel: the national fuel map, 25 m. Land cover, corrected for open stands, burnt land and its age, and shrubs under oaks. Fires of the current year and felled trees are missing.",
     "item_spread": "Surface fire spread: Rothermel's equations with Albini's corrections.",
     "item_shape": "Fire shape: an ellipse whose length-to-breadth ratio comes from the wind, capped at 8.",
     "item_growth": "Fire growth: the fastest route from the start to every cell (minimum travel time), over 32 directions.",

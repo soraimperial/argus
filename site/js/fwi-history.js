@@ -14,7 +14,7 @@ const DAY_MS = 24 * HOUR_MS;
 const VARS = { temperature_2m: ['temp', -80, 60], relative_humidity_2m: ['rh', 0, 100], wind_speed_10m: ['ws', 0, 250], precipitation: ['prec', 0, 500] };
 const SQUARE = 10; // squares per degree (0.1°, about 10 km)
 const FORECAST_DAYS = 2; // days after today
-const TIMEOUT_MS = 90000; // generous: a request given up here still holds its place at the server (queue.js)
+const TIMEOUT_MS = 150000; // generous: a request given up here still holds its place at the server (queue.js)
 const VERSION = 2; // change when the calculation or the saved form changes
 
 /** Centre of the weather square that holds a point; all points in it share one download. */
@@ -24,12 +24,14 @@ export function squareOf(lat, lon) {
   return { lat: snap(lat), lon: snap(lon) };
 }
 
-/** Start of the calculation: the latest 1 January (north) or 1 July (south), in the wet season of temperate places. */
+/**
+ * Start of the calculation: 1 January of the year before (north), or 1 July one year before the latest one (south). One to two
+ * years back, because a dry autumn and winter keep the Drought Code high past New Year (SPREAD_MODEL.md, 4.6).
+ */
 export function seasonStart(lat, now) {
   const year = new Date(now).getUTCFullYear();
-  if (lat >= 0) return Date.UTC(year, 0, 1);
-  const july = Date.UTC(year, 6, 1);
-  return now >= july ? july : Date.UTC(year - 1, 6, 1);
+  if (lat >= 0) return Date.UTC(year - 1, 0, 1);
+  return Date.UTC(now >= Date.UTC(year, 6, 1) ? year - 1 : year - 2, 6, 1);
 }
 
 const isRecent = (from, today) => from >= today - RECENT_DAYS * DAY_MS;
@@ -92,9 +94,10 @@ function startOf(lat, lon, now, store, model) {
   const keep = Math.max(season, today - DAY_MS); // yesterday may still change, so it is never saved
   const key = `fwi.${model}.${square.lat.toFixed(1)},${square.lon.toFixed(1)}`; // one saved state per model
   const saved = store.load(key, null);
-  const usable = saved?.version === VERSION && saved.season === season && Number.isInteger(saved.until / DAY_MS)
+  // A count that started earlier than needed is as good or better, so a saved one goes on over New Year.
+  const usable = saved?.version === VERSION && Number.isInteger(saved.season / DAY_MS) && saved.season <= season && Number.isInteger(saved.until / DAY_MS)
     && saved.until > season && saved.until <= keep && isFwiState(saved.state);
-  return { square, season, today, keep, key, state: usable ? saved.state : null, from: usable ? saved.until : season };
+  return { square, season, today, keep, key, state: usable ? saved.state : null, startedAt: usable ? saved.season : season, from: usable ? saved.until : season };
 }
 
 const queues = { history: createQueue(), recent: createQueue() }; // one for each server
@@ -115,7 +118,7 @@ export function askFireWeather(lat, lon, { signal, model = DEFAULT_WEATHER_MODEL
  * is the first hour that had to be downloaded.
  */
 export async function getFireWeather(lat, lon, { now = Date.now(), signal, fetchImpl, store = storage, model = DEFAULT_WEATHER_MODEL } = {}) {
-  const { square, season, today, keep, key, state: saved, from } = startOf(lat, lon, now, store, model);
+  const { square, startedAt, today, keep, key, state: saved, from } = startOf(lat, lon, now, store, model);
   const json = await fetchJson(historyUrl(square, from, today + FORECAST_DAYS * DAY_MS, model, today), { signal, fetchImpl, timeoutMs: TIMEOUT_MS, maxBytes: 1_000_000 });
   const hours = parseHistory(json);
   if (hours[0].time !== from || hours[hours.length - 1].time < now - HOUR_MS) throw new Error('weather answer does not cover the dates asked');
@@ -125,7 +128,7 @@ export async function getFireWeather(lat, lon, { now = Date.now(), signal, fetch
   const split = hours.findIndex((h) => h.time >= keep);
   if (split > 0) {
     state = runFwi(hours.slice(0, split), place, state).state;
-    store.save(key, { version: VERSION, season, until: keep, state });
+    store.save(key, { version: VERSION, season: startedAt, until: keep, state });
     store.remove?.(`fwi.${square.lat.toFixed(1)},${square.lon.toFixed(1)}`); // the entry of the older form (no model in the key) is never read again
   }
   return { rows: runFwi(hours.slice(split), place, state).rows, square, from };

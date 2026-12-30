@@ -425,7 +425,8 @@ No factors are applied unless they come from a documented calibration on observe
 
 ### 2.7 Fuel models from land cover: Portugal
 
-**Status: used by the page** in mainland Portugal (table: `regions/portugal/crosswalk-cos2025.json`).
+**Status: used by the page** in mainland Portugal (table: `regions/portugal/crosswalk-cos2025.json`): it is the first step of the national fuel map
+(section 2.7.1), and gives the fuel alone where that map cannot be read.
 
 Each cell of the grid takes its fuel model from its class in the national land cover map, COS2025 (Direção-Geral
 do Território). The starting points are the correspondence of Sá et al. (2023, Table 2), made for COS2018, and the
@@ -493,15 +494,15 @@ trees: agroforestry and silvopastoral land (4.x, trees covering at least 10 %), 
 over crops (2.2.2.x, 2.2.3.x, 2.3.1.2, 2.3.1.3), and pasture, shrubland and sparse vegetation (scattered trees under
 10 %). Temporary crops and vineyards (2.1.1.1, 2.2.1.1, 2.3.1.1) are taken as treeless.
 
-**Not yet covered by the page** (section 2.7.1 describes a map that covers part of it): fuel changes after fire, forest left without trees by cutting or fire (COS keeps it as forest),
+**Not covered by this table** (section 2.7.1 covers part of it): fuel changes after fire, forest left without trees by cutting or fire (COS keeps it as forest),
 open stands within forest classes, and land outside mainland
 Portugal. Fuel models that follow stand structure measured by airborne lidar or satellite, instead of a fixed
 value per class, are future work.
 
 #### 2.7.1 National fuel map (experimental)
 
-**Status.** No simulation uses this map yet. It is made by `tools/fuel-map/build.py`; the page still takes the fuel from the
-table above.
+**Status: used by the page, in both modes.** The map is made by `tools/fuel-map/build.py` and cut into squares by `tools/fuel-map/tiles.py`. If it cannot be
+read, the run takes the fuel from the table above and says so.
 
 > **In plain words.** The table above gives every pine forest the same fuel. Real land changes: it burns, grows back,
 > opens and closes. This map starts from the land cover and then corrects it step by step: open stands, burnt land and
@@ -547,7 +548,7 @@ flowchart TB
 | 4 | Burnt less than 1 year ago: does not burn. 1 to 3 years: V-MH. 4 to 5 years: low shrubs. Crops, vines, orchards, olives and pasture: V-Hb from 1 to 5 years, then as in step 1 |
 | 5 | Shrubland burnt 4 to 8 years ago: low shrubs. 9 to 10 years: tall shrubs |
 | 6 | Eucalypt burnt 3 to 5 years ago: tall shrubs |
-| 7 | Maritime pine burnt 6 or more years ago: tall shrubs. 10 to 20 years ago, with more than 12 years between fires on average: model 4 of Anderson (1982) |
+| 7 | Maritime pine burnt 6 or more years ago: tall shrubs, without trees up to 9 years (Argus). 10 to 20 years ago, with more than 12 years between fires on average: model 4 of Anderson (1982) |
 | 10 | Low shrubs are V-MAb (Atlantic) or V-MMb (Mediterranean); tall shrubs V-MAa or V-MMa |
 
 **Differences from Sá et al. (2023).** (a) The class table above, on COS2025 instead of COS2018. (b) Cells of 25 m instead of 100 m. (c) Tree cover
@@ -600,7 +601,33 @@ and 69 % of the forest ones.
 
 The large difference in V-Ha, V-Hb and V-MH comes from the class table (crops, vines, orchards, olives and pasture).
 
-**Limitations.** The map was not checked in the field. What grows under the oaks was measured in about 5 % of the mainland, the Algarve and a few squares elsewhere; everywhere else it is
+**Use in a run.** Each cell of a run takes the most common fuel of evenly spaced points inside it, at most 30 m apart where the size of the area allows (one point in cells of
+30 m or less), placed on the map by the transverse Mercator projection (UTM zone 29). In 60 grids over the country, 2 160 000 cells, class, fuel and step were the same as those
+read from the original map with other software. Irrigated land comes from the map, so the CORINE service is not asked.
+
+**Trees.** Outside burnt land, trees come from the land cover class: an open pine forest keeps the typical stand of section 2.8. Burnt conifers were compared with the tree cover map of 2024.
+
+*Table: tree cover in summer 2024 by whole years since the last fire. Median, %, and in brackets the share of cells above 40 % cover.*
+
+| Class | 0 to 2 years | 3 to 5 | 6 to 9 | 10 to 11 | 12 to 14 | 15 or more |
+|---|---|---|---|---|---|---|
+| Maritime pine | 1 to 5 (7 to 14 %) | 0 (6 %) | 0 (9 to 25 %) | 2 (32 %) | 20 (42 %) | 57 (65 %) |
+| Stone pine | 4 to 12 (11 to 12 %) | 0 (16 %) | 0 to 14 (11 to 12 %) | 22 (38 %) | 0 (12 %) | 23 (31 %) |
+| Other conifers | 0 to 1 (6 to 17 %) | 0 (21 %) | 0 (9 to 15 %) | 0 (19 %) | 0 (22 %) | 49 (55 %) |
+| Eucalypt | 22 to 46 (21 to 55 %) | 15 (36 %) | 49 to 61 (56 to 73 %) | 61 (82 %) | 64 (81 %) | 52 (70 %) |
+
+Conifers burnt up to 5 years ago (step 4) and maritime pine burnt up to 9 years ago (step 7) are therefore taken as having no trees: no crown fire, no shelter from the wind, and the wind factor without trees where the
+fuel model has one. This is 2386 km², 23 % of the conifer forest of the map of 1 January 2027. The limit of 10 years is a choice of Argus. Some burnt stands keep live trees, and there the fire is overstated.
+Stone pine and other conifers burnt 6 to 9 years ago keep the fuel and the trees of their class, because the rules above have no later fuel for them; eucalypt and other broadleaves keep their trees.
+
+Without trees the wind is no longer slowed, and in Argus mode the dead fuel moisture is read as in shrubland (MK5) instead of forest (4.5). In dry air the simulated fire grows. In 13 places burnt before, over 6 hours,
+with the summer weather of the day of the fire, moisture from that weather and a Drought Code of 500, the area was 1 to 2.4 times that with trees in Argus mode, and 1 to 4.4 times in Reference mode. In cold damp air it can stop:
+at 10 °C and 82 % humidity MK5 gives 26 %, above the 25 % at which V-MH no longer burns, while the forest reading without recent rain gives 17 to 18 %. These numbers show the size of the effect, not that the result is more accurate.
+
+**Model 4 of Anderson** is used only by this map. The national guide gives it no wind factor. Argus mode uses the factor for vegetation without trees over it (section 5.2), 0.547 for a depth of 6 ft, divided
+by 1.15 because the factors of the guide apply to the 10 m wind: 0.475. For comparison, the tall shrubs of the guide have 0.45 without trees.
+
+**Limitations.** The map was not checked in the field. What grows under the oaks was measured in about 8 % of the mainland (the Algarve, Ave, Tâmega e Sousa, Grande Lisboa and a few squares elsewhere); everywhere else it is
 inferred, and a given cell can be wrong. The height maps show the ground between the trees, not under closed crowns; they miss shrubs lower than 0.25 m, can take tall grass for shrubs, and
 were flown in 2024. The yearly map misses most shrubs under oaks. In the forest inventory plots of 2005–2006, cork and holm oak stands were mostly shrub models
 (Fernandes and Loureiro 2021, section 10); the plots are older and are not separated into forest and silvopastoral land, so the two results cannot be compared directly.
@@ -1054,7 +1081,7 @@ default for live woody fuel is an estimate from the season's weather. Live herba
 at scenario L2 (60%). Reference mode uses L2 for both when no value is chosen.
 
 **Method.** The Drought Code $DC$ of FWI2025 (4.6) is taken at the starting point and first hour of the run, from the weather model that drives the run,
-with the season starting on 1 January. Live woody moisture, in percent, is
+counted as in 4.6. Live woody moisture, in percent, is
 
 $$M_{\text{woody}} = 56.4 + 78.9\,\exp(-DC/400)$$
 
@@ -1087,7 +1114,8 @@ fitted to the other 23; for *new years*, each year with a line fitted to the oth
 
 In new places 5% of the samples were more than 25 points below the estimate and 5% more than 30 points above it; this range is shown with each result. With the line
 fitted without Lousã, the MAE there on 520 dates (2018 to 2024, mean of *Pterospartum* and *Calluna*) is 9.7, against 16.7 for the fixed value.
-Starting the season on 1 March instead of 1 January changes the estimate by less than 2 points in 90% of the samples.
+The line was fitted with codes counted from 1 January of the same year; starting on 1 March instead changes the estimate by less than 2 points in 90% of the samples. The page counts from one year earlier (4.6), which
+changes the code little at Lousã in summer but raises it in the driest places, by 61 in the median in the Algarve from July to September: about 4 points less moisture at a code of 400, 2 to 3 at 600.
 
 **Limitations.** Only one of the 24 places is in Portugal. The mean error of a place goes from −23 to +15 points, so differences between species and soils are not described. The driest shrubs are missed: samples
 under 60% are estimated 19 points too moist on average. The Drought Codes tested are mostly between 260 and 930, in summer; outside that range the page gives a
@@ -1254,10 +1282,22 @@ $$
 Sunrise and sunset follow the solar equations of `util.py` (zenith angle 90.833°).
 
 **Weather and season start.** The moisture codes are a running account, so they need the weather
-since a date when the ground was wet. Argus starts on the most recent 1 January (1 July south of the
-equator) with the start-up values of the official code, FFMC 85, DMC 6 and DC 15. The date is a choice
+since a date when the ground was wet, or for long enough that the start no longer matters. Argus starts on 1 January of the year before (south of the
+equator, 1 July one year before the latest one), so one to two years back, with the start-up values of the official code, FFMC 85, DMC 6 and DC 15. The date is a choice
 of Argus for temperate climates, not a published rule; the report asks only that the deeper codes
-start once the ground is no longer frozen (Appendix C). Hourly temperature, humidity, 10 m wind and
+start once the ground is no longer frozen (Appendix C). A start on 1 January of the same year was tested and rejected (Table 4.6-S).
+
+*Table 4.6-S. Drought Code at noon, difference from a count that never stops (from 2000), 2002 to 2024, reanalysis weather. Median and, in brackets, the largest.*
+
+| Start | Place | January to March | April to June | July to September | October to December |
+|---|---|---|---|---|---|
+| 1 January, same year | Lousã | 0 (363) | 0 (104) | 0 (54) | 0 (24) |
+| | Hills north of Tavira, Algarve | −211 (900) | −89 (336) | −61 (237) | −4 (237) |
+| 1 January, year before | Lousã | 0 (1) | 0 (0) | 0 (0) | 0 (0) |
+| | Hills north of Tavira, Algarve | −1 (6) | 0 (3) | 0 (2) | 0 (1) |
+
+On 1 March 2005, 2012, 2019 and 2022 the code in the Algarve was 536, 667, 498 and 537, against 162, 214, 173 and 187 with the count started that January: winter rain there does not always refill the deep layer.
+ Hourly temperature, humidity, 10 m wind and
 rain come from the Open-Meteo Historical Forecast API (the last weeks of a later visit from its
 Forecast API; see WEATHER.md 4.1), which is model output, not station
 observations (always one named model per calculation, ICON by default; the Fire tab can show the three side by
@@ -1759,7 +1799,7 @@ classes, montado and other land with scattered trees included, have no canopy da
    section 2.4), that factor multiplies the 10 m wind directly. The division by 1.15 of section 5.1
    is not applied and no canopy correction is added: the choice of model and factor already accounts
    for the stand. F-FOL and M-CAD have a second value for November to April, taken from the month of
-   the simulated hour. The V- models have a second value for sparse forest or no trees, taken from
+   the simulated hour. Model 4 of Anderson, used by the fuel map, is given the factor of section 2.7.1. The V- models have a second value for sparse forest or no trees, taken from
    the land cover class of the cell. Both inputs are required; if either is missing, no estimate is
    made.
 2. Otherwise the BehavePlus rule: the wind is divided by 1.15 and the factor of this section is

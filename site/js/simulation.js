@@ -2,6 +2,7 @@
 // back from the arrival times. No page code here, so each part is tested on its own (SPREAD_MODEL.md, sections 9 and 11).
 import { loadFuelModels } from './fuels.js';
 import { BUILD_UP } from './build-up.js';
+import { windAt20ft, wafUnsheltered } from './wind.js';
 import { loadMoistureScenarios, loadMoistureTables, scenarioMoisture } from './moisture.js';
 import { moistureFromWeather, RAIN } from './moisture-hourly.js';
 import { liveMoisture } from './live-moisture.js';
@@ -48,7 +49,8 @@ export const nearestPoint = (degrees) => (Math.round(degrees * OWN_WIND.points /
  * Checks the three data files and returns what the controls offer.
  * fuelFiles: [{ group: 'portugal', file, variant }, { group: 'scott-burgan', file }]; scenarios: the moisture scenario file;
  * tables: the Rothermel moisture tables (without them, moisture from the weather is not offered);
- * crownFuelFile: the fuel file with model FM10, needed where forest stands are given (crown.js).
+ * crownFuelFile: the file of the 13 models of Anderson, with FM10, needed where forest stands are given (crown.js), and FM4, used by the fuel map.
+ * mapOnly holds the models that only the fuel map uses; the controls do not offer them.
  * Every file is checked whole; a bad one stops the page with a message naming the problem.
  */
 export function loadChoices(fuelFiles, scenariosFile, tablesFile, crownFuelFile) {
@@ -66,9 +68,20 @@ export function loadChoices(fuelFiles, scenariosFile, tablesFile, crownFuelFile)
     }
   }
   const scenarios = loadMoistureScenarios(scenariosFile);
+  const anderson = crownFuelFile === undefined ? null : loadFuelModels(crownFuelFile);
   return { fuels, scenarios, tables: tablesFile === undefined ? null : loadMoistureTables(tablesFile),
-    model10: crownFuelFile === undefined ? null : loadFuelModels(crownFuelFile).get('FM10') ?? invalid('fuel model FM10 is missing') };
+    model10: anderson && (anderson.get('FM10') ?? invalid('fuel model FM10 is missing')),
+    mapOnly: anderson ? [openGround(anderson.get('FM4') ?? invalid('fuel model FM4 is missing'), fuelFiles[0].group)] : [] };
 }
+
+// FM4 has no wind factor in the national guide, whose factors are for the 10 m wind. It takes the one for vegetation without trees over it (SPREAD_MODEL.md, eq. 8).
+function openGround(model, group) {
+  const waf = Object.freeze({ value: windAt20ft(wafUnsheltered(model.depth)) });
+  return { id: `${group}:${model.code}`, group, code: model.code, number: model.number, model: Object.freeze({ ...model, waf }) };
+}
+
+/** Model code by number, of every model a map may name. */
+export const codesByNumber = ({ fuels, mapOnly }) => new Map([...fuels, ...mapOnly].map((f) => [f.number, f.code]));
 
 /** The moisture values a pair of scenarios stands for, in percent, for showing next to the menus. */
 export function moisturePercents(scenarios, dead, live) {
@@ -128,7 +141,7 @@ function fuelFromLandcover({ cls, classes, group, stands }, choices, noData, sta
     if (c.fuel === null || noData[i]) continue;
     let n = numbers.get(c.fuel);
     if (n === undefined) {
-      const found = choices.fuels.find((f) => f.id === `${group}:${c.fuel}`);
+      const found = [...choices.fuels, ...(choices.mapOnly ?? [])].find((f) => f.id === `${group}:${c.fuel}`);
       if (!found) invalid(`the land cover map needs a fuel model that is not loaded: ${c.fuel}`);
       n = models.push(found.model);
       numbers.set(c.fuel, n);
@@ -207,7 +220,7 @@ function weatherMoisture({ choice, choices, grid, weather, startIndex, place, he
  *   weather: parseForecast result; startIndex: first forecast hour of the run.
  *   choice.dead: D1 to D4, or { h1, h10, h100 } in percent, or FROM_WEATHER: then place { latitude, longitude } is needed, and the forecast must hold the days before the run.
  *   choice.wind: optional { speed (km/h at 10 m), from (degrees) }, held for the whole run in place of the forecast wind; the job's weather.own then says so.
- *   landcover: optional { cls (from gridLandcover), classes (of the crosswalk), group (fuel file group of its models), stands (optional: of the stands file; without them forest is taken as open to the wind where the canopy rule is used, and its crowns do not burn) }.
+ *   landcover: optional { cls and classes (from gridFuel), group (fuel file group of its models), stands (optional: of the stands file; without them forest is taken as open to the wind where the canopy rule is used, and its crowns do not burn) }.
  *   With it, fuel and tree cover come from the map, and choice.fuelId and choice.noTrees are not used.
  * heights: forecasts at several heights (getForecasts in weather.js, the fire's own point first), for moisture from the weather in Argus mode; null = one point.
  * droughtCode: of the first hour, or null; used for live shrubs when choice.live is LIVE_FROM_WEATHER, in Argus mode.
@@ -558,6 +571,7 @@ export function deadMoistureMet(T, moisture, hours) {
 export function runNotes(r, t) {
   const notes = [];
   if (r.noHeight) notes.push(t('sim.no_height_cells', { n: r.noHeight }));
+  if (r.fuelMapFailed) notes.push(t('sim.fuel_map_failed'));
   if (r.noIrrigation) notes.push(t('sim.no_irrigation'));
   if (stayedAtStart(r.T)) notes.push(t('sim.no_spread'));
   if (r.liveNotes) {

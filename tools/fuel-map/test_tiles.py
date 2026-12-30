@@ -33,6 +33,18 @@ class Numbers(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             tiles.number_kinds(total, 2)
 
+    def test_burnt_pine_never_gets_its_trees_back(self):
+        kind = lambda step: (5121 * 256 + 233) * tiles.STEPS + step  # noqa: E731
+        with self.assertRaises(RuntimeError):
+            tiles.number_kinds({kind(7): 9, kind(70): 1}, 1)
+
+    def test_bare(self):
+        value = lambda cover, step: tiles.value((cover * 256 + 235) * tiles.STEPS + step).get('bare')  # noqa: E731
+        for cover, step in ((5121, 4), (5122, 4), (5123, 4), (5121, 70)):
+            self.assertIs(value(cover, step), True)
+        for cover, step in ((5121, 7), (5121, 1), (5121, 3), (5116, 4), (5116, 6), (6111, 4), (5111, 4)):
+            self.assertIsNone(value(cover, step))
+
     def test_meaning(self):
         self.assertEqual(tiles.value((5121 * 256 + 234) * 256 + 3), {'cover': '5.1.2.1', 'fuel': 234, 'step': 3})
         self.assertIsNone(tiles.value((1111 * 256 + 98) * 256 + 1)['fuel'])

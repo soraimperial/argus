@@ -31,16 +31,16 @@ test('nearby points share one square, the season starts in winter', () => {
   assert.deepEqual(squareOf(39.804, -8.104), { lat: 39.8, lon: -8.1 });
   assert.deepEqual(squareOf(39.8, -8.09), squareOf(39.83, -8.13));
   assert.ok(Object.is(squareOf(0, -0.04).lon, 0));
-  assert.equal(seasonStart(39.8, Date.UTC(2026, 11, 13)), Date.UTC(2026, 0, 1));
-  assert.equal(seasonStart(-33, Date.UTC(2026, 11, 13)), Date.UTC(2026, 6, 1));
-  assert.equal(seasonStart(-33, Date.UTC(2026, 2, 1)), Date.UTC(2025, 6, 1));
+  assert.equal(seasonStart(39.8, Date.UTC(2026, 11, 13)), Date.UTC(2025, 0, 1));
+  assert.equal(seasonStart(-33, Date.UTC(2026, 11, 13)), Date.UTC(2025, 6, 1));
+  assert.equal(seasonStart(-33, Date.UTC(2026, 2, 1)), Date.UTC(2024, 6, 1));
   assert.throws(() => squareOf(99, 0));
 });
 
 test('a later visit downloads only the new days and gives the same values', async () => {
   const asked = [], store = memory();
   const first = await getFireWeather(39.8, -8.1, { now: Date.UTC(2026, 6, 1, 15), fetchImpl: server(asked), store });
-  assert.equal(first.from, Date.UTC(2026, 0, 1));
+  assert.equal(first.from, Date.UTC(2025, 0, 1));
   const later = await getFireWeather(39.81, -8.08, { now: Date.UTC(2026, 6, 9, 15), fetchImpl: server(asked), store });
   assert.equal(later.from, Date.UTC(2026, 5, 30));
   assert.match(asked[1], /start_date=2026-06-30&end_date=2026-07-11/);
@@ -55,11 +55,23 @@ test('saved values that do not fit are ignored', async () => {
   await getFireWeather(39.8, -8.1, options);
   const [key] = store.map.keys();
   const good = JSON.parse(store.map.get(key));
-  for (const bad of [null, 'x', { ...good, version: 0 }, { ...good, season: 0 }, { ...good, until: good.until + 1 },
+  for (const bad of [null, 'x', { ...good, version: 0 }, { ...good, season: Date.UTC(2026, 0, 1) }, { ...good, season: 'x' }, { ...good, season: good.season - 1 }, { ...good, until: good.until + 1 },
     { ...good, until: Date.UTC(2027, 0, 1) }, { ...good, state: { ...good.state, deep: -1 } }]) {
     store.map.set(key, JSON.stringify(bad));
-    assert.equal((await getFireWeather(39.8, -8.1, options)).from, Date.UTC(2026, 0, 1));
+    assert.equal((await getFireWeather(39.8, -8.1, options)).from, Date.UTC(2025, 0, 1));
   }
+});
+
+test('the Drought Code goes on over New Year, with a saved count and without one', async () => {
+  const store = memory(), asked = [];
+  const dry = async (url) => { asked.push(url); const a = answer(url); a.hourly.precipitation.fill(0); return new Response(JSON.stringify(a)); };
+  const old = await getFireWeather(37.2, -7.8, { now: Date.UTC(2026, 11, 30, 15), fetchImpl: dry, store });
+  const next = await getFireWeather(37.2, -7.8, { now: Date.UTC(2027, 0, 3, 15), fetchImpl: dry, store });
+  assert.match(asked[1], /start_date=2026-12-29/); // only the new days
+  assert.ok(next.rows[0].dc >= old.rows[0].dc && old.rows[0].dc > 1000);
+  const fresh = await getFireWeather(37.2, -7.8, { now: Date.UTC(2027, 0, 3, 15), fetchImpl: dry, store: memory() });
+  assert.equal(fresh.from, Date.UTC(2026, 0, 1));
+  assert.ok(fresh.rows[0].dc > 500, 'a year without rain is not forgotten on 1 January');
 });
 
 test('a run split in two equals one run, rain included', () => {
@@ -95,7 +107,7 @@ test('the weather model is always named in the request and each model keeps its 
   await getFireWeather(39.8, -8.1, { now, fetchImpl: server(asked), store });
   await getFireWeather(39.8, -8.1, { now, fetchImpl: server(asked), store, model: 'ecmwf_ifs025' });
   assert.match(asked[1], /models=ecmwf_ifs025/);
-  assert.match(asked[1], /start_date=2026-01-01/); // not the days saved for ICON
+  assert.match(asked[1], /start_date=2025-01-01/); // not the days saved for ICON
   assert.equal([...store.map.keys()].length, 2);
   await assert.rejects(getFireWeather(39.8, -8.1, { now, fetchImpl: server([]), store, model: 'nope' }), RangeError);
 });

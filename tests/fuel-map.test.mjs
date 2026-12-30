@@ -2,8 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateSync } from 'node:zlib';
-import { checkFuelMap, commonValues, gridFuelMap, squareNumbers, toUtm29 } from '../site/js/fuel-map.js';
+import { readFileSync } from 'node:fs';
+import { checkFuelMap, classesOfMap, commonValues, gridFuel, gridFuelMap, loadFuelMap, reasonOf, sameGround, squareNumbers, toUtm29 } from '../site/js/fuel-map.js';
 import { gridAround } from '../site/js/geo.js';
+import { buildJob, codesByNumber, loadChoices, runNotes } from '../site/js/simulation.js';
+import { simulateRothermel } from '../site/js/engine.js';
+import { checkRegion } from '../site/js/validate.js';
 
 const COVERS = ['1.1.1.1', '5.1.2.1', '6.1.1.1'], FUELS = [227, 234, 233];
 const index = (change = {}) => ({
@@ -123,4 +127,99 @@ test('one square that fails, fails the whole reading', async () => {
   damaged[60] ^= 255;
   await assert.rejects(run(but(() => answer(damaged))), RangeError);
   await assert.rejects(gridFuelMap({ base: BASE, map: check(), corners: [], nx: 2, ny: 2, cs: 25 }), RangeError);
+});
+
+const read = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'));
+const choices = loadChoices([{ group: 'portugal', file: read('regions/portugal/fuels.json'), variant: 'simulation-files' }],
+  read('tables/scott-burgan-2005-moisture-scenarios.json'), undefined, read('fuels/anderson-1982.json'));
+const crosswalk = read('regions/portugal/crosswalk-cos2025.json'), codes = codesByNumber(choices);
+
+test('the reason of a fuel: nothing where land cover decided, measured apart from estimated, and a text for each', () => {
+  const said = [[227, 1, null], [null, 1, null], [null, 2, null], [234, 3, 'open'], [null, 4, 'burnt_0'], [235, 4, 'burnt_1_5'], [null, 5, 'burnt_0'], [233, 5, 'burnt_1_10'],
+    [233, 6, 'burnt_2_5'], [4, 7, 'burnt_10'], [233, 70, 'burnt_6_9'], [234, 111, 'shrubs_seen'], [222, 112, 'shrubs_likely'], [232, 111, 'grass_seen'], [232, 112, 'grass_likely'], [232, 3, 'open']];
+  for (const [fuel, step, reason] of said) assert.equal(reasonOf({ fuel, step }), reason, `${fuel} ${step}`);
+  for (const l of ['en', 'pt']) {
+    const { point, sim, details } = read(`site/locales/${l}.json`);
+    for (const [, , reason] of said) assert.ok(reason === null || point['why_' + reason], `${l}: ${reason}`);
+    assert.ok(sim.fuel_map_failed && details.item_fuel_map && details.item_fuel_cover);
+  }
+});
+
+test('the values of the map become land cover classes with the fuel of the map', () => {
+  const map = checkFuelMap(index({ values: [null, { cover: '5.1.2.1', fuel: 234, step: 3 }, { cover: '2.1.1.1', fuel: null, step: 2 }, { cover: '5.1.2.1', fuel: 4, step: 7 }, { cover: '5.1.2.1', fuel: 233, step: 70, bare: true }] }),
+    crosswalk.classes.map((c) => c.code), codes.keys());
+  const [open, wet, tall, young] = classesOfMap(map, crosswalk.classes, codes);
+  assert.deepEqual([open.fuel, open.trees, open.code, open.reason], ['V-MAb', 'forest', '5.1.2.1', 'open']);
+  assert.deepEqual([wet.fuel, wet.irrigated], [null, true]);
+  assert.equal(tall.fuel, 'FM4');
+  assert.deepEqual([tall.trees, young.trees, young.fuel], ['forest', 'none', 'V-MAa']);
+  for (const bare of [false, 1, 'yes', null]) assert.throws(() => checkFuelMap(index({ values: [null, { cover: '5.1.2.1', fuel: 233, step: 70, bare }] }), ['5.1.2.1'], [233]), /burnt trees/);
+});
+
+test('model 4 of Anderson: offered by no control, with the wind factor of open ground on the 10 m wind', () => {
+  assert.ok(!choices.fuels.some((f) => f.code === 'FM4'));
+  const { model } = choices.mapOnly[0];
+  assert.ok(Math.abs(model.waf.value - 1.83 / Math.log(22.16 / 0.78) / 1.15) < 1e-12);
+  assert.throws(() => loadChoices([{ group: 'portugal', file: read('regions/portugal/fuels.json') }], read('tables/scott-burgan-2005-moisture-scenarios.json'), undefined,
+    { ...read('fuels/anderson-1982.json'), models: read('fuels/anderson-1982.json').models.filter((m) => m.number !== 4) }), /FM4/);
+});
+
+test('fuel of a grid: from the map; from land cover, said so, where the map fails; the ground of the start is kept', async () => {
+  const [lon, lat] = lonLat(560000 + 16 * 25, 4440000 - 16 * 25), { corners } = gridAround(lon, lat, 5, 5, 25);
+  const cos = png(5, () => 0), land = { url: 'https://cos.example/wms', crosswalk, getMap: null };
+  const at = (what) => async (url) => {
+    if (url.startsWith('https://cos.example/')) return answer(cos);
+    if (url.endsWith('index.json')) return what === 'no index' ? new Response('', { status: 404 }) : new Response(JSON.stringify(index()), { headers: { 'content-type': 'application/json' } });
+    return what === 'no square' ? new Response('', { status: 404 }) : server()(url);
+  };
+  const classes = crosswalk.classes, black = { ...land, crosswalk: { layer: 'x', classes: [{ ...classes.find((c) => c.code === '5.1.2.1'), colour: '#000000' }] } };
+  const get = (what, more) => gridFuel({ getMap: () => loadFuelMap(BASE, classes, codes, { fetchImpl: at(what) }), land: black, corners, nx: 5, ny: 5, cs: 25, fetchImpl: at(what), ...more });
+  const good = await get();
+  assert.deepEqual([good.from, good.lastFireYear, good.classes.length], ['map', 2025, 5]);
+  const values = index().values;
+  assert.ok([...good.cls].every((k) => good.classes[k].code === values[k + 1].cover));
+  for (const what of ['no index', 'no square']) {
+    const r = await get(what);
+    assert.deepEqual([r.from, r.mapFailed, [...new Set(r.cls)]], ['cover', true, [0]], what);
+  }
+  const none = await get('', { getMap: null });
+  assert.deepEqual([none.from, none.mapFailed], ['cover', false]);
+  await assert.rejects(get('', { signal: AbortSignal.abort() }));
+  assert.equal(sameGround(good.classes[2], good.classes), 2);
+  assert.equal(black.crosswalk.classes[0].code, black.crosswalk.classes[sameGround(good.classes[2], black.crosswalk.classes)].code);
+  assert.equal(sameGround({ code: '9.9.9.9' }, good.classes), -1);
+  assert.deepEqual(runNotes({ T: [0, 5], fuelMapFailed: true }, (k) => k), ['sim.fuel_map_failed']);
+});
+
+test('a run over the map burns its fuels in both modes, FM4 included', () => {
+  const map = checkFuelMap(index({ values: [null, { cover: '5.1.2.1', fuel: 4, step: 7 }, { cover: '5.1.2.1', fuel: null, step: 4 }] }), crosswalk.classes.map((c) => c.code), codes.keys());
+  const n = 21, cls = Int16Array.from({ length: n * n }, (_, i) => (i % n < 6 ? 1 : 0)), T0 = Date.UTC(2026, 6, 15, 10);
+  const weather = { time: Array.from({ length: 4 }, (_, i) => T0 + i * 36e5), speed: Array(4).fill(15), wdir: Array(4).fill(90) };
+  for (const mode of ['reference', 'argus']) {
+    const job = buildJob({ choice: { mode, dead: 'D2', live: 'L2', hours: 3 }, choices, grid: { nx: n, ny: n, cs: 30, centreCell: [10, 10] }, weather, startIndex: 0,
+      terrain: { Z: new Float64Array(n * n), noData: new Uint8Array(n * n) }, landcover: { cls, classes: classesOfMap(map, crosswalk.classes, codes), group: 'portugal', stands: read('regions/portugal/stands.json').stands } });
+    assert.equal(job.models[0].code, 'FM4');
+    delete job.moistureNotes; delete job.liveNotes; delete job.weather.own;
+    const T = simulateRothermel(job);
+    const burnt = [...T.keys()].filter((i) => T[i] < 1e8);
+    assert.ok(burnt.length > 50, `${mode}: ${burnt.length} cells`);
+    assert.ok(burnt.every((i) => i % n >= 6), `${mode}: fire on land that does not burn`);
+  }
+});
+
+test('burnt pine without trees: no crown fire and no shelter, in both modes; with its trees both', () => {
+  const at = (bare) => classesOfMap(checkFuelMap(index({ values: [null, { cover: '5.1.2.1', fuel: 233, step: 70, ...(bare && { bare }) }] }), ['5.1.2.1'], [233]), crosswalk.classes, codes);
+  const weather = { time: [0, 1, 2, 3].map((i) => Date.UTC(2026, 6, 15, 10 + i)), speed: Array(4).fill(30), wdir: Array(4).fill(270) };
+  for (const mode of ['reference', 'argus']) {
+    const [bare, trees] = [true, false].map((b) => buildJob({ choice: { mode, dead: 'D1', live: 'L1', hours: 3 }, choices, grid: { nx: 5, ny: 5, cs: 30, centreCell: [2, 2] }, weather, startIndex: 0,
+      terrain: { Z: new Float64Array(25), noData: new Uint8Array(25) }, landcover: { cls: new Int16Array(25), classes: at(b), group: 'portugal', stands: read('regions/portugal/stands.json').stands } }));
+    assert.ok(bare.noTrees.every((v) => v === 1) && trees.noTrees.every((v) => v === 0), mode);
+    assert.ok(bare.crown.standOf.every((v) => v === 0) && trees.crown.standOf.every((v) => v > 0), mode);
+  }
+});
+
+test('the region file may name the folder of the map: https or a relative folder, nothing else', () => {
+  const region = read('regions/portugal/region.json'), at = (map) => checkRegion({ ...region, fuel: { ...region.fuel, map } });
+  for (const good of [undefined, 'https://maps.example/fuel/', '../../maps/fuel/', 'fuel/']) assert.deepEqual(at(good), [], good);
+  for (const bad of ['https://maps.example/fuel', 'http://maps.example/', '/etc/', '//evil.example/', 'javascript:x/', 5, null, '']) assert.equal(at(bad).length, 1, String(bad));
 });

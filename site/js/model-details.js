@@ -38,13 +38,17 @@ const MOISTURE_ARGUS = Object.freeze([
 const LIVE_FIXED = Object.freeze({ id: 'live_fixed', source: null });
 const LIVE_DC = Object.freeze({ id: 'live_dc', source: 'Argus, SPREAD_MODEL.md 4.4; Yebra et al. 2024; Viegas et al. 2025' });
 
-/** { used, changes } for a mode. `changes` is empty in Reference mode. fromWeather: dead fuel moisture from the weather. windOwn: wind entered by the user. liveFromDc: live shrubs from the Drought Code. Throws on an unknown mode. */
-export function modelDetails(mode, fromWeather = false, windOwn = false, liveFromDc = false) {
+// Where the fuel of each cell comes from, the same in both modes.
+const FUEL_COVER = Object.freeze({ id: 'fuel_cover', source: 'COS2025, DGT; Fernandes and Loureiro 2025' });
+const FUEL_MAP = Object.freeze({ id: 'fuel_map', source: 'Sá et al. 2023, adapted, SPREAD_MODEL.md 2.7.1; data: DGT, ICNF, Copernicus' });
+
+/** { used, changes } for a mode. `changes` is empty in Reference mode. fromWeather: dead fuel moisture from the weather. windOwn: wind entered by the user. liveFromDc: live shrubs from the Drought Code. fuelFromMap: fuel from the national fuel map, not from land cover alone. Throws on an unknown mode. */
+export function modelDetails(mode, fromWeather = false, windOwn = false, liveFromDc = false, fuelFromMap = false) {
   if (!MODES.includes(mode)) throw new RangeError('mode must be reference or argus');
   const wind = (items) => (windOwn ? items.filter((item) => !FORECAST_WIND.includes(item.id)) : items);
-  const own = windOwn ? [WIND_OWN] : [];
+  const own = windOwn ? [WIND_OWN] : [], fuel = fuelFromMap ? FUEL_MAP : FUEL_COVER;
   return mode === 'reference'
-    ? { used: [...BASE, ...wind(REFERENCE_ONLY), ...own, fromWeather ? MOISTURE_TABLES : MOISTURE_FIXED, LIVE_FIXED], changes: [] }
-    : { used: [...BASE, ...own, ...(fromWeather ? [] : [MOISTURE_FIXED]), ...(liveFromDc ? [] : [LIVE_FIXED])],
+    ? { used: [fuel, ...BASE, ...wind(REFERENCE_ONLY), ...own, fromWeather ? MOISTURE_TABLES : MOISTURE_FIXED, LIVE_FIXED], changes: [] }
+    : { used: [fuel, ...BASE, ...own, ...(fromWeather ? [] : [MOISTURE_FIXED]), ...(liveFromDc ? [] : [LIVE_FIXED])],
       changes: [...wind(ARGUS_CHANGES), ...(fromWeather ? MOISTURE_ARGUS : []), ...(liveFromDc ? [LIVE_DC] : [])] };
 }

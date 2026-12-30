@@ -56,7 +56,18 @@
     "cover_no_fuel": "{name}, não arde",
     "cover_outside": "sem carta de ocupação do solo aqui",
     "cover_error": "ocupação do solo indisponível",
-    "cover_irrigated": "{name}, regadio: não arde"
+    "cover_irrigated": "{name}, regadio: não arde",
+    "why_open": "povoamento aberto",
+    "why_burnt_0": "ardeu há menos de um ano",
+    "why_burnt_1_5": "ardeu há 1 a 5 anos",
+    "why_burnt_1_10": "ardeu há 1 a 10 anos",
+    "why_burnt_2_5": "ardeu há 2 a 5 anos",
+    "why_burnt_6_9": "ardeu há 6 a 9 anos",
+    "why_burnt_10": "ardeu há 10 anos ou mais",
+    "why_shrubs_seen": "mato sob as árvores, medido",
+    "why_shrubs_likely": "mato sob as árvores, estimado",
+    "why_grass_seen": "pouco mato sob as árvores, medido",
+    "why_grass_likely": "pouco mato sob as árvores, estimado"
   },
   "weather": {
     "hour": "Hora",
@@ -758,6 +769,8 @@
     "outside_country": "Porque é que estás a tentar pegar fogo {people}?",
     "outside_islands": "Localização ainda não subscrita no SGIFR continental. Resta esperar.",
     "outside_sea": "Porque é que estás a tentar pegar fogo à casa do SpongeBob?",
+    "fuel_map_failed": "Não foi possível carregar o mapa de combustíveis: os combustíveis vêm só da ocupação do solo, sem áreas ardidas nem povoamentos abertos.",
+    "fuel_map_failed_short": "combustíveis só da ocupação do solo: mapa falhou",
     "no_irrigation": "Não foi possível carregar as áreas de regadio, por isso os campos regados ardem.",
     "no_irrigation_short": "regadio não carregado: os campos regados ardem"
   },
@@ -1002,6 +1015,8 @@
     "used": "Métodos usados",
     "changes": "Alterações em relação ao modo de Referência",
     "source": "Fonte",
+    "item_fuel_cover": "Combustível: um modelo para cada classe de ocupação do solo. Não se conhecem áreas ardidas nem povoamentos abertos.",
+    "item_fuel_map": "Combustível: mapa nacional de combustíveis, 25 m. Ocupação do solo, corrigida com povoamentos abertos, áreas ardidas e a sua idade, e mato sob sobreiros e azinheiras. Faltam os fogos do ano em curso e as árvores cortadas.",
     "item_spread": "Propagação do fogo de superfície: equações de Rothermel com as correções de Albini.",
     "item_shape": "Forma do fogo: uma elipse cuja razão comprimento/largura vem do vento, limitada a 8.",
     "item_growth": "Crescimento do fogo: o caminho mais rápido do início a cada célula (tempo mínimo de propagação), em 32 direções.",
