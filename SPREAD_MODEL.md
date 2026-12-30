@@ -1,6 +1,6 @@
-# Argus surface fire spread model: methods and verification
+# Argus fire spread model: methods and verification
 
-**Rothermel surface fire spread with standard and regional fuel models, minimum-travel-time growth,
+**Rothermel surface fire spread with standard and regional fuel models, crown fire, minimum-travel-time growth,
 and two documented modes: Reference (reproduces BehavePlus/FlamMap) and Argus (Reference plus
 published improvements).**
 
@@ -24,13 +24,17 @@ This document is about simulated fires. The outlines of real fires drawn from sa
 > | Behaviour, intensity classes, head, flanks and back, size and shape of a simulated fire (8) | Built and used by the web page |
 > | Dead fuel moisture estimates against measurements (4.7) | Tested: pine and eucalyptus leaves in Portugal, grass in Spain, shrubs in the United Kingdom, day and night in Hawaii; rain term for forest litter calibrated in Portugal and confirmed in Australia; damp air in forest (4.7.12) tested at Lousã in all months, nights after rain not settled |
 > | Moisture in grid runs (4, 11) | Built and used by the web page: dead fuel moisture from the weather (4.5) by default, or entered; live fuel moisture from the Drought Code (shrubs, Argus mode, 4.4), the standard scenarios or entered, constant in time |
-> | Model details listed with each result (11) | Planned; results are labelled with the mode |
+> | National fuel map (2.7.1) | Built and used by the web page, both modes; not checked in the field |
+> | Crown fire (8.1) | Built and used in every run, both modes; the page does not yet show where the crowns burn |
+> | Build-up of a new fire (9.6) | Built, Argus mode |
+> | Model details listed with each result (11) | Built |
 > | Stencil error against the analytic ellipse (C1, 12.2) | Measured for 16 and 32 steps |
 > | Fire Weather Index, FWI2025 (4.6): calculation and browser-saved weather history | Built; checked against the official sample season. Shown on the results page as the run's class |
 > | FWI classes by IPMA's limits on the results page (4.6) | Built; limits applied to hourly values is an approximation |
 > | Choice of the weather model that drives a run (9.4): ICON, ECMWF IFS or GFS | Built |
 > | Forecast ensembles (11.1) | Planned |
 > | Comparison with FlamMap on real landscapes (12.3) | Planned |
+> | Comparison with real fires (12.4) | First test, 13 fires of August 2025: simulated fires are too large and too round |
 
 > **How to read this document.** It is written like a scientific methods paper, with every equation
 > and its source. You do not need the equations to follow it. Each section opens with a short
@@ -58,6 +62,7 @@ This document is about simulated fires. The outlines of real fires drawn from sa
   - [2.5 Custom fuel models](#25-custom-fuel-models)
   - [2.6 Rate of spread adjustment factors](#26-rate-of-spread-adjustment-factors)
   - [2.7 Fuel models from land cover: Portugal](#27-fuel-models-from-land-cover-portugal)
+    - [2.7.1 National fuel map (experimental)](#271-national-fuel-map-experimental)
   - [2.8 Typical stands from land cover: Portugal](#28-typical-stands-from-land-cover-portugal)
 - [3. Surface fire spread: Rothermel (1972) with Albini (1976a)](#3-surface-fire-spread-rothermel-1972-with-albini-1976a)
   - [3.1 Model structure](#31-model-structure)
@@ -89,6 +94,7 @@ This document is about simulated fires. The outlines of real fires drawn from sa
   - [7.1 Length-to-breadth ratio](#71-length-to-breadth-ratio)
   - [7.2 Ellipse dimensions and spread in any direction](#72-ellipse-dimensions-and-spread-in-any-direction)
 - [8. Fire behaviour outputs](#8-fire-behaviour-outputs)
+  - [8.1 Crown fire in forest cells](#81-crown-fire-in-forest-cells)
 - [9. Fire growth: minimum travel time](#9-fire-growth-minimum-travel-time)
   - [9.1 Method](#91-method)
   - [9.2 Non-burnable cells](#92-non-burnable-cells)
@@ -103,6 +109,7 @@ This document is about simulated fires. The outlines of real fires drawn from sa
   - [12.1 Tests against published values](#121-tests-against-published-values)
   - [12.2 Tests of the growth method](#122-tests-of-the-growth-method)
   - [12.3 Comparison with BehavePlus and FlamMap](#123-comparison-with-behaveplus-and-flammap)
+  - [12.4 Comparison with real fires](#124-comparison-with-real-fires)
 - [13. Limitations](#13-limitations)
 - [14. Future work](#14-future-work)
 - [Glossary](#glossary)
@@ -141,17 +148,19 @@ following Andrews (2012). Wind and slope effects are combined as vectors. Fire s
 (Anderson 1983, as modified by Finney 1998), and growth over the landscape is computed as a minimum
 travel time problem (Finney 2002). In forest, the start, type and rate of crown fire are calculated for a typical stand of each forest type
 (section 8.1). Dead fine fuel moisture can be entered or estimated from
-temperature, relative humidity, date, time and site with the tables of Rothermel (1983). The Canadian
-Fire Weather Index is computed hourly (FWI2025) as a separate measure of fire weather; only its
-Drought Code enters the spread calculation, for the moisture of live shrubs in Argus mode (section 4.4).
+the weather: with the tables of Rothermel (1983) in Reference mode, and in Argus mode with those tables, a rain term and the Fine Fuel
+Moisture Code under trees and the MK5 equation in shrubs and grass (section 4.5). The Canadian
+Fire Weather Index is computed hourly (FWI2025) as a separate measure of fire weather. The index itself does not enter the spread calculation; two of its
+codes do, in Argus mode: the Drought Code for the moisture of live shrubs (section 4.4) and the Fine Fuel Moisture Code for dead fuel under trees in damp air.
 
 Two modes are provided. **Reference mode** reproduces the equations and options of BehavePlus 7 so
 that every result can be checked against it; it follows FlamMap where BehavePlus has no equivalent.
 **Argus mode** adds published improvements, each listed with its source: the cap on the head rate
 recommended by Andrews et al. (2013) in place of the Rothermel wind limit, the BehavePlus criterion
-for sheltered wind adjustment (Andrews 2012), hour-by-hour moisture and weather, and ensembles over
-forecast uncertainty. Every departure from the reference systems is listed in sections 10 and 11.
-Verification against published worked values and against BehavePlus is described in section 12.
+for sheltered wind adjustment (Andrews 2012), hour-by-hour moisture and weather, and the build-up of a new fire. Ensembles over
+forecast uncertainty are planned (section 11.1). Every departure from the reference systems is listed in sections 10 and 11.
+Verification against published worked values and against BehavePlus is described in section 12. In a first comparison with 13 real fires
+the simulated fires were too large and too round (section 12.4).
 
 ---
 
@@ -179,7 +188,7 @@ shape (Finney 1998). Argus implements those rules, not FARSITE's perimeter-expan
 ### 1.3 Scope
 
 Argus models **surface fire** and, in forest, **crown fire** (section 8.1). Spotting is not modelled
-(section 13). Results describe steady-state spread under the stated inputs.
+(section 13). The rates are those of steady spread under the stated inputs; in Argus mode a new fire builds up to them (section 9.6).
 
 ### 1.4 Units
 
@@ -394,13 +403,13 @@ the 10 m to 20 ft step of section 5.1.
 
 The document does not state how these factors were derived. In earlier work the same author
 computed wind adjustment factors for Portuguese forest types with the equations of Finney (1998), the
-method of section 5.2, from typical stand height, crown ratio and crown cover (Fernandes 2009). The
-factors therefore apply that method to typical Portuguese stands. **Argus mode** uses them for the
+method of section 5.2, from typical stand height, crown ratio and crown cover (Fernandes 2009). The two sets of factors do not match one to one,
+so whether the 2025 factors come from that method is not known. **Argus mode** uses them for the
 Portuguese models (section 5.2); **Reference mode** does not.
 
 The guide does not define "sparse forest". Argus decides from the land cover class from which a cell's
 V- model is assigned. Shrubland, grassland and agricultural classes count as "without trees" and use
-the second value. Forest classes use the first value; the guide lists open or young stands among the
+the second value, and so do conifers burnt too recently to have trees again (section 2.7.1). Other forest cells use the first value; the guide lists open or young stands among the
 places where V- models apply (Fernandes and Loureiro 2025, pp. 2–3). The November to April value of
 F-FOL and M-CAD is chosen from the date of the simulated hour.
 
@@ -462,7 +471,7 @@ The same table serves both modes, since fuel is part of the landscape.
 - **Carob: F-FOL**, litter of evergreen or deciduous hardwoods. **Acacia: V-MAa**, whose description includes
   young acacia stands; very compact acacia litter would be F-RAC.
 - **Shrubland: V-MAa** (tall, Atlantic), as in Sá et al. They further separate Mediterranean shrubs (V-MMa,
-  V-MMb) with a bioclimatic and soil map, which Argus does not yet use.
+  V-MMb) with a bioclimatic and soil map; that is done in step 10 of the national fuel map (section 2.7.1).
 - **Grass under agroforestry, crops, vines, orchards and olives: V-Hb** (low grass), for summer conditions:
   cereals cut to stubble, groves mown or tilled, woodland grazed. Sá et al. use taller grass (V-Ha) for crops
   and low shrubs (V-MH) for vines, orchards and olives, which suits unharvested or abandoned land. COS maps open
@@ -470,7 +479,7 @@ The same table serves both modes, since fuel is part of the landscape.
 - **Pasture: V-Hb if improved** (grazed or cut, short) **and V-Ha if natural** (tall, cured grass in summer).
   Sá et al. assign the two the other way round. V-Ha is not yet confirmed against BehavePlus (section 12.3).
 
-**How the map is read.** The browser cannot download the class data, so Argus asks the map service of the
+**How the map is read** when the national fuel map cannot be used. The browser cannot download the class data, so Argus asks the map service of the
 Direção-Geral do Território for a picture of the simulated area and reads the class of each pixel from its legend
 colour. Pixels are at most 30 m on every grid the page uses. Each cell takes the most common class among its
 pixels. Narrow gaps between areas are filled from the nearest class, only where there are classes on two opposite sides within two
@@ -489,7 +498,7 @@ and says so.
 
 **Tree cover** for the second wind factor of the V- models (section 2.4) follows the class definitions of COS2025
 (Direção-Geral do Território, 2026). Forest classes (5.x: trees of at least 5 m covering at least 10 %, or able to)
-use the first value. All other burnable classes use the value for sparse forest or no trees, many of which do hold
+use the first value, except where the national fuel map marks burnt conifers as without trees. All other burnable classes use the value for sparse forest or no trees, many of which do hold
 trees: agroforestry and silvopastoral land (4.x, trees covering at least 10 %), orchards and olive groves, alone or
 over crops (2.2.2.x, 2.2.3.x, 2.3.1.2, 2.3.1.3), and pasture, shrubland and sparse vegetation (scattered trees under
 10 %). Temporary crops and vineyards (2.1.1.1, 2.2.1.1, 2.3.1.1) are taken as treeless.
@@ -502,7 +511,7 @@ value per class, are future work.
 #### 2.7.1 National fuel map (experimental)
 
 **Status: used by the page, in both modes.** The map is made by `tools/fuel-map/build.py` and cut into squares by `tools/fuel-map/tiles.py`. If it cannot be
-read, the run takes the fuel from the table above and says so.
+read, the run takes the fuel from the table above and says so. The page uses one map, that of 1 January 2027 with the fires of 1975 to 2025, whatever the date of the run.
 
 > **In plain words.** The table above gives every pine forest the same fuel. Real land changes: it burns, grows back,
 > opens and closes. This map starts from the land cover and then corrects it step by step: open stands, burnt land and
@@ -644,7 +653,7 @@ density are used by the crown fire method of section 8.1, in both modes. Table: 
 > and Spain. A real stand can be very different from it.
 
 **Objective.** To give each forest class of COS2025 a stand height, a crown base height and a canopy bulk density, the
-inputs of the crown fire models listed in section 14.
+inputs of the crown fire method of section 8.1.
 
 **Data.** Nunes et al. (2022) report mean stands by tree species or group, from plots of the Portuguese (2005–2006) and
 Spanish (1997–2007) national forest inventories, and the coefficients of the crown equations below. The means are
@@ -1012,8 +1021,8 @@ Live herbaceous moisture may instead be set from the observed degree of curing (
 
 ### 4.2 Estimated dead fine fuel moisture: Rothermel (1983) tables
 
-When 1-h moisture is not entered, it is estimated with the tables of Rothermel (1983, Exhibit II-2,
-Tables A–F, pp. 17–19). These tables are the fine dead fuel moisture tool of BehavePlus (Heinsch and
+When 1-h moisture is not entered, Reference mode estimates it with the tables of Rothermel (1983, Exhibit II-2,
+Tables A–F, pp. 17–19). Argus mode uses them in forest only, as one part of its estimate (section 4.5). These tables are the fine dead fuel moisture tool of BehavePlus (Heinsch and
 Andrews 2010).
 
 **Daytime (08:00–19:59).** A reference moisture is read from Table A by dry-bulb temperature (°F,
@@ -1042,7 +1051,7 @@ supplied, Argus takes it to be the aspect of the cell, so no aspect correction i
 correction is applied in Argus mode only.
 
 **Inputs in Argus.** Temperature and relative humidity come from the hourly forecast. Cloud cover
-from the forecast and canopy cover from land cover data decide exposure (for the reading by vegetation type, see section 4.7). Aspect and slope come from
+from the forecast and forest in the land cover map decide exposure in Reference mode; Argus mode always reads the tables as shaded (section 4.7). Aspect and slope come from
 the terrain model; aspect is assigned to the nearest of the four directions in the tables. The
 elevation difference is between the cell and the weather source. How each mode reads the tables in a run is given in 4.5.
 
@@ -1050,7 +1059,7 @@ elevation difference is between the cell and the weather source. How each mode r
 5% humidity class, two-hour block, month group), and the printed value is used without
 interpolation, as the tables are designed to be read. The estimate therefore changes in steps: at
 the class boundaries, and between Table E and Tables A–D at 08:00 and 20:00. These steps belong to
-the published method and are not smoothed. If an input falls outside the printed classes, no
+the published method and are not smoothed, except for the evening rule of Argus mode (section 4.5). If an input falls outside the printed classes, no
 estimate is made and moisture must be entered.
 
 **Elevation of the weather source.** Open-Meteo adjusts its forecast to the elevation of the
@@ -1062,7 +1071,7 @@ difference twice.
 **Limits of applicability.** The tables are not applicable more than 2000 ft above or below the
 weather source (Rothermel 1983, p. 14); Argus marks such cells. The month classes describe the
 Northern Hemisphere sun; south of the equator the estimate is disabled and moisture must be entered.
-Nighttime inversion corrections are applied only when the user states that an inversion exists.
+Nighttime inversion corrections are applied only when an inversion is stated; the web page has no control for it, so its runs never apply them.
 
 ### 4.3 Estimated 10-h and 100-h moisture
 
@@ -1144,7 +1153,7 @@ hour and kept constant; a cell counts as shaded with a cloud cover of 50% or mor
 highest ground that can burn, about 300 m apart in height (more if five are not enough); each is the burnable cell nearest to the fire within 50 m of the height wanted. Where the ground differs by less than 100 m from the
 point, no other place is requested. Temperature, humidity and rain at the height of a cell, in steps of 50 m, are interpolated linearly between the places just below and just above it. Outside the range of the places the nearest one is used,
 and in forest the height class of the tables is applied to the remaining difference. The test of this method is in 4.8. If the other forecasts cannot be obtained, the point of the run is used alone and this is
-reported. The wind is that of the point of the run in every cell.
+reported. The wind that drives the fire is that of the point of the run in every cell; only the Fine Fuel Moisture Code of the forest estimate takes the forecast wind at the height of the cell.
 
 In **Reference mode**, temperature and humidity are those of the point of the run in every cell, and the tables correct for height in three classes. A cell more than 2000 ft above or below the weather
 point is outside their range (4.2): it is read with the nearest class, and the number of such cells reached by the fire is reported. MK5 has no correction for slope or aspect. A flat cell is read in the tables as facing
@@ -1169,8 +1178,9 @@ for 1-h fuel, so Argus will not use it for 1-h fuel until that is documented.
 > prediction for one place. It keeps a running account of how dry three layers of the forest floor
 > are: the loose litter, which changes within hours, the upper organic layer, which takes days, and
 > the deep layer, which takes weeks to months. Those are combined with the wind. Argus uses the 2025
-> version of the Canadian system, which works hour by hour. **It does not change the simulated fire:**
-> spread comes from the Rothermel model and the fuel moisture of sections 4.1 to 4.5.
+> version of the Canadian system, which works hour by hour. **The index itself does not change the simulated fire:**
+> spread comes from the Rothermel model and the fuel moisture of sections 4.1 to 4.5. In Argus mode two of its codes help
+> to estimate that moisture: the deep layer for live shrubs, and the litter for dead leaves under trees in damp air.
 
 **Source and code.** Canadian Forest Service Fire Danger Group (2025) describes FWI2025. The
 equations below are those of its official open-source code, `cffdrs-ng` (Natural Resources Canada,
@@ -1299,7 +1309,8 @@ start once the ground is no longer frozen (Appendix C). A start on 1 January of 
 | | Hills north of Tavira, Algarve | −1 (6) | 0 (3) | 0 (2) | 0 (1) |
 
 On 1 March 2005, 2012, 2019 and 2022 the code in the Algarve was 536, 667, 498 and 537, against 162, 214, 173 and 187 with the count started that January: winter rain there does not always refill the deep layer.
- Hourly temperature, humidity, 10 m wind and
+
+Hourly temperature, humidity, 10 m wind and
 rain come from the Open-Meteo Historical Forecast API (the last weeks of a later visit from its
 Forecast API; see WEATHER.md 4.1), which is model output, not station
 observations (always one named model per calculation, ICON by default; the Fire tab can show the three side by
@@ -1313,7 +1324,7 @@ drought code on 16 December 2026 at 12:00 UTC was 225 with ECMWF IFS weather and
 ICON and 536 with GFS; the rain from 1 January to 22 December 2026 was 845, 683 (to 16 December), 595 and 598 mm.
 IPMA's daily value for the same place and day (its LSA SAF product, read from IPMA's MF2 service) was 201. The start
 date made no difference for any start between March 2025 and March 2026, because the winter rain (369 mm in
-January to March 2026 with ICON) removes the start-up values. These are one place and one season: they show that the
+January to March 2026 with ICON) removes the start-up values; in drier places it does not (Table 4.6-S). These are one place and one season: they show that the
 DC and the BUI of a place depend on the model that supplies the rain, not which model is closer to the ground.
 
 **Classes.** IPMA, the Portuguese weather service, classes the daily FWI as follows (kept in
@@ -1658,14 +1669,15 @@ It fails both conditions, and MK5 is kept. The fitted coefficients also depend o
 | Weather at the height of each cell | Argus: forecasts of real places at several heights, interpolated | — | The tables correct up to 610 m in three classes; MK5 has no correction | 4.8 |
 
 The combination was not chosen by taking the best method in each data set: that would give a different method for every place and would not hold elsewhere. One method is used for each of the two
-vegetation groups, and a method is replaced only by one that meets a rule written beforehand on data it was not fitted to. The first division, from the data of 4.7.5 and 4.7.6, was made after those results were seen;
+vegetation groups in dry air, and in the tests of 4.7.9 a method was replaced only by one that met a rule written beforehand on data it was not fitted to. **The damp air part does not meet that standard:** no rule was written before its test, its limits were
+chosen after seeing the data, and the independent data are few (4.7.12). It is used because the error it corrects is large. The first division, from the data of 4.7.5 and 4.7.6, was made after those results were seen;
 the data of 4.7.7 to 4.7.9 came later and tested it. **Reference mode** uses none of the Argus parts.
 
 **4.7.11 Conclusions.**
 
 1. A weather-driven estimate is closer to the measurements than the fixed scenario D2 in every fuel tested, by day and, by a wide margin, at night.
 2. *Forest:* the tables (4.2), read as *shaded*, are the estimate supported for Argus mode. They hold in years and in a species not used to
-   choose them. The rain term of 4.7.9 is added; this combination is an Argus calibration, not a published method.
+   choose them. The rain term of 4.7.9 is added, and in damp air the FFMC takes over (4.7.12); this combination is an Argus calibration, not a published method.
 3. *Shrubland and grassland:* MK5 is the estimate supported. By day it is not distinguishable from the exposed tables in gorse and grass and is better in heather and bracken
    (4.7.6); at night it is as good or better; and it has no false fall in the evening. It takes no account of slope or aspect.
 4. The VPD equation is not used, although it is better in some conditions: in pine in unseen years against the tables without rain term, in moist litter in the UK and in Hawaii
@@ -1696,7 +1708,7 @@ Both are published; **the switch between them, and its limits of 1 and 0.5 kPa, 
 *Checks on other data.* In the Australian litter of 4.7.9, with a wind of 10 km/h assumed, the error on the 12 damp samples (0.5 to 1 kPa) falls from 13.2 to 12.1 points, and in suspended fuel (12 samples) from 6.5 to 6.0: the same direction, but few samples.
 At night, in the litter of Hawaii (108 hours, 2 sites), the combined estimate is much worse, 19.8 points against 7.6, when it is given the rain of the reanalysis (12 and 36 mm during the sampling at the two sites). Without that rain the two are equal
 (6.3 and 6.4). The true rain at the sites is not known, so the nights after rain are not settled.
-In 13 real fires of August 2025 the combined estimate changes the size at 12 hours by less than 0.2% in every fire and the mean overlap with the final outline not at all (0.324).
+In 13 real fires of August 2025 the combined estimate changes the size at 12 hours by less than 0.2% in every fire and the mean overlap with the final outline not at all (0.324; section 12.4).
 
 *Effect.* On a damp evening without recent rain (12 °C, humidity 84 to 94%) the needles in a run near Sintra go from 16–17% to 24%, and the area after 6 hours from 59 to 40 ha. On similar days at Lousã (deficit under 0.5 kPa, no rain for 120 hours, 16 days) the median
 measured was 30% in pine and 23% in eucalyptus, so pine may still be too dry.
@@ -1817,7 +1829,7 @@ unsheltered one at very low canopy cover (0.74 at 1% cover), and that sheltered 
 unsheltered WAF.
 
 **Reference mode** uses the FARSITE/FlamMap rule for every fuel model, including the behaviour at
-very low canopy cover described above. In the forest classes of the land cover map, $H_c$ and $CC$ are those of the typical stand of the class (section 2.8). All other
+very low canopy cover described above. In the forest classes of the land cover map, $H_c$ and $CC$ are those of the typical stand of the class (section 2.8), except in burnt conifers without trees (section 2.7.1). All other
 classes, montado and other land with scattered trees included, have no canopy data and are treated as unsheltered. Published model factors are never used in Reference mode.
 
 **Argus mode** decides for each cell in this order:
@@ -1827,7 +1839,7 @@ classes, montado and other land with scattered trees included, have no canopy da
    is not applied and no canopy correction is added: the choice of model and factor already accounts
    for the stand. F-FOL and M-CAD have a second value for November to April, taken from the month of
    the simulated hour. Model 4 of Anderson, used by the fuel map, is given the factor of section 2.7.1. The V- models have a second value for sparse forest or no trees, taken from
-   the land cover class of the cell. Both inputs are required; if either is missing, no estimate is
+   the land cover class of the cell, or from the fuel map where burnt conifers have no trees. Both inputs are required; if either is missing, no estimate is
    made.
 2. Otherwise the BehavePlus rule: the wind is divided by 1.15 and the factor of this section is
    applied, with $CR = 1$ where crown ratio is not known (the FARSITE assumption). The sheltered form
@@ -2108,7 +2120,7 @@ each hour is the 95th percentile over the cells first reached in that hour.
 
 ### 8.1 Crown fire in forest cells
 
-**Status: used by the simulator in both modes** where fuel comes from the land cover map (`site/js/crown.js`, `site/js/engine.js`).
+**Status: used by the simulator in both modes** where fuel comes from the national fuel map or the land cover map (`site/js/crown.js`, `site/js/engine.js`). The page does not yet show the type of crown fire of each cell.
 
 > **In plain words.** Three questions are asked in every forest cell. Is the surface fire strong enough to set the crowns
 > alight? If so, are the crowns dense enough, and the fire fast enough, for flames to run from crown to crown? And how
@@ -2314,6 +2326,9 @@ maritime pine instead of 6.0, 29.1 in eucalypt instead of 8.4, and 16.6 in cork 
 - Fernandes (2009) found that the structure of a stand (height, density, crown base) explains its fire hazard better than its species. With typical stands, the result says only what an average stand would do. Dense pine becomes active in less wind: 16 km/h
   for the mean stand of Gómez-Vázquez et al. (2012), 0.139 kg/m³, against 29 km/h above.
 - The stand is the average one of each forest type. The page does not know the height or density of the real trees.
+- Table 8.1-1 pairs each forest type with its own fuel model. The national fuel map (section 2.7.1) gives shrub models to open stands and to some burnt ones, and those cells keep the
+  average stand of their class unless they are conifers marked as without trees. Shrubs burn with more intensity than litter, so crown fire can start more easily there and, in conifers,
+  run through an average stand where the real one is open. This combination was not tested.
 - The constant of $I_0$ rests on one set of fires in a red pine plantation.
 - Canopy fuel is leaves only. The oils and hanging bark of eucalypts, and burning embers, are not represented.
 - Crown fires driven by their own smoke column, instead of the wind, are not covered.
@@ -2519,7 +2534,7 @@ Each concession below changes the numerical method, not the physics, and its eff
 |---|---|---|---|
 | C1 | 32-neighbour stencil (16 selectable) | FlamMap: unrestricted transects (Finney 2002) | Spread directions are limited to 32, at most 18.4° apart (16 and 26.6° with the smaller stencil). Shape error is measured against the analytic ellipse on a uniform landscape (12.2): about half that of 16 steps, and still large for very narrow ellipses. |
 | C2 | Nodes at cell centres, spaced as the input grid; one fuel, slope and aspect value per cell | FlamMap MTT: nodes at cell corners, spacing chosen by the user (Finney 2006) | Results depend on cell size, which is stated with every result. Compared with FlamMap at the same resolution. |
-| C3 | Hourly conditions applied per segment at its start time (Argus mode) | FARSITE: continuous time steps; FlamMap MTT: constant conditions | A segment that crosses an hour boundary uses the earlier hour. Segments are at most √5 cells long. |
+| C3 | Hourly conditions applied per segment at its start time (Argus mode) | FARSITE: continuous time steps; FlamMap MTT: constant conditions | A segment that crosses an hour boundary uses the earlier hour. Segments are at most √13 cells long (√5 with the 16-neighbour stencil). |
 | C4 | Wind–slope angle in the horizontal plane | FARSITE: surface plane | Differs only where wind direction and aspect are not aligned on steep slopes. Compared with FlamMap runs on real terrain. |
 | C5 | Hard limits on grid size, duration and run time | — | Runs that hit a limit stop and say so; no partial result is shown as complete. |
 | C6 | Terrain at the grid border: one-sided differences; grids in degrees converted to metres before slope and aspect | `gdaldem` leaves border cells empty, or computes them by another rule (`-compute_edges`) | Affects only the outer ring of cells. A tilted plane is exact everywhere; on one real 30 m tile the border cells differ from `gdaldem -compute_edges` by up to 6° in slope and 18° in aspect (section 12.1). |
@@ -2549,7 +2564,7 @@ Each concession below changes the numerical method, not the physics, and its eff
 | Dead fuel moisture | Entered, or table estimate at ignition time, constant | Estimate per cell and hour: tables with rain term in forest, giving way to the FFMC in damp air; MK5 in shrubland and grassland | Origin of each part: Table 4.7-10 |
 | Live woody moisture | Scenario or entered | Estimate from the Drought Code, scenario or entered | 4.4, fitted on data of Yebra et al. (2024) and Viegas et al. (2025) |
 | Weather in time | Constant during the run | Hourly | — |
-| Uncertainty | One deterministic run | Ensemble over forecast members (11.1) | — |
+| Uncertainty | One deterministic run | Same; ensemble over forecast members planned (11.1) | — |
 | Label in results | "Reference mode" | "Argus mode" | — |
 | Model details (opened from the results) | Equations and options used | Same, plus each change from Reference mode used in the run, with its source | — |
 
@@ -2569,7 +2584,9 @@ which the modes differ, not the effect of any one of them, and it does not show 
 
 ### 11.1 Ensembles and conditional burn probability (Argus mode)
 
-Forecast uncertainty is represented by running the deterministic model once for each member of an
+**Status: planned.** This section describes the method; no run uses it yet.
+
+Forecast uncertainty is to be represented by running the deterministic model once for each member of an
 ensemble weather forecast, where the data source provides one. Each member supplies its own wind,
 temperature and humidity, and therefore its own estimated moisture. No random perturbations are
 added to inputs or results unless their distribution comes from a published source.
@@ -2716,6 +2733,39 @@ FlamMap minimum travel time under the same inputs; differences will be reported 
 hidden. Portuguese fuel models are compared using the simulation-file variant (section 2.4), because
 those are the values BehavePlus and FlamMap load.
 
+### 12.4 Comparison with real fires
+
+> **In plain words.** Thirteen large fires of August 2025 were simulated and compared with what really burned. The simulated fires grew too fast and came out
+> too round, and only about a third of the ground was the same. Nobody fights the simulated fires, so part of the excess is expected; how much is not known.
+
+**Objective.** To see how far the size, shape and place of a simulated fire agree with real ones. Nothing was adjusted to these fires.
+
+**Data.** Fires of 10 to 28 August 2025 in mainland Portugal with more than 300 ha in the burnt areas of ICNF for 2025, whose first satellite detections (VIIRS) came on the first day and were less than 2.6 km across: 13 fires, with main parts
+of 342 to 13 206 ha. The weather is the archived ICON forecast (Open-Meteo Historical Forecast API).
+
+**Method.** Each fire was started from the cells of the first detections, at the hour of that satellite pass, and run for 24 hours in cells of 50 m, with the fuel map of 1 August 2025, typical stands and moisture from the weather. Live shrubs
+follow the Drought Code in Argus mode and scenario L2 in Reference mode. Three measures are used: the ratio of length to width; the overlap, which is the ground burnt in both divided by the ground burnt in either; and the area at about 12 and 24 hours against the
+area seen by the satellites until then. For the first two the run is stopped when it reaches the size of the real fire, or at 24 hours. Unlike on the page, burnt conifers kept their trees; in an earlier version of the test taking the trees away made no real difference.
+
+**Table 12.4-1.** Simulated against real fires.
+
+| Measure | Fires | Real | Argus mode | Reference mode |
+|---|---|---|---|---|
+| Length to width at the final size, median | 12 | 1.92 | 1.39 | 1.49 |
+| Overlap with the final outline, mean | 13 | 1 | 0.32 | 0.28 |
+| Area at about 12 h, times the real one: median (range) | 12 | 1 | 6.4 (0.9 to 35) | 7.2 (0.4 to 59) |
+| Area at about 24 h, times the real one: median (range) | 10 | 1 | 10.2 (1.5 to 83) | 13.3 or more (0.4 to 156) |
+| Direction from the start at about 12 h, median error | 12 | – | 24° | 26° |
+
+In Reference mode five of the ten runs of 24 hours reached the edge of the grid, so their area is a minimum.
+
+*Causes examined.* In an earlier version of the test, with fuel from land cover alone and fixed live moisture, the run was repeated with one thing changed at a time. A steady wind direction, flat ground, one fuel everywhere, no crown fire and no build-up left the area at
+12 hours nearly the same (4.3 to 4.7 times against 4.4). The formula of the fire shape made a difference: with those of BehavePlus and of the Canadian system it fell to 2.8 times, and the fires were less round. The Canadian formula was not adopted,
+because no validation of it together with the Rothermel model was found; the shape of section 7 is kept. Live shrubs from the Drought Code (section 4.4) raised the excess, from 4.7 to 6.4 times, and the overlap a little, from 0.28 to 0.32.
+
+**Limitations.** Firefighting is not in the runs. Satellites miss ground that burns between two passes, so the real area at 12 and 24 hours is underestimated. The start is the first satellite pass and not the alert. The wind is that of one coarse model, without the effect of
+the terrain, and embers are missing. Thirteen fires of one month are few, and they do not show how much of the excess comes from each cause.
+
 ---
 
 ## 13. Limitations
@@ -2723,6 +2773,7 @@ those are the values BehavePlus and FlamMap load.
 > **In plain words.** Every model leaves things out. These are the main things this one leaves out,
 > and the situations in which its answers are most likely to be wrong.
 
+- **Size and shape.** Against 13 real fires, simulated fires were several times too large after 12 hours and too round (section 12.4). The cause is only partly known.
 - **Terrain** comes partly from a surface model (Copernicus DEM GLO-30), which includes trees and
   buildings; edges of forest can then read as slopes.
 - **Crown fire** is calculated for the average stand of each forest type, with equations from conifer fires (limits in section 8.1.7).
@@ -2737,9 +2788,9 @@ those are the values BehavePlus and FlamMap load.
   been developed specifically for shrublands, including Portuguese shrublands (Fernandes 2001;
   Anderson et al. 2015).
 - **Moisture tables** were developed for conditions in the United States. They have been
-  evaluated here in Portugal, Spain, the United Kingdom and Hawaii; after rain and at night they are too dry (section 4.7).
+  evaluated here in Portugal, Spain, the United Kingdom and Hawaii; after rain, at night and in damp air they are too dry (section 4.7). Argus mode corrects this in forest only, and its result on nights after rain is not settled (4.7.12).
 - **Live fuel moisture** in Argus mode is one value for all shrubs of the area, with a mean error of about 14 points in places not used in the fit, and too
-  moist for the driest shrubs (section 4.4). Grass has a fixed value.
+  moist for the driest shrubs and in winter (section 4.4), which matters for prescribed fire. Grass has a fixed value.
 - **Fire shape** comes from experimental fires in pine needle beds with steady wind direction
   (Anderson 1983).
 - **Fuel models** describe typical fuel beds; real fuel varies within any mapped class.
@@ -2765,7 +2816,7 @@ switchable and listed in the results when used.
   and is not used.
 - **Crown fire with measured trees:** canopy height, base and density of the real stand in place of the average of its type (section 2.8), foliar moisture by species, and the
   option of Scott and Reinhardt (2001) in Reference mode for comparisons with FlamMap.
-- **National fuel map in the simulation** (section 2.7.1), with height maps of the whole mainland, felled forest and storm damage.
+- **National fuel map** (section 2.7.1): height maps of the whole mainland, felled forest, storm damage, fires of the current year and the satellite correction of step 5.
 - **Fire growth not limited to a grid of directions**, to reduce the shape error of very narrow fires (12.2); perimeter expansion as in FARSITE (Finney 1998) is the reference, and any method used must be fast enough for the browser.
 - **Spotting** from burning trees (Albini 1979).
 - **Shrubland spread models** run alongside Rothermel, never replacing it silently: the generic
@@ -2781,6 +2832,8 @@ switchable and listed in the results when used.
 - **Plausibility check:** Cruz and Alexander (2019) found that the forward spread of wildfires in
   forests and shrublands in dry conditions is roughly 10% of the average 10 m open wind speed. Showing
   this value next to the model result would flag large disagreements.
+- **Size of simulated fires:** the causes of the excess found in section 12.4, on fires with observed progress.
+- **Calibration on real fires**, as the last step, with part of the fires held back for the test.
 - **Data assimilation:** re-weighting ensemble members against satellite fire detections.
 - **Terrain-adjusted winds** from a simplified diagnostic wind model in the spirit of WindNinja,
   if it can be made light enough to run in the browser.
@@ -2916,6 +2969,7 @@ original reports (section 1.4).
 - DGT. 2024. Modelo Digital do Terreno and Modelo Digital de Superfície, 2 m, national LiDAR survey. Direção-Geral do Território, Centro de Dados.
   https://cdd.dgterritorio.gov.pt (CC BY 4.0)
 - DGT. 2026. Carta de Ocupação do Solo Conjuntural (COSc) 2025, 10 m. Direção-Geral do Território.
+- CORINE Land Cover 2012 (map service of the Direção-Geral do Território) and 2018 (as distributed with Sá et al. 2023). European Union, Copernicus Land Monitoring Service.
 - ICNF. Áreas ardidas, 1975–2025. Instituto da Conservação da Natureza e das Florestas. https://geocatalogo.icnf.pt
 - Copernicus Land Monitoring Service. Tree Cover Density 2024, 10 m. European Union.
 - Horn, B.K.P. 1981. Hill shading and the reflectance map. *Proceedings of the IEEE* 69(1): 14–47.
@@ -2969,6 +3023,9 @@ original reports (section 1.4).
 - Rothermel, R.C.; Wilson, R.A., Jr.; Morris, G.A.; Sackett, S.S. 1986. *Modeling moisture content of
   fine dead wildland fuels: input to the BEHAVE fire prediction system.* Res. Pap. INT-359. Ogden, UT:
   USDA Forest Service, Intermountain Research Station.
+- Sá, A.C.L.; Benali, A.; Aparicio, B.A.; Bruni, C.; Mota, C.; Pereira, J.M.C.; Fernandes, P.M. 2023. A
+  method to produce a flexible and customized fuel models dataset. *MethodsX* 10: 102218.
+  https://doi.org/10.1016/j.mex.2023.102218
 - Scott, J.H.; Burgan, R.E. 2005. *Standard fire behavior fuel models: a comprehensive set for use
   with Rothermel's surface fire spread model.* Gen. Tech. Rep. RMRS-GTR-153. Fort Collins, CO: USDA
   Forest Service, Rocky Mountain Research Station.
@@ -2991,8 +3048,7 @@ original reports (section 1.4).
 - Yebra, M.; Scortechini, G.; Adeline, K.; et al. 2024. Globe-LFMC 2.0, an enhanced and updated dataset for live fuel moisture
   content research. *Scientific Data* 11: 332. https://doi.org/10.1038/s41597-024-03159-6. Data (CC0): https://doi.org/10.6084/m9.figshare.25413790
 
-The works cited only as future work (Albini 1979; Bradshaw et al. 1984; Rothermel 1991; Rothermel et
-al. 1986; Scott and Reinhardt 2001; Van Wagner 1977) have been obtained in the original. No equation
+The works cited only as methods of other systems or future work (Albini 1979; Bradshaw et al. 1984; Rothermel et al. 1986) have been obtained in the original. No equation
 or value is taken from them yet; each will be checked against the original before use.
 
 Works cited through other sources, without being consulted in the original for this document. The
@@ -3024,9 +3080,10 @@ full citation is as printed in the source named in brackets.
   Canberra, and Department of Environment and Conservation, Perth. [Fernandes et al. 2009]
 - Noble, I.R.; Bary, G.A.V.; Gill, A.M. 1980. McArthur's fire-danger meters expressed as equations. *Australian
   Journal of Ecology* 5: 201–203. [Rodrigues et al. 2024]
-- Sá, A.C.L.; Benali, A.; Aparicio, B.A.; Bruni, C.; Mota, C.; Pereira, J.M.C.; Fernandes, P.M. 2023. A
-  method to produce a flexible and customized fuel models dataset. *MethodsX* 10: 102218.
-  [Fernandes and Loureiro 2025]
+- Nelson, R.M., Jr. 1984. Full citation not taken. [Anderson 2009]
+- Thomas, P.H. 1963. The size of flames from natural fires. In: *Proceedings, ninth symposium (international) on combustion*, 27 August–1 September 1962, Ithaca, NY.
+  New York: Academic Press: 844–859. [Rothermel 1991]
+- Van Wagner, C.E. 1993. Prediction of crown fire behavior in two stands of jack pine. *Canadian Journal of Forest Research* 23: 442–449. [Finney 1998]
 - Turner, J.A.; Lawson, B.D. 1978. *Weather in the Canadian Forest Fire Danger Rating System: a user's
   guide to national standards and practices.* Information Report BC-X-177. Victoria, BC: Environment
   Canada, Canadian Forest Service, Pacific Forest Research Centre. [Andrews 2012]

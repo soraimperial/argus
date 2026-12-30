@@ -29,7 +29,7 @@ const FORECAST_WIND = ['weather_constant', 'weather_hourly'];
 const MOISTURE_FIXED = Object.freeze({ id: 'moisture_fixed', source: null });
 const MOISTURE_TABLES = Object.freeze({ id: 'moisture_tables', source: 'Rothermel 1983' });
 const MOISTURE_ARGUS = Object.freeze([
-  { id: 'moisture_forest', source: 'Rothermel 1983; Argus calibration, SPREAD_MODEL.md 4.7.9' },
+  { id: 'moisture_forest', source: 'Rothermel 1983; FWI2025; Argus calibration, SPREAD_MODEL.md 4.7.9 and 4.7.12' },
   { id: 'moisture_open', source: 'Noble, Bary and Gill 1980' },
   { id: 'moisture_heights', source: 'Argus, SPREAD_MODEL.md 4.8' },
 ]);
