@@ -49,7 +49,7 @@ export function orderByHeight(forecasts) {
 }
 
 /**
- * Hourly temperature, humidity and rain at a height, in a straight line between the forecasts just below and just above it; beyond the lowest or
+ * Hourly temperature, humidity, rain and wind speed at a height, in a straight line between the forecasts just below and just above it; beyond the lowest or
  * highest, that forecast as it is. list: from orderByHeight, all with the same hours. An hour of rain missing in either stays missing.
  */
 export function weatherAtHeight(list, metres) {
@@ -60,5 +60,5 @@ export function weatherAtHeight(list, metres) {
   if (a === b) return b;
   const share = (metres - a.elevation) / (b.elevation - a.elevation);
   const mix = (x, y) => (Array.isArray(x) && Array.isArray(y) ? x.map((v, i) => (typeof v === 'number' && typeof y[i] === 'number' ? v + share * (y[i] - v) : null)) : undefined);
-  return { time: a.time, temp: mix(a.temp, b.temp), rh: mix(a.rh, b.rh), rain: mix(a.rain, b.rain), elevation: metres };
+  return { time: a.time, temp: mix(a.temp, b.temp), rh: mix(a.rh, b.rh), rain: mix(a.rain, b.rain), speed: mix(a.speed, b.speed), elevation: metres };
 }

@@ -71,7 +71,7 @@ take a few seconds; the sounding is printed only when it was opened, at the hour
 | Ensembles | Open-Meteo Ensemble API | ECMWF IFS 0.25° (51 members), NCEP GFS ensemble (31), DWD ICON ensemble (40) | Hourly, 7 days; one model at a time (2.1) |
 | Meteograms, Convection, run weather | Open-Meteo Forecast API | ECMWF IFS 0.25°, NCEP GFS, DWD ICON | Hourly, up to 7 days |
 | Meteograms (fourth model) | IPMA MF2 map service | AROME-PT (IPMA's AROME over Portugal) | Hourly, 48 hours, runs at 00 and 12 UTC |
-| Fire weather | Open-Meteo Historical Forecast API; Forecast API for the last 85 days (4.1) | ICON, ECMWF IFS 0.25° or GFS, one named model per line (4.1) | Hourly, from the season start |
+| Fire weather | Open-Meteo Historical Forecast API; Forecast API for the last 85 days (4.1) | ICON, ECMWF IFS 0.25° or GFS, one named model per line (4.1) | Hourly, from 1 January of the year before |
 | Hot-Dry-Windy index | Open-Meteo Forecast API | ECMWF IFS 0.25°, NCEP GFS, DWD ICON | Hourly, up to 7 days; surface values and six pressure levels (4.5) |
 | Sounding | Open-Meteo Forecast API | DWD ICON or NCEP GFS, one at a time (ICON first) | Hourly, 7 days; surface values and up to 21 pressure levels (5.4) |
 | Rural fire danger (PIR) | IPMA open data (api.ipma.pt) and CAOP 2025 outlines (DGT) | IPMA's classes; outlines simplified from the CAOP | One class per municipality, three days (4.6) |
@@ -134,7 +134,8 @@ date, and may change or stop: AROME-PT is therefore optional, and the page credi
 ### 4.1 Fire Weather Index
 
 Hourly FWI2025 (FFMC, DMC, DC, ISI, BUI, FWI), calculated as described in
-[SPREAD_MODEL.md section 4.6](SPREAD_MODEL.md#46-fire-weather-index-fwi2025). The chart window runs from
+[SPREAD_MODEL.md section 4.6](SPREAD_MODEL.md#46-fire-weather-index-fwi2025). A simulated fire uses two of these codes for its fuel: the DC for live shrubs (4.4
+there) and the FFMC for dead fuel under trees in damp air (4.7.12 there), the latter computed from the forecast of the run and not from this chart. The chart window runs from
 yesterday to 2 days after today; the earlier hours since the season start are calculated but not drawn.
 
 The weather of one named model drives each calculation (ICON, ECMWF IFS 0.25° or GFS); the request never leaves the
@@ -179,7 +180,8 @@ disagree most. Test at one point (Évora, a square of 0.1°), count started on 1
 
 One point, one season. It shows that the DC of a place is a model-dependent number, not that one source is right.
 The start date made no difference for any start between March 2025 and March 2026, because the winter rain removes
-the start-up values.
+the start-up values. This does not hold everywhere: in the Algarve hills a count started in the same January is hundreds of points too low after a dry winter,
+so the page counts from 1 January of the year before (SPREAD_MODEL.md, Table 4.6-S).
 
 ### 4.3 Air quality
 

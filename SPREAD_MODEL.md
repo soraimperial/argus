@@ -22,7 +22,7 @@ This document is about simulated fires. The outlines of real fires drawn from sa
 > | Terrain: slope and aspect from an elevation grid (6.2) | Built; checked against `gdaldem` |
 > | Grid growth with Rothermel behaviour in every cell, both modes (9, 11) | Built and used by the web page |
 > | Behaviour, intensity classes, head, flanks and back, size and shape of a simulated fire (8) | Built and used by the web page |
-> | Dead fuel moisture estimates against measurements (4.7) | Tested: pine and eucalyptus leaves in Portugal, grass in Spain, shrubs in the United Kingdom, day and night in Hawaii; rain term for forest litter calibrated in Portugal and confirmed in Australia |
+> | Dead fuel moisture estimates against measurements (4.7) | Tested: pine and eucalyptus leaves in Portugal, grass in Spain, shrubs in the United Kingdom, day and night in Hawaii; rain term for forest litter calibrated in Portugal and confirmed in Australia; damp air in forest (4.7.12) tested at Lousã in all months, nights after rain not settled |
 > | Moisture in grid runs (4, 11) | Built and used by the web page: dead fuel moisture from the weather (4.5) by default, or entered; live fuel moisture from the Drought Code (shrubs, Argus mode, 4.4), the standard scenarios or entered, constant in time |
 > | Model details listed with each result (11) | Planned; results are labelled with the mode |
 > | Stencil error against the analytic ellipse (C1, 12.2) | Measured for 16 and 32 steps |
@@ -622,7 +622,7 @@ Stone pine and other conifers burnt 6 to 9 years ago keep the fuel and the trees
 
 Without trees the wind is no longer slowed, and in Argus mode the dead fuel moisture is read as in shrubland (MK5) instead of forest (4.5). In dry air the simulated fire grows. In 13 places burnt before, over 6 hours,
 with the summer weather of the day of the fire, moisture from that weather and a Drought Code of 500, the area was 1 to 2.4 times that with trees in Argus mode, and 1 to 4.4 times in Reference mode. In cold damp air it can stop:
-at 10 °C and 82 % humidity MK5 gives 26 %, above the 25 % at which V-MH no longer burns, while the forest reading without recent rain gives 17 to 18 %. These numbers show the size of the effect, not that the result is more accurate.
+at 10 °C and 82 % humidity MK5 gives 26 %, above the 25 % at which V-MH no longer burns, while the forest estimate for the same steady air is 21 % (the FFMC part of 4.7.12). These areas were computed before the damp air part was added to the forest estimate, which narrows the difference in damp air. They show the size of the effect, not that the result is more accurate.
 
 **Model 4 of Anderson** is used only by this map. The national guide gives it no wind factor. Argus mode uses the factor for vegetation without trees over it (section 5.2), 0.547 for a depth of 6 ft, divided
 by 1.15 because the factors of the guide apply to the 10 m wind: 0.475. For comparison, the tall shrubs of the guide have 0.45 without trees.
@@ -975,9 +975,9 @@ for wind blowing straight upslope. Other wind–slope directions are handled in 
 > slows the fire. Above a threshold (the moisture of extinction) the model says the fuel will not
 > carry fire at all. Dead fuel gains and loses water with the air within hours (fine needles) or
 > weeks (logs); live plants control their own water and change with the season. If you know the
-> values, enter them. If you do not, Argus estimates dead fine fuel moisture from the weather, the
-> time of day and the site, using the same published tables fire behaviour analysts use with
-> BehavePlus, and it always labels the result as an estimate.
+> values, enter them. If you do not, Argus estimates dead fine fuel moisture from the weather, hour by hour.
+> Under trees it uses the same published tables fire behaviour analysts use with BehavePlus and, in damp air, the Fine Fuel
+> Moisture Code; in shrubs and grass, the MK5 formula. It always labels the result as an estimate.
 
 After wind, fuel moisture is the input with the largest effect on Rothermel results, and often the
 least known. Argus accepts measured or chosen values and, when the user has none, estimates them by
@@ -1119,7 +1119,8 @@ changes the code little at Lousã in summer but raises it in the driest places, 
 
 **Limitations.** Only one of the 24 places is in Portugal. The mean error of a place goes from −23 to +15 points, so differences between species and soils are not described. The driest shrubs are missed: samples
 under 60% are estimated 19 points too moist on average. The Drought Codes tested are mostly between 260 and 930, in summer; outside that range the page gives a
-warning. Regrowth after a fire was not tested. The fit used a reanalysis and the page uses a forecast model, whose rain can differ (4.6). Slope, aspect and height are not considered.
+warning. In winter the line is too moist: at Lousã, on 498 dates from November to March (2000 to 2024), the median measured in each month was 81 to 86%, where the line gives 120 to 130%. No correction is applied, because the winter
+value depends on the plant: in 13 places with samples from November to March, 12 of them in Catalonia, the medians go from 79 to 144%, with *Cistus* the moistest. Regrowth after a fire was not tested. The fit used a reanalysis and the page uses a forecast model, whose rain can differ (4.6). Slope, aspect and height are not considered.
 
 ### 4.5 Moisture over time
 
@@ -1128,14 +1129,15 @@ moistures per fuel model, so that fire behaviour can be compared across the land
 conditions (Finney 2006, p. 213). In **Argus mode** the dead fuel moisture is computed for each
 cell and each forecast hour, with the parts listed in Table 4.7-10:
 
-- *Forest*, in percent, between 1 and 35: $M = M_{\text{tables, shaded}} + 7.54 \ln(1 + R)$, with $R$ the rain remembered (4.7.9). The rain of at least the
+- *Forest*, in percent, between 1 and 60: $M = M_{\text{tables, shaded}} + 7.54 \ln(1 + R)$, with $R$ the rain remembered (4.7.9). The rain of at least the
   120 hours before the run is needed; if an hour is missing, the estimate is refused and the moisture must be entered. From 20:00 to 07:59 solar time the table value is not allowed below that of the last daytime hour, unless the vapour pressure deficit is higher than
-  it was then.
-- *Shrubland and grassland*, in percent, between 1 and 35: MK5 (4.7.3), with the temperature and humidity of the hour. Below 0 °C the value at 0 °C is used, because the equation has no
+  it was then. In damp air this value gives way to the moisture of the Fine Fuel Moisture Code (4.6): $M' = M + s\,(M_{FFMC} - M)$, with $s = 0$ at a vapour pressure
+  deficit of 1 kPa or more, $s = 1$ at 0.5 kPa or less, and a straight line between them. The code is computed at the height of the cell from the 120 hours before the run. The switch is a choice of Argus (4.7.12).
+- *Shrubland and grassland*, in percent, between 1 and 60: MK5 (4.7.3), with the temperature and humidity of the hour. Below 0 °C the value at 0 °C is used, because the equation has no
   meaning near −6 °C.
 - 10-h and 100-h fuel: 4.3, in both.
 
-The upper limit of 35% is the range of the measurements in 4.7. In **Reference mode**, when the moisture is taken from the weather, the tables of 4.2 are read as published for each cell at the first
+The upper limit only keeps the values in a sensible range: no fuel model in use burns above 45%. The 35% that Rodrigues et al. (2024) use as the saturation point was used to select the measurements of 4.7.2 to 4.7.9, not as a limit of the estimate. In **Reference mode**, when the moisture is taken from the weather, the tables of 4.2 are read as published for each cell at the first
 hour and kept constant; a cell counts as shaded with a cloud cover of 50% or more, or where the land cover map has forest. The canopy cover of these forests is not known, so this last reading is an assumption.
 
 **Weather at the height of each cell.** In **Argus mode** the forecast is requested for the point of the run and for up to five other places inside the simulated square. They are chosen between the lowest and the
@@ -1345,6 +1347,8 @@ IPMA's values. The English class names and descriptions are Argus's own translat
 > better on cool dry nights, and has no jump between day and night. Both are too dry after rain and at night.
 > A calibration of these methods was then tried, and judged only on data it had not seen. Most of it did not hold in other years, species
 > or countries and was rejected. One part held: a correction for recent rain in forest litter, which also worked, unchanged, in Australia.
+> In damp air, common in winter, the tables are far too dry under trees; there Argus uses the Fine Fuel Moisture Code instead (4.7.12). Both are published;
+> the switch between them is Argus's own.
 
 **4.7.1 Objective.** The tables of section 4.2 had not been evaluated in Portugal for this document. The
 objective is to decide which published estimate of 1-h dead fuel moisture should drive a run in Argus mode, by
@@ -1646,6 +1650,7 @@ It fails both conditions, and MK5 is kept. The fitted coefficients also depend o
 | Forest, base value | Rothermel (1983), Tables A–F | Values unchanged. Always read as *shaded*: Argus choice; the original decides by cloud and canopy shading of 50% | Lowest error of the published methods in pine and eucalyptus | 4.7.5, 4.7.7 |
 | Forest, rain term | Argus. Form $r \ln(1 + R)$; $r = 7.54$ and $\tau = 24$ h fitted on Lousã data (Viegas et al. 2025) | — | The tables have no input for rain | 4.7.9, confirmed on data of Nolan et al. (2025) |
 | Forest, evening rule | Argus | — | Removes a false fall at the change from day to night table | 4.7.8; not tested against measurements |
+| Forest, damp air | Moisture of the FFMC: FWI2025 (4.6). The switch to it by vapour pressure deficit, from 1 to 0.5 kPa: Argus | FFMC equations unchanged | The tables have no memory of damp days and are far too dry in damp air | 4.7.12; nights after rain not settled |
 | Shrubland and grassland | MK5: McArthur's Mark 5 grassland meter, equation of Noble et al. (1980) | Equation unchanged, at full curing. Use in shrubland: Argus extension | By day as good as the exposed tables or better; no false fall; best in dry air | 4.7.6, 4.7.8, 4.7.9 |
 | Division into forest and open vegetation | Argus | — | No single published method was best in both | 4.7.5 to 4.7.9 |
 | Warning after rain, shrubs and grass | Argus, from 1 mm in 48 hours | — | MK5 has no input for rain | 4.7.7 |
@@ -1669,12 +1674,34 @@ the data of 4.7.7 to 4.7.9 came later and tested it. **Reference mode** uses non
    better values in grass at night rest on one data set; more night measurements could change this conclusion.
 5. After rain, MK5 has no correction and is too dry: with 1 mm or more in the previous 48 hours, runs with shrubs or grass need a warning. In forest the
    rain term removes most of the error, but the values remain uncertain by about 7 to 9 points after 3 mm or more.
-6. The FWI2025 litter moisture is not used as a fuel moisture for spread: it is 5.3 points too moist at midday at Lousã. This does
+6. The FWI2025 litter moisture is not used as a fuel moisture for spread in dry air: it is 5.3 points too moist at midday at Lousã from May to October. In damp air it is better than the tables and is used in forest (4.7.12). This does
    not judge the index as a measure of fire danger.
 7. At the evening change of table in forest, the moisture is to be kept from falling unless the air itself becomes drier. This rule is an Argus choice made to remove the
    false fall described in 4.7.8; it is not published and was not tested against measurements.
 
-**4.7.12 Limitations.** The Portuguese data are from one site around midday. No open data of dead *Cistus*, *Erica* or other Mediterranean shrubs were found; the shrub data
+**4.7.12 Damp air in forest.** The tests above leave out the days from 16 October to 14 May and the samples above 35%. The estimate was therefore tested again at Lousã on 2524 days of all months from 2000 to 2024
+(Viegas et al. 2025; ERA5 weather at 13:00 UTC), with the wet samples kept. Values above 60% count as 60%, since nothing burns there.
+
+*Table 4.7-12a. Dead leaves at Lousã, all months: mean absolute error and, in brackets, bias, in points of moisture.*
+
+| Vapour pressure deficit | Days | Pine, tables | Pine, FFMC | Pine, combined | Eucalyptus, tables | Eucalyptus, FFMC | Eucalyptus, combined |
+|---|---|---|---|---|---|---|---|
+| 1 kPa and over | 1756 | 4.3 (−2.3) | 5.1 (+1.5) | 4.3 (−2.3) | 3.9 (+0.2) | 6.3 (+4.0) | 3.9 (+0.2) |
+| 0.5 to 1 kPa | 472 | 12.7 (−10.2) | 11.9 (+1.2) | 11.2 (−3.2) | 11.2 (−6.3) | 13.2 (+5.2) | 11.5 (+0.8) |
+| under 0.5 kPa | 296 | 19.7 (−17.6) | 11.0 (+2.6) | 11.0 (+2.6) | 18.0 (−15.0) | 11.4 (+5.1) | 11.4 (+5.1) |
+
+"Tables" is the estimate of Table 4.7-10 with its rain term and evening rule, limited to 35%. From November to March its median is 17% where 32% (pine) and 26% (eucalyptus) were measured. Each method is the better one in its own range, so Argus combines them.
+Both are published; **the switch between them, and its limits of 1 and 0.5 kPa, are not**. The limits are round numbers chosen after looking at the data of this table, and were not fitted.
+
+*Checks on other data.* In the Australian litter of 4.7.9, with a wind of 10 km/h assumed, the error on the 12 damp samples (0.5 to 1 kPa) falls from 13.2 to 12.1 points, and in suspended fuel (12 samples) from 6.5 to 6.0: the same direction, but few samples.
+At night, in the litter of Hawaii (108 hours, 2 sites), the combined estimate is much worse, 19.8 points against 7.6, when it is given the rain of the reanalysis (12 and 36 mm during the sampling at the two sites). Without that rain the two are equal
+(6.3 and 6.4). The true rain at the sites is not known, so the nights after rain are not settled.
+In 13 real fires of August 2025 the combined estimate changes the size at 12 hours by less than 0.2% in every fire and the mean overlap with the final outline not at all (0.324).
+
+*Effect.* On a damp evening without recent rain (12 °C, humidity 84 to 94%) the needles in a run near Sintra go from 16–17% to 24%, and the area after 6 hours from 59 to 40 ha. On similar days at Lousã (deficit under 0.5 kPa, no rain for 120 hours, 16 days) the median
+measured was 30% in pine and 23% in eucalyptus, so pine may still be too dry.
+
+**4.7.13 Limitations.** The Portuguese data are from one site around midday. No open data of dead *Cistus*, *Erica* or other Mediterranean shrubs were found; the shrub data
 are of gorse and heather from the United Kingdom, where 61 of the 65 samples with a deficit of 2 kPa or more are from July and August 2022. The night data are from
 Hawaii, with other species and climate, and only two sites have litter. None of the data sets states
 the shade at the sample, so that the reading of the tables was first selected by its agreement; it was then confirmed on other data. The effect of cloud on
@@ -2519,7 +2546,7 @@ Each concession below changes the numerical method, not the physics, and its eff
 | Travel time over the grid | Sum over the cells crossed, each with its own behaviour and slope along the step; no upper limit on slope | Same | Finney (2002) |
 | Speed of a new fire | Full from the first moment | Builds up, 90 % after 20 minutes (9.6) | McAlpine and Wakimoto (1991); Finney (1998) |
 | Fire shape | Finney (1998), capped at 8 | Same | — |
-| Dead fuel moisture | Entered, or table estimate at ignition time, constant | Estimate per cell and hour: tables with rain term in forest, MK5 in shrubland and grassland | Origin of each part: Table 4.7-10 |
+| Dead fuel moisture | Entered, or table estimate at ignition time, constant | Estimate per cell and hour: tables with rain term in forest, giving way to the FFMC in damp air; MK5 in shrubland and grassland | Origin of each part: Table 4.7-10 |
 | Live woody moisture | Scenario or entered | Estimate from the Drought Code, scenario or entered | 4.4, fitted on data of Yebra et al. (2024) and Viegas et al. (2025) |
 | Weather in time | Constant during the run | Hourly | — |
 | Uncertainty | One deterministic run | Ensemble over forecast members (11.1) | — |
@@ -2716,8 +2743,8 @@ those are the values BehavePlus and FlamMap load.
 - **Fire shape** comes from experimental fires in pine needle beds with steady wind direction
   (Anderson 1983).
 - **Fuel models** describe typical fuel beds; real fuel varies within any mapped class.
-- **Fire Weather Index** values come from model weather for a square of about 10 km and from a fixed
-  season start, and were developed for a Canadian pine stand. They are not IPMA's official values. The drought
+- **Fire Weather Index** values come from model weather for a square of about 10 km and from a count
+  that starts one to two years before, and were developed for a Canadian pine stand. They are not IPMA's official values. The drought
   code and the buildup index depend strongly on which model supplies the rain (section 4.6).
 
 ---
@@ -2729,6 +2756,7 @@ switchable and listed in the results when used.
 
 - **Continuous dead fuel moisture** from the hourly weather history, with the models FARSITE uses
   (Rothermel et al. 1986; Bradshaw et al. 1984).
+- **Damp nights in forest:** hourly litter moisture with rain measured at the site, to test the damp air part of the estimate at night (4.7.12).
 - **Dead fuel moisture from the vapour pressure deficit** (Resco de Dios et al. 2015) as a second,
   selectable estimate, if coefficients for fine fuel by vegetation type are published (section 4.7).
 - **Live moisture by place and vegetation**, from satellite pictures together with the Drought Code (section 4.4).

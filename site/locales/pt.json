@@ -1032,7 +1032,7 @@
     "item_head_cap": "A velocidade de propagação da frente é limitada à velocidade efetiva do vento à altura da chama.",
     "item_moisture_fixed": "Humidade do combustível morto: os valores introduzidos, iguais em toda a área e durante toda a simulação.",
     "item_moisture_tables": "Humidade do combustível morto: as tabelas publicadas, lidas em cada célula na primeira hora e mantidas durante toda a simulação. A floresta conta como sombreada.",
-    "item_moisture_forest": "Humidade do combustível morto na floresta, hora a hora: as tabelas lidas como sombreadas, com uma correção para a chuva recente ajustada a medições da Lousã, e sem a descida falsa ao anoitecer.",
+    "item_moisture_forest": "Humidade do combustível morto na floresta, hora a hora: as tabelas lidas como sombreadas, com uma correção para a chuva recente ajustada a medições da Lousã, e sem a descida falsa ao anoitecer. Com ar húmido dão lugar ao Fine Fuel Moisture Code (FFMC), que tem memória dos dias anteriores; essa passagem é uma escolha do Argus.",
     "item_moisture_heights": "Meteorologia para a humidade do combustível morto: a previsão de até 6 locais reais a altitudes diferentes na área simulada, e cada célula usa a da sua altitude. Se não for possível obtê-los, um só ponto.",
     "item_moisture_open": "Humidade do combustível morto em matos e herbáceas, hora a hora: a equação MK5, feita para pastagens.",
     "item_live_fixed": "Humidade do combustível vivo: o cenário padrão escolhido ou os valores introduzidos, iguais em toda a área e durante toda a simulação.",

@@ -14,6 +14,8 @@ function invalid(msg) { throw new RangeError(msg); }
 const round1 = (x) => Math.round(x * 10) / 10;
 
 const mcFromFfmc = (ffmc) => FFMC_CONSTANT * (101 - ffmc) / (59.5 + ffmc);
+/** Moisture of fine dead fuel (%) that an FFMC stands for. */
+export const ffmcToMoisture = mcFromFfmc;
 const ffmcFromMc = (mc) => 59.5 * (250 - mc) / (FFMC_CONSTANT + mc);
 const mcFromDmc = (dmc) => 280 / Math.exp(dmc / 43.43) + 20;
 const dmcFromMc = (mc) => 43.43 * Math.log(280 / (mc - 20));

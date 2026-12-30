@@ -1,10 +1,11 @@
 // Dead fuel moisture of every cell of a run, from the weather (SPREAD_MODEL.md, 4.2, 4.5 and 4.7.10).
-//   Argus mode: forest = Rothermel tables read as shaded + rain term + evening rule; shrubland and grassland = MK5. Hour by hour.
+//   Argus mode: forest = Rothermel tables read as shaded + rain term + evening rule, giving way to the FFMC in damp air; shrubland and grassland = MK5. Hour by hour.
 //   Reference mode: the Rothermel tables as published, read once at the first hour.
 // Cells that share the same reading share one class, so a run holds a few short series and not one per cell.
 import { fineDeadMoisture, MoistureError } from './moisture.js';
 import { slopeAspect } from './terrain.js';
 import { weatherAtHeight } from './heights.js';
+import { ffmcToMoisture, runFwi } from './fwi.js';
 
 const invalid = (msg) => { throw new MoistureError(msg); };
 const HOUR = 3600_000;
@@ -15,8 +16,10 @@ const BAND_M = 50; // cells within the same 50 m of height share their weather
 
 // Calibration of 4.7.9: points of moisture per ln(1 + mm), and hours in which the memory of rain falls to 1/e.
 export const RAIN = Object.freeze({ gain: 7.54, memoryHours: 24, historyHours: 120 });
-// Range of the measurements the estimates were tested on: above about 35 % fuel holds free water.
-export const PERCENT = Object.freeze({ min: 1, max: 35 });
+// Limits of the result. No fuel model of Argus burns above 45 %, so a higher value changes nothing.
+export const PERCENT = Object.freeze({ min: 1, max: 60 });
+// Vapour pressure deficit (kPa) from which the FFMC begins to replace the tables, and at which it has replaced them (4.7.12). A choice of Argus, not a published rule.
+export const DAMP = Object.freeze({ begins: 1, full: 0.5 });
 // Rain after which MK5 was found too dry (4.7.11).
 const WET_MM = 1, WET_HOURS = 48;
 const clamp = (v) => Math.min(PERCENT.max, Math.max(PERCENT.min, v));
@@ -49,6 +52,18 @@ export function rainMemory(rain) {
 /** Points of moisture added in forest for the rain remembered. */
 export const rainTerm = (mm) => RAIN.gain * Math.log(1 + number(mm, 'rain remembered', 0, 1e5));
 
+/** Share of the FFMC in the forest estimate, 0 in dry air to 1 in damp air. */
+export const dampShare = (kPa) => Math.min(1, Math.max(0, (DAMP.begins - number(kPa, 'vapour pressure deficit', 0, 30)) / (DAMP.begins - DAMP.full)));
+
+/** Moisture (%) of the FFMC of FWI2025 for hours start to end - 1, from the RAIN.historyHours before the run: enough, since the code forgets its start in days. */
+export function ffmcMoisture(w, place, start, end) {
+  const from = Math.max(0, start - RAIN.historyHours);
+  const hours = w.time.slice(from, end).map((time, k) => ({ time, temp: w.temp[from + k], rh: w.rh[from + k], ws: w.speed[from + k], prec: w.rain[from + k] }));
+  let rows;
+  try { rows = runFwi(hours, { lat: place.latitude, lon: place.longitude }).rows; } catch (err) { invalid(`the FFMC cannot be worked out: ${err.message}`); }
+  return rows.slice(start - from).map((r) => ffmcToMoisture(r.ffmc));
+}
+
 // True if 48 hours up to any hour of the run hold WET_MM of rain or more; null if an hour of rain is missing.
 function recentRain(rain, start, end) {
   const from = start - WET_HOURS + 1;
@@ -59,7 +74,7 @@ function recentRain(rain, start, end) {
 
 function checkWeather(w, withRain) {
   if (w === null || typeof w !== 'object') invalid('weather must be an object');
-  for (const k of ['time', 'temp', 'rh', ...(withRain ? ['rain'] : [])]) {
+  for (const k of ['time', 'temp', 'rh', ...(withRain ? ['rain', 'speed'] : [])]) {
     if (!Array.isArray(w[k]) || w[k].length < 1 || w[k].length !== w.time?.length) invalid(`weather needs an hourly list of ${k}, as long as the others`);
   }
   w.time.forEach((t, i) => {
@@ -79,8 +94,9 @@ const tableReading = (tables, w, i, place, cell) => {
  * Forest, Argus mode, in percent for hours start to end - 1.
  * Evening rule: from 20:00 to 07:59 solar time the table value is not allowed below that of the last daytime hour,
  * unless the air is drier than it was then. The rain term is added after it.
+ * In damp air the result gives way to the moisture of the FFMC, which remembers the days before (4.7.12). fine: that moisture, hour by hour.
  */
-export function forestSeries(tables, w, place, cell, start, end) {
+export function forestSeries(tables, w, place, cell, start, end, fine = ffmcMoisture(w, place, start, end)) {
   const memory = rainMemory(w.rain.slice(0, end));
   const out = [];
   let last = null; // last daytime hour: { percent, dryness }
@@ -90,7 +106,9 @@ export function forestSeries(tables, w, place, cell, start, end) {
     let base = r.percent;
     if (r.hour >= 8 && r.hour < 20) last = { percent: base, dryness };
     else if (last && base < last.percent && dryness <= last.dryness) base = last.percent;
-    if (i >= start) out.push(clamp(base + rainTerm(memory[i])));
+    if (i < start) continue;
+    const tabled = base + rainTerm(memory[i]);
+    out.push(clamp(tabled + dampShare(dryness) * (fine[i - start] - tabled)));
   }
   return out;
 }
@@ -101,9 +119,9 @@ const moistureSet = (percent, live) => ({ h1: percent / 100, h10: (percent + 1) 
 /**
  * The moisture of a run, in the shape the engine takes: { classOf, series }, and what the page must tell about it.
  *   mode: 'argus' or 'reference'. tables: from loadMoistureTables. place: { latitude, longitude }.
- *   weather: { time (ms UTC), temp (deg C), rh (%), rain (mm in the hour before, argus with forest), cloud (%, reference) }, hourly, with the hours
+ *   weather: { time (ms UTC), temp (deg C), rh (%), rain (mm in the hour before) and speed (wind at 10 m, km/h; both: argus with forest), cloud (%, reference) }, hourly, with the hours
  *     before the run in it; start: position of the first hour of the run; hours: length of the run. Forest in argus mode needs RAIN.historyHours before start.
- *   byHeight (optional, argus only): forecasts at two heights or more, lowest first (orderByHeight in heights.js), each { elevation, time, temp, rh, rain } with the
+ *   byHeight (optional, argus only): forecasts at two heights or more, lowest first (orderByHeight in heights.js), each { elevation, time, temp, rh, rain, speed } with the
  *     hours of `weather`. Every cell then takes the weather at its own height, and `weather` and stationM are not used for it.
  *   grid: { nx, ny, cs }; Z: heights (m); stationM: height of the weather point, or null if unknown (then every cell counts as level with it);
  *   fuel: 0 = cannot burn; forest: 1 where trees stand over the fuel, 0 elsewhere. live: { herb, woody } as fractions.
@@ -151,13 +169,19 @@ export function moistureFromWeather({ mode, tables, place, weather, start, hours
     if (!bands.has(band)) bands.set(band, weatherAtHeight(byHeight, Math.min(high, low + band * BAND_M)));
     return bands.get(band);
   };
-  const seriesOf = (cell, far, w) => {
+  const fines = new Map(); // FFMC moisture of each band of height
+  const fineIn = (band) => {
+    if (!fines.has(band)) fines.set(band, ffmcMoisture(weatherIn(band), place, start, start + hours));
+    return fines.get(band);
+  };
+  const seriesOf = (cell, far, band) => {
+    const w = weatherIn(band);
     const note = { wet: argus && cell === null ? recentRain(w.rain, start, start + hours) : false, far, atLeast: false };
     notes.classes.push(note);
     if (argus) {
       const percents = cell === null
         ? Array.from({ length: hours }, (_, h) => clamp(mk5(w.temp[start + h], w.rh[start + h])))
-        : forestSeries(tables, w, place, cell, start, start + hours);
+        : forestSeries(tables, w, place, cell, start, start + hours, fineIn(band));
       return percents.map((p) => moistureSet(p, live));
     }
     const r = tableReading(tables, w, start, place, cell);
@@ -180,7 +204,7 @@ export function moistureFromWeather({ mode, tables, place, weather, start, hours
       cell = { aspect: facing, slopePercent: steep ? 40 : 0, shaded, elevationDiffM: HEIGHTS[height] };
     }
     let n = known.get(key);
-    if (n === undefined) { n = series.push(seriesOf(cell, far, weatherIn(band))) - 1; known.set(key, n); }
+    if (n === undefined) { n = series.push(seriesOf(cell, far, band)) - 1; known.set(key, n); }
     classOf[i] = n;
   }
   if (!series.length) invalid('no cell of the grid can burn');

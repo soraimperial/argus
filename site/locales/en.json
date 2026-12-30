@@ -1032,7 +1032,7 @@
     "item_head_cap": "The head rate of spread is capped at the effective midflame wind speed.",
     "item_moisture_fixed": "Dead fuel moisture: the values entered, the same everywhere and for the whole run.",
     "item_moisture_tables": "Dead fuel moisture: the published tables, read for each cell at the first hour and kept for the whole run. Forest counts as shaded.",
-    "item_moisture_forest": "Dead fuel moisture in forest, every hour: the tables read as shaded, plus a correction for recent rain fitted to measurements from Lousã, and no false drop at nightfall.",
+    "item_moisture_forest": "Dead fuel moisture in forest, every hour: the tables read as shaded, plus a correction for recent rain fitted to measurements from Lousã, and no false drop at nightfall. In damp air they give way to the Fine Fuel Moisture Code, which remembers the days before; that switch is a choice of Argus.",
     "item_moisture_heights": "Weather for the dead fuel moisture: the forecast of up to 6 real places at different heights in the simulated area, each cell taking its own height. If they cannot be had, one point.",
     "item_moisture_open": "Dead fuel moisture in shrubs and grass, every hour: the MK5 equation, made for grassland.",
     "item_live_fixed": "Live fuel moisture: the standard scenario chosen or the values entered, the same everywhere and for the whole run.",

@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadMoistureTables, fineDeadMoisture, MoistureError } from '../site/js/moisture.js';
-import { mk5, rainMemory, rainTerm, airDryness, forestSeries, moistureFromWeather, RAIN, PERCENT } from '../site/js/moisture-hourly.js';
+import { mk5, rainMemory, rainTerm, airDryness, dampShare, ffmcMoisture, forestSeries, moistureFromWeather, DAMP, RAIN, PERCENT } from '../site/js/moisture-hourly.js';
+import { ffmcToMoisture, runFwi } from '../site/js/fwi.js';
 import { loadFuelModels } from '../site/js/fuels.js';
 import { simulateRothermel, EngineError } from '../site/js/engine.js';
 
@@ -18,7 +19,7 @@ const week = (change = {}) => ({
   time: Array.from({ length: HOURS }, (_, i) => DAY0 + i * 3600_000),
   temp: Array.from({ length: HOURS }, (_, i) => 24 - 8 * Math.cos((i % 24 - 3) / 24 * 2 * Math.PI)),
   rh: Array.from({ length: HOURS }, (_, i) => 50 + 25 * Math.cos((i % 24 - 3) / 24 * 2 * Math.PI)),
-  rain: new Array(HOURS).fill(0), cloud: new Array(HOURS).fill(0), ...change });
+  rain: new Array(HOURS).fill(0), speed: new Array(HOURS).fill(10), cloud: new Array(HOURS).fill(0), ...change });
 const live = { herb: 0.6, woody: 0.9 };
 const N = 6, grid = { nx: N, ny: N, cs: 50 };
 const flat = (v) => new Float64Array(N * N).fill(v);
@@ -53,8 +54,29 @@ test('forest without rain is the shaded table by day; rain adds the term, up to 
   s.forEach((v, k) => assert.equal(v, table(132 + k)));
   const wet = week(); wet.rain[130] = 2;
   near(forestSeries(T, wet, place, cell, 132, 133)[0], table(132) + 7.54 * Math.log(1 + 2 * Math.exp(-2 / 24)));
-  const flood = week(); flood.rain[131] = 80;
+  const flood = week({ rh: new Array(HOURS).fill(99) }); flood.rain[131] = 80;
   assert.equal(forestSeries(T, flood, place, cell, 132, 133)[0], PERCENT.max);
+});
+
+test('damp air: the forest value gives way to the FFMC, which remembers the days before; dry air is left as it was', () => {
+  const cell = { aspect: 180, slopePercent: 0, elevationDiffM: 0 };
+  assert.deepEqual({ ...DAMP }, { begins: 1, full: 0.5 });
+  assert.deepEqual([3, 1, 0.75, 0.5, 0].map(dampShare), [0, 0, 0.5, 1, 1]);
+  for (const v of [NaN, null, -1, '1']) bad(() => dampShare(v), /deficit/);
+  // A damp winter evening like 12 degrees and 88 %: the tables alone stay near 17 %.
+  const damp = week({ time: week().time.map((t) => t + 150 * 24 * 3600_000), temp: new Array(HOURS).fill(12), rh: new Array(HOURS).fill(88) });
+  const rows = runFwi(damp.time.map((time) => ({ time, temp: 12, rh: 88, ws: 10, prec: 0 })), { lat: 40, lon: 0 }).rows;
+  const s = forestSeries(T, damp, place, cell, 132, 140);
+  s.forEach((v, k) => near(v, ffmcToMoisture(rows[132 + k].ffmc), 0.05));
+  assert.ok(s[0] > fineDeadMoisture(T, { ...cell, tempC: 12, rh: 88, month: 12, hour: 12, shaded: true, latitude: 40 }).percent + 3);
+  // Half way, the mean of the two.
+  const kPa = airDryness(15, 56), half = week({ temp: new Array(HOURS).fill(15), rh: new Array(HOURS).fill(56) }), k = dampShare(kPa);
+  assert.ok(k > 0.4 && k < 0.6);
+  const table = fineDeadMoisture(T, { ...cell, tempC: 15, rh: 56, month: 8, hour: 12, shaded: true, latitude: 40 }).percent;
+  near(forestSeries(T, half, place, cell, 132, 133)[0], table + k * (ffmcMoisture(half, place, 132, 133)[0] - table));
+  const calm = week({ speed: new Array(HOURS).fill(null) });
+  bad(() => forestSeries(T, calm, place, cell, 132, 133), /FFMC/);
+  bad(() => moistureFromWeather(run({ forest: flat(1), weather: week({ speed: undefined }) })), /speed/);
 });
 
 test('evening rule: no fall at the change of table while the air gets moister; the table stands when the air gets drier', () => {
@@ -76,7 +98,8 @@ test('Argus mode: shrubs and grass take MK5, forest takes the tables, each hour,
   const forest = flat(0); forest[7] = 1;
   const r = moistureFromWeather(run({ forest })), w = week();
   h1(r, 0).forEach((v, k) => near(v, mk5(w.temp[132 + k], w.rh[132 + k])));
-  assert.deepEqual(h1(r, 7).map((v) => +v.toFixed(9)), forestSeries(T, w, place, { aspect: 0, slopePercent: 0, elevationDiffM: 0 }, 132, 156));
+  const trees = forestSeries(T, w, place, { aspect: 0, slopePercent: 0, elevationDiffM: 0 }, 132, 156);
+  h1(r, 7).forEach((v, k) => near(v, trees[k]));
   assert.equal(r.moisture.series.length, 2);
   for (const list of r.moisture.series) {
     assert.equal(list.length, 24);
