@@ -152,7 +152,7 @@ its place until the server has answered it (Open-Meteo, *API rate limiting*, and
 season-long downloads are therefore asked strictly one after another, one that has started is always left to finish and
 its result saved, and a refused one is asked again after 5, 15 and 40 s. On later visits only the days after the saved
 state are downloaded; when these lie within the last 85 days they come from the Forecast API, a different server.
-The
+In Ignis the download starts when the point is clicked, not when the run starts, unless live moisture was entered by hand. The
 results page of a simulated fire uses the model chosen for the run (SPREAD_MODEL.md section 9.4).
 
 ### 4.1b IPMA's daily indices beside ours

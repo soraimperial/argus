@@ -544,11 +544,22 @@ async function pickPoint(lngLat) {
     renderWeather();
     setStatus(w.filled ? state.t('weather.filled', { n: w.filled }) : '');
     enableRun(true);
+    prepareDrought({ lon, lat }, ctrl.signal);
   } catch (err) {
     if (ctrl.signal.aborted) return;
     console.warn(err);
     setStatus(state.t('weather.error'), true);
   }
+}
+
+/**
+ * Starts the long weather download of the Drought Code while the user chooses the settings; a run joins it or finds its result saved.
+ * Not for a point outside the region, nor with the user's own live moisture. A failure is silent here: the run asks again and says so.
+ */
+function prepareDrought({ lon, lat }, signal) {
+  const [west, south, east, north] = state.region?.bbox ?? [];
+  if (west === undefined || state.ownLive || lon < west || lon > east || lat < south || lat > north) return;
+  askFireWeather(lat, lon, { model: state.weatherModel, signal }).catch((err) => { if (!signal.aborted) console.warn('Drought Code not ready before the run:', err); });
 }
 
 // ---------- weather of a point ----------

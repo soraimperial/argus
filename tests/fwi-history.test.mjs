@@ -131,6 +131,19 @@ test('the season comes from the history server, the days after a saved state fro
   assert.equal(host(86), 'historical-forecast-api.open-meteo.com');
 });
 
+test('a run joins the download started by the click, and finds it saved afterwards', async () => {
+  const store = memory(), now = Date.UTC(2026, 6, 1, 15), click = new AbortController(), asked = [];
+  const slow = async (url) => { asked.push(url); await new Promise((r) => { setTimeout(r, 10); }); return new Response(JSON.stringify(answer(url))); };
+  const o = { now, store, fetchImpl: slow };
+  const early = askFireWeather(37.27, -7.85, { ...o, signal: click.signal });
+  const run = askFireWeather(37.27, -7.85, o);
+  assert.deepEqual((await run).rows, (await early).rows);
+  assert.equal(asked.length, 1);
+  const again = await askFireWeather(37.27, -7.85, o);
+  assert.match(asked[1], /start_date=2026-06-30/); // only the days that may still change
+  assert.deepEqual(again.rows.at(-1), (await run).rows.at(-1));
+});
+
 test('the page never has two downloads of the season at once, and never gives up one that has started', async () => {
   const store = memory(), now = Date.UTC(2026, 6, 1, 15), ctrl = new AbortController();
   let together = 0, most = 0, stopped = 0;
