@@ -492,7 +492,7 @@ trees: agroforestry and silvopastoral land (4.x, trees covering at least 10 %), 
 over crops (2.2.2.x, 2.2.3.x, 2.3.1.2, 2.3.1.3), and pasture, shrubland and sparse vegetation (scattered trees under
 10 %). Temporary crops and vineyards (2.1.1.1, 2.2.1.1, 2.3.1.1) are taken as treeless.
 
-**Not yet covered:** fuel changes after fire, forest left without trees by cutting or fire (COS keeps it as forest),
+**Not yet covered by the page** (section 2.7.1 describes a map that covers part of it): fuel changes after fire, forest left without trees by cutting or fire (COS keeps it as forest),
 open stands within forest classes, and land outside mainland
 Portugal. Fuel models that follow stand structure measured by airborne lidar or satellite, instead of a fixed
 value per class, are future work.
@@ -570,7 +570,8 @@ are choices of Argus. Heights are kept as light copies of the originals (`tools/
 | Estremoz | 779 | 12 % | 280 | 16 % |
 | Algarve | none | | 393 | 86 % |
 
-In silvopastoral land 5 % of 5852 cells had shrubs, which supports V-Hb as the starting point. The limit of 10 % on the yearly map found 30 % of
+In silvopastoral land 5 % of 5852 cells had shrubs, so V-Hb is taken where nothing shows shrubs. The squares were chosen for their large area of oak land and are not a
+random sample. In oak forest the share changes too much between squares for one usual case. The limit of 10 % on the yearly map found 30 % of
 these cells and left 97 % of the others unchanged; 37 % of the cells it marked did have shrubs. In oak forest it found 52 % and left 73 % unchanged.
 
 **Results.** *Table: area by fuel model, % of mainland Portugal.*
@@ -594,8 +595,9 @@ these cells and left 97 % of the others unchanged; 37 % of the cells it marked d
 
 The large difference in V-Ha, V-Hb and V-MH comes from the class table (crops, vines, orchards, olives and pasture).
 
-**Limitations.** The map was not checked in the field. The height maps miss shrubs lower than 0.25 m, can take tall grass for shrubs, and were available for few areas;
-they were flown in 2024. The yearly map misses most shrubs under oaks. In the forest inventory plots of 2005–2006, cork and holm oak stands were mostly shrub models
+**Limitations.** The map was not checked in the field. What grows under the oaks was measured in about 1 % of the mainland, where height maps were available; everywhere else it is
+inferred, and a given cell can be wrong. The height maps show the ground between the trees, not under closed crowns; they miss shrubs lower than 0.25 m, can take tall grass for shrubs, and
+were flown in 2024. The yearly map misses most shrubs under oaks. In the forest inventory plots of 2005–2006, cork and holm oak stands were mostly shrub models
 (Fernandes and Loureiro 2021, section 10); the plots are older and are not separated into forest and silvopastoral land, so the two results cannot be compared directly.
 Fires of 2026, trees felled since the land cover map, and storm damage are missing. The rule for burnt land is also applied to crops and pasture, as in Sá et al.
 
@@ -2641,6 +2643,7 @@ switchable and listed in the results when used.
   and is not used.
 - **Crown fire with measured trees:** canopy height, base and density of the real stand in place of the average of its type (section 2.8), foliar moisture by species, and the
   option of Scott and Reinhardt (2001) in Reference mode for comparisons with FlamMap.
+- **National fuel map in the simulation** (section 2.7.1), with height maps of the whole mainland, felled forest and storm damage.
 - **Fire growth not limited to a grid of directions**, to reduce the shape error of very narrow fires (12.2); perimeter expansion as in FARSITE (Finney 1998) is the reference, and any method used must be fast enough for the browser.
 - **Spotting** from burning trees (Albini 1979).
 - **Shrubland spread models** run alongside Rothermel, never replacing it silently: the generic
@@ -2790,6 +2793,9 @@ original reports (section 1.4).
   provided under COPERNICUS by the European Union and ESA. https://doi.org/10.5270/ESA-c5d3d65
 - DGT. 2024. Modelo Digital do Terreno and Modelo Digital de Superfície, 2 m, national LiDAR survey. Direção-Geral do Território, Centro de Dados.
   https://cdd.dgterritorio.gov.pt (CC BY 4.0)
+- DGT. 2026. Carta de Ocupação do Solo Conjuntural (COSc) 2025, 10 m. Direção-Geral do Território.
+- ICNF. Áreas ardidas, 1975–2025. Instituto da Conservação da Natureza e das Florestas. https://geocatalogo.icnf.pt
+- Copernicus Land Monitoring Service. Tree Cover Density 2024, 10 m. European Union.
 - Horn, B.K.P. 1981. Hill shading and the reflectance map. *Proceedings of the IEEE* 69(1): 14–47.
 - Hung, W.-T.; Campbell, P.C.; Moon, Z.; Saylor, R.; Kochendorfer, J.; Lee, T.R.; Massman, W. 2024.
   Evaluation of an in-canopy wind and wind adjustment factor model for wildfire spread applications
