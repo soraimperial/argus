@@ -34,12 +34,17 @@ const MOISTURE_ARGUS = Object.freeze([
   { id: 'moisture_heights', source: 'Argus, SPREAD_MODEL.md 4.8' },
 ]);
 
-/** { used, changes } for a mode. `changes` is empty in Reference mode. fromWeather: dead fuel moisture from the weather. windOwn: wind entered by the user. Throws on an unknown mode. */
-export function modelDetails(mode, fromWeather = false, windOwn = false) {
+// Live fuel moisture: chosen, the same in both modes, or for shrubs in Argus mode from the Drought Code.
+const LIVE_FIXED = Object.freeze({ id: 'live_fixed', source: null });
+const LIVE_DC = Object.freeze({ id: 'live_dc', source: 'Argus, SPREAD_MODEL.md 4.4; Yebra et al. 2024; Viegas et al. 2025' });
+
+/** { used, changes } for a mode. `changes` is empty in Reference mode. fromWeather: dead fuel moisture from the weather. windOwn: wind entered by the user. liveFromDc: live shrubs from the Drought Code. Throws on an unknown mode. */
+export function modelDetails(mode, fromWeather = false, windOwn = false, liveFromDc = false) {
   if (!MODES.includes(mode)) throw new RangeError('mode must be reference or argus');
   const wind = (items) => (windOwn ? items.filter((item) => !FORECAST_WIND.includes(item.id)) : items);
   const own = windOwn ? [WIND_OWN] : [];
   return mode === 'reference'
-    ? { used: [...BASE, ...wind(REFERENCE_ONLY), ...own, fromWeather ? MOISTURE_TABLES : MOISTURE_FIXED], changes: [] }
-    : { used: [...BASE, ...own, ...(fromWeather ? [] : [MOISTURE_FIXED])], changes: [...wind(ARGUS_CHANGES), ...(fromWeather ? MOISTURE_ARGUS : [])] };
+    ? { used: [...BASE, ...wind(REFERENCE_ONLY), ...own, fromWeather ? MOISTURE_TABLES : MOISTURE_FIXED, LIVE_FIXED], changes: [] }
+    : { used: [...BASE, ...own, ...(fromWeather ? [] : [MOISTURE_FIXED]), ...(liveFromDc ? [] : [LIVE_FIXED])],
+      changes: [...wind(ARGUS_CHANGES), ...(fromWeather ? MOISTURE_ARGUS : []), ...(liveFromDc ? [LIVE_DC] : [])] };
 }

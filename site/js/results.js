@@ -118,7 +118,7 @@ export function methodList(items, t) {
 
 /** The methods the run used and, in Argus mode, its changes from Reference mode with their sources. Shown on hover. */
 function detailsPopover(r, t) {
-  const { used, changes } = modelDetails(r.mode, Boolean(r.moistureNotes), Boolean(r.wind.own));
+  const { used, changes } = modelDetails(r.mode, Boolean(r.moistureNotes), Boolean(r.wind.own), Number.isFinite(r.liveNotes?.dc));
   const pop = el('div', undefined, 'pop');
   pop.append(el('h4', t('details.title')), el('h4', t('details.used')), methodList(used, t));
   if (changes.length) pop.append(el('h4', t('details.changes')), methodList(changes, t));
@@ -235,6 +235,8 @@ export function renderResults(into, r, { t, lang, picture, notes = [], fwi = nul
   const noteKeys = r.wind.own
     ? ['wind_own', !r.moistureNotes ? 'moisture_own' : r.mode === 'argus' ? 'dead_hourly' : 'dead_first']
     : [!r.moistureNotes ? 'moisture_own' : r.mode === 'argus' ? 'moisture_hourly' : 'moisture_first'];
+  const live = r.liveNotes;
+  const liveNote = live && live.dc !== null && el('p', t('results.live_used', { woody: whole.format(live.woody), low: whole.format(live.low), high: whole.format(live.high), dc: whole.format(live.dc) }), 'muted small');
   const windNote = el('p', noteKeys.map((key) => t('results.' + key)).join(' '), 'muted small');
 
   const behaviour = table(['', t('sim.mean'), t('sim.high'), t('sim.max')],
@@ -292,7 +294,7 @@ export function renderResults(into, r, { t, lang, picture, notes = [], fwi = nul
   const span = (a, b) => (whole.format(a) === whole.format(b) ? whole.format(a) : `${whole.format(a)}–${whole.format(b)}`);
   const weatherLine = `${span(sum.wind.min, sum.wind.max)} km/h${dead ? ` · ${t('results.dead_1h')} ${span(dead.min, dead.max)} %` : ''}`;
   const left = [fold('size', t('results.size_title'), `${one.format(sum.areaHa)} ha · ${one.format(sum.edgeKm)} km`, '', figures, growth),
-    fold('wind', t('results.wind_title'), weatherLine, '', wind, windNote, ...(heightNote ? [heightNote] : []))];
+    fold('wind', t('results.wind_title'), weatherLine, '', wind, windNote, ...(heightNote ? [heightNote] : []), ...(liveNote ? [liveNote] : []))];
   if (picture) left.unshift(card(t('results.picture_title'), picture));
   const cardsA = [
     fold('behaviour', t('sim.behaviour_title', { mode: t('sim.mode_' + r.mode) }),

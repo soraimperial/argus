@@ -4,6 +4,7 @@ import { loadFuelModels } from './fuels.js';
 import { BUILD_UP } from './build-up.js';
 import { loadMoistureScenarios, loadMoistureTables, scenarioMoisture } from './moisture.js';
 import { moistureFromWeather, RAIN } from './moisture-hourly.js';
+import { liveMoisture } from './live-moisture.js';
 import { slopeAspect } from './terrain.js';
 import { placesAtHeights, orderByHeight } from './heights.js';
 
@@ -176,9 +177,8 @@ export function heightPlaces({ choice, choices, grid, terrain, landcover, pointM
 }
 
 // Moisture from the forecast, cell by cell. A forecast without the rain or cloud it needs is refused with its own code: neither is guessed.
-function weatherMoisture({ choice, choices, grid, weather, startIndex, place, heights }, Z, ground) {
+function weatherMoisture({ choice, choices, grid, weather, startIndex, place, heights }, Z, ground, live) {
   if (!choices.tables) invalid('the moisture tables are not loaded');
-  const { herb, woody } = scenarioMoisture(choices.scenarios, 'D2', choice.live);
   const forest = ground.noTrees.map((none) => 1 - none);
   const known = (list, from, to) => Array.isArray(list) && from >= 0 && list.length >= to && list.slice(from, to).every((v) => typeof v === 'number');
   const argus = choice.mode === 'argus';
@@ -197,12 +197,12 @@ function weatherMoisture({ choice, choices, grid, weather, startIndex, place, he
     throw err;
   }
   return moistureFromWeather({ mode: choice.mode, tables: choices.tables, place, weather, start: startIndex, hours: choice.hours, grid, Z,
-    byHeight: byHeight && byHeight.list, stationM: weather.elevation ?? null, fuel: ground.fuel, forest, live: { herb, woody } });
+    byHeight: byHeight && byHeight.list, stationM: weather.elevation ?? null, fuel: ground.fuel, forest, live });
 }
 
 /**
  * The job for the worker's `rothermel` kind.
- *   choice: { mode, fuelId, dead, live, hours, noTrees (true: no trees over the fuel; some models have a second wind adjustment for that) }; choices: from loadChoices; grid: { nx, ny, cs, centreCell };
+ *   choice: { mode, fuelId, dead, live (see live-moisture.js), hours, noTrees (true: no trees over the fuel; some models have a second wind adjustment for that) }; choices: from loadChoices; grid: { nx, ny, cs, centreCell };
  *   terrain: { Z, noData } from gridElevation; a cell with no height cannot burn.
  *   weather: parseForecast result; startIndex: first forecast hour of the run.
  *   choice.dead: D1 to D4, or { h1, h10, h100 } in percent, or FROM_WEATHER: then place { latitude, longitude } is needed, and the forecast must hold the days before the run.
@@ -210,10 +210,12 @@ function weatherMoisture({ choice, choices, grid, weather, startIndex, place, he
  *   landcover: optional { cls (from gridLandcover), classes (of the crosswalk), group (fuel file group of its models), stands (optional: of the stands file; without them forest is taken as open to the wind where the canopy rule is used, and its crowns do not burn) }.
  *   With it, fuel and tree cover come from the map, and choice.fuelId and choice.noTrees are not used.
  * heights: forecasts at several heights (getForecasts in weather.js, the fire's own point first), for moisture from the weather in Argus mode; null = one point.
+ * droughtCode: of the first hour, or null; used for live shrubs when choice.live is LIVE_FROM_WEATHER, in Argus mode.
+ * liveNotes: what the page must tell about live moisture (live-moisture.js), or null when it was chosen.
  * moistureNotes: what the page must tell about moisture from the weather (moisture-hourly.js), or null with a scenario.
  * The month is the UTC month of the first hour. Reference mode takes the first hour of weather only (the engine does that).
  */
-export function buildJob({ choice, choices, grid, terrain, weather, startIndex, landcover, place, heights = null }) {
+export function buildJob({ choice, choices, grid, terrain, weather, startIndex, landcover, place, heights = null, droughtCode = null }) {
   if (!choice || !MODES.includes(choice.mode)) invalid('mode must be reference or argus');
   if (!HOURS.includes(choice.hours)) invalid(`hours must be one of ${HOURS.join(', ')}`);
   if (!grid || !(grid.nx >= 1) || !(grid.ny >= 1) || !(grid.cs > 0) || !Array.isArray(grid.centreCell)) invalid('grid is not valid');
@@ -228,13 +230,13 @@ export function buildJob({ choice, choices, grid, terrain, weather, startIndex, 
   const ground = landcover ? fuelFromLandcover(landcover, choices, terrain.noData, cy * grid.nx + cx) : oneFuel(choice, choices, terrain.noData);
   const Z = fillGaps(terrain.Z, terrain.noData, grid.nx, grid.ny);
   const wind = choice.wind ? ownWind(choice.wind) ?? invalid(`wind must be from ${OWN_WIND.min} to ${OWN_WIND.max} km/h, with a direction`) : null;
+  const { notes: liveNotes, ...live } = liveMoisture({ scenarios: choices.scenarios, mode: choice.mode, live: choice.live, dc: droughtCode });
   let moisture, notes = null;
-  if (choice.dead === FROM_WEATHER) ({ moisture, notes } = weatherMoisture({ choice, choices, grid, weather, startIndex, place, heights }, Z, ground));
-  else if (typeof choice.dead === 'string') moisture = scenarioMoisture(choices.scenarios, choice.dead, choice.live);
+  if (choice.dead === FROM_WEATHER) ({ moisture, notes } = weatherMoisture({ choice, choices, grid, weather, startIndex, place, heights }, Z, ground, live));
+  else if (typeof choice.dead === 'string') moisture = { ...scenarioMoisture(choices.scenarios, choice.dead, 'L2'), ...live };
   else {
     const own = ownDead(choice.dead) ?? invalid(`dead fuel moisture must be from ${OWN_DEAD.min} to ${OWN_DEAD.max} percent`);
-    const { herb, woody } = scenarioMoisture(choices.scenarios, 'D2', choice.live);
-    moisture = { h1: own.h1 / 100, h10: own.h10 / 100, h100: own.h100 / 100, herb, woody };
+    moisture = { h1: own.h1 / 100, h10: own.h10 / 100, h100: own.h100 / 100, ...live };
   }
   return {
     mode: choice.mode,
@@ -251,6 +253,7 @@ export function buildJob({ choice, choices, grid, terrain, weather, startIndex, 
       : { wind10Kmh: weather.speed.slice(startIndex, end), windFromDeg: weather.wdir.slice(startIndex, end), own: false },
     moisture,
     moistureNotes: notes,
+    liveNotes,
     month,
     minutes: choice.hours * 60,
   };
@@ -557,6 +560,10 @@ export function runNotes(r, t) {
   if (r.noHeight) notes.push(t('sim.no_height_cells', { n: r.noHeight }));
   if (r.noIrrigation) notes.push(t('sim.no_irrigation'));
   if (stayedAtStart(r.T)) notes.push(t('sim.no_spread'));
+  if (r.liveNotes) {
+    if (r.liveNotes.dc === null) notes.push(t('sim.live_failed', { woody: Math.round(r.liveNotes.woody) }));
+    else if (!r.liveNotes.tested) notes.push(t('sim.live_untested', { dc: Math.round(r.liveNotes.dc) }));
+  }
   const m = r.moistureNotes;
   if (m) {
     // Only what the fire reached counts: a dry valley is not warned about rain on a far ridge.

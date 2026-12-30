@@ -23,6 +23,7 @@ import { gridLandcover } from './landcover.js';
 import { withIrrigated } from './irrigation.js';
 import { checkCrosswalk, checkCountries, checkFwiClasses, checkStands } from './validate.js';
 import { askFireWeather } from './fwi-history.js';
+import { LIVE_FROM_WEATHER, LIVE_BASE, OWN_LIVE, ownLive, droughtCodeAt } from './live-moisture.js';
 import { createWeatherMaps } from './synoptic-view.js';
 import { BUILDINGS, BUILT, argusLayers, basemaps, buildingTiles, cleanBasemap, overlays, schemeOf, shows, vectorOf, withTheme } from './basemap.js';
 import { createMenus } from './menus.js';
@@ -34,7 +35,7 @@ import { fwiOfRun } from './fwi-class.js';
 import { MAP_LAYERS, layerPicture, fillKey, drawContours, drawPaths, fireThumbnail, PATH_COLOUR, drawEdges, FIRE_LAYERS } from './mapview.js';
 import { COMPARED, MODE_COLOURS, BOTH_COLOUR, groundPixels, boundsOfBoth, joinNotes } from './compare.js';
 import { modeMark, renderCompareBox, renderComparison } from './compare-view.js';
-import { loadChoices, moisturePercents, buildJob, heightPlaces, ownDead, OWN_DEAD, ownWind, OWN_WIND, nearestPoint, FROM_WEATHER, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
+import { loadChoices, buildJob, heightPlaces, ownDead, OWN_DEAD, ownWind, OWN_WIND, nearestPoint, FROM_WEATHER, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
 import { renderResults, CLASS_COLOURS } from './results.js';
 import { fetchJson } from './net.js';
 import { createBuildingBox } from './building-box.js';
@@ -1339,7 +1340,14 @@ function nameWindPoints() {
 function renderChoiceNotes() {
   nameWindPoints();
   if (state.choices) {
-    $('sim-live').title = state.t('sim.live_values', moisturePercents(state.choices.scenarios, 'D2', $('sim-live').value));
+    const { live } = state.choices.scenarios, base = live[LIVE_BASE], green = typedLive();
+    $('live-source').textContent = currentMode() === 'argus' ? state.t('sim.dead_auto') : state.t('sim.live_standard', base);
+    $('live-source').title = state.t('sim.live_auto_note', base);
+    for (const b of $('live-presets').children) {
+      const sc = live[b.value];
+      b.title = state.t('sim.live_values', sc);
+      b.setAttribute('aria-pressed', String(OWN_LIVE.keys.every((k) => Number(green[k]) === sc[k])));
+    }
     const typed = typedDead();
     for (const b of $('dead-presets').children) {
       const sc = state.choices.scenarios.dead[b.value];
@@ -1349,6 +1357,8 @@ function renderChoiceNotes() {
   }
 }
 
+const typedLive = () => Object.fromEntries(OWN_LIVE.keys.map((k) => [k, $('live-' + k).value]));
+const typeLive = (values) => { for (const k of OWN_LIVE.keys) $('live-' + k).value = String(values[k]); };
 const typedDead = () => Object.fromEntries(OWN_DEAD.keys.map((k) => [k, $('dead-' + k).value]));
 const typeDead = (values) => { for (const k of OWN_DEAD.keys) $('dead-' + k).value = String(values[k]); };
 
@@ -1358,6 +1368,15 @@ function setOwnDead(own) {
   $('dead-auto').hidden = own;
   $('dead-own').hidden = !own;
   $('dead-open').setAttribute('aria-expanded', String(own));
+  renderChoiceNotes();
+}
+
+/** The same for live fuel moisture and its two boxes. */
+function setOwnLive(own) {
+  state.ownLive = own;
+  $('live-auto').hidden = own;
+  $('live-own').hidden = !own;
+  $('live-open').setAttribute('aria-expanded', String(own));
   renderChoiceNotes();
 }
 
@@ -1391,14 +1410,15 @@ function fillWind() {
 }
 
 function fillChoices() {
-  const { dead, live } = state.choices.scenarios, sel = $('sim-live');
-  for (const [key, sc] of ['L1', 'L2', 'L3', 'L4'].map((k) => [k, live[k]])) {
-    const o = el('option', `${key} (${sc.herb}/${sc.woody} %)`);
-    o.value = key;
-    sel.append(o);
+  const { dead, live } = state.choices.scenarios;
+  for (const key of ['L1', 'L2', 'L3', 'L4']) {
+    const b = el('button', key);
+    b.type = 'button';
+    b.value = key;
+    b.addEventListener('click', () => { typeLive(live[key]); renderChoiceNotes(); });
+    $('live-presets').append(b);
   }
-  const saved = store.load('sim.live', 'L2');
-  sel.value = [...sel.options].some((o) => o.value === saved) ? saved : 'L2';
+  typeLive(ownLive(store.load('sim.own_live', null)) ?? live[LIVE_BASE]);
   for (const key of ['D1', 'D2', 'D3', 'D4']) {
     const b = el('button', key);
     b.type = 'button';
@@ -1407,6 +1427,7 @@ function fillChoices() {
     $('dead-presets').append(b);
   }
   typeDead(ownDead(store.load('sim.own_dead', null)) ?? dead.D2);
+  renderChoiceNotes();
 }
 
 /** Weather of several places for a run, or null if it cannot be had: the run then uses one point and says so. Kept for the next run of the same hour. */
@@ -1449,13 +1470,15 @@ async function runSimulation(modes) {
   if (state.ownDead && !own) { setStatus(state.t('sim.dead_bad', OWN_DEAD), true); return; }
   const wind = state.ownWind ? ownWind(typedWind()) : null;
   if (state.ownWind && !wind) { setStatus(state.t('sim.wind_bad', OWN_WIND), true); return; }
-  const choice = { mode: modes.includes('argus') ? 'argus' : modes[0], dead: own ?? FROM_WEATHER, live: $('sim-live').value, hours, wind };
+  const live = state.ownLive ? ownLive(typedLive()) : LIVE_FROM_WEATHER;
+  if (!live) { setStatus(state.t('sim.live_bad', OWN_LIVE), true); return; }
+  const choice = { mode: modes.includes('argus') ? 'argus' : modes[0], dead: own ?? FROM_WEATHER, live, hours, wind };
   state.run = { start: i0, hours };
   renderWeather();
-  store.save('sim.live', choice.live);
+  if (state.ownLive) store.save('sim.own_live', live);
   if (own) store.save('sim.own_dead', own);
   if (wind) store.save('sim.own_wind', wind);
-  await simulateArea({ modes, choice, w, i0, hours, point: state.point }, firstArea(size));
+  await simulateArea({ modes, choice, model: state.weatherModel, w, i0, hours, point: state.point }, firstArea(size));
 }
 
 /** One run of a plan on an area. Where the fire reaches a side, onWorkerMessage calls it again with a larger area: a cut fire is never shown. */
@@ -1514,10 +1537,20 @@ async function simulateArea(plan, area) {
     heights = await weatherAt([{ latitude: point.lat, longitude: point.lon }, ...other], w.time[i0], signal);
     if (job !== state.jobId) return; // cancelled
   }
+  if (plan.fwiRows === undefined && choice.live === LIVE_FROM_WEATHER && modes.includes('argus')) {
+    setStatus(state.t('sim.loading_drought'));
+    try {
+      plan.fwiRows = (await askFireWeather(point.lat, point.lon, { model: plan.model, signal })).rows;
+    } catch (err) {
+      console.warn('Drought Code not available:', err);
+      plan.fwiRows = null; // the run uses the scenario and says so
+    }
+    if (job !== state.jobId) return; // cancelled
+  }
   let jobs;
   try {
     jobs = modes.map((mode) => buildJob({ choice: { ...choice, mode }, choices: state.choices, grid: { nx, ny, cs, centreCell: grid.centreCell }, terrain, weather: w, startIndex: i0,
-      landcover, heights,
+      landcover, heights, droughtCode: droughtCodeAt(plan.fwiRows, w.time[i0]),
       place: { latitude: point.lat, longitude: point.lon } }));
   } catch (err) {
     finishRun();
@@ -1530,7 +1563,7 @@ async function simulateArea(plan, area) {
   const run = { grid, rh: w.rh.slice(i0, i0 + hours), temp: w.temp.slice(i0, i0 + hours), hours, nx, ny, cs, start: w.time[i0], origin: point, noHeight: terrain.missing, noIrrigation: land.noIrrigation };
   state.pending = { plan, area, done: [], queue: jobs.map((args) => ({
     args: { ...args, budgetMs: BUDGET_MS, details: true },
-    run: { ...run, mode: args.mode, heightsFailed: args.mode === 'argus' && other.length > 0 && !heights, moisture: args.moisture, moistureNotes: args.moistureNotes, wind: args.weather },
+    run: { ...run, mode: args.mode, heightsFailed: args.mode === 'argus' && other.length > 0 && !heights, moisture: args.moisture, moistureNotes: args.moistureNotes, liveNotes: args.liveNotes, wind: args.weather },
   })) };
   startNext();
 }
@@ -1607,24 +1640,24 @@ function onWorkerMessage(e) {
   state.pending = null;
   state.result = done[0];
   state.compare = done.length > 1 ? { runs: Object.fromEntries(done.map((r) => [r.mode, r])), on: { argus: true, reference: true } } : null;
-  startFwi(state.result);
-  setStatus(notesNow().join(' '));
+  startFwi(state.result, plan.fwiRows);
   markStart();
   Object.assign(state.box, { open: true, minimised: matchMedia('(max-width: 760px)').matches });
+  setStatus(state.box.minimised ? shortNotes() : ''); // an open box says it itself
   renderResult();
   zoomToFire();
 }
 
 /**
  * Asks for the weather since the season start at the run's place (saved in the browser, so later runs are quick) and
- * works out the run's Fire Weather Index. A newer run makes an older answer useless, so it is dropped.
+ * works out the run's Fire Weather Index. known: those rows, when the run already asked for them. A newer run makes an older answer useless, so it is dropped.
  */
-async function startFwi(r) {
+async function startFwi(r, known) {
   if (!state.fwiClasses) { state.fwi = null; return; }
   const mine = { result: r, status: 'loading', run: null };
   state.fwi = mine;
   try {
-    const { rows } = await askFireWeather(r.origin.lat, r.origin.lon, { model: state.weatherModel });
+    const rows = known ?? (await askFireWeather(r.origin.lat, r.origin.lon, { model: state.weatherModel })).rows;
     mine.run = fwiOfRun(state.fwiClasses.classes, rows, r.start, r.hours);
     mine.status = 'ok';
   } catch (err) {
@@ -1638,11 +1671,14 @@ async function startFwi(r) {
 const bothShown = () => (state.compare && COMPARED.every((mode) => state.compare.on[mode]) ? state.compare.runs : null);
 
 /** What a person must know before reading the numbers on the page: of the run, or of both runs of a comparison. */
-function notesNow() {
-  if (!state.compare) return runNotes(state.result, state.t);
+function notesNow(t = state.t) {
+  if (!state.compare) return runNotes(state.result, t);
   const { runs } = state.compare;
-  return joinNotes(Object.fromEntries(COMPARED.map((mode) => [mode, runNotes(runs[mode], state.t)])), (mode) => state.t('sim.mode_' + mode));
+  return joinNotes(Object.fromEntries(COMPARED.map((mode) => [mode, runNotes(runs[mode], t)])), (mode) => state.t('sim.mode_' + mode));
 }
+
+/** The same in a few words each, for the box and the panel; the results page has the whole sentences. */
+const shortNotes = () => notesNow((key, values) => state.t(key + '_short', values)).join(' · ');
 
 /** Shows or hides one mode of the comparison on the map. The last one cannot be hidden. */
 function showMode(mode, on) {
@@ -1714,7 +1750,8 @@ function renderResult() {
     ha: nf.format(area[r.hours - 1]), km: nf.format(perimeterMetres(r.T, r.nx, r.ny, r.cs) / 1000), h: r.hours,
   });
   const notes = notesNow();
-  $('box-notes').textContent = notes.join(' ');
+  $('box-notes').textContent = shortNotes();
+  $('box-notes').title = notes.join('\n');
   $('box-notes').hidden = !notes.length;
   renderBox();
   $('view-results').disabled = false;
@@ -2129,7 +2166,10 @@ async function init() {
     showSlope(state.point.lon, state.point.lat, state.weatherCtrl.signal);
     showCover(state.point.lon, state.point.lat, state.weatherCtrl.signal);
   });
-  $('sim-live').addEventListener('change', renderChoiceNotes);
+  for (const r of document.querySelectorAll('input[name="mode"]')) r.addEventListener('change', renderChoiceNotes);
+  for (const k of OWN_LIVE.keys) $('live-' + k).addEventListener('input', renderChoiceNotes);
+  $('live-open').addEventListener('click', () => { setOwnLive(true); $('live-herb').focus(); });
+  $('live-close').addEventListener('click', () => { setOwnLive(false); $('live-open').focus(); });
   for (const k of OWN_DEAD.keys) $('dead-' + k).addEventListener('input', renderChoiceNotes);
   $('dead-open').addEventListener('click', () => { setOwnDead(true); $('dead-h1').focus(); });
   $('dead-close').addEventListener('click', () => { setOwnDead(false); $('dead-open').focus(); });

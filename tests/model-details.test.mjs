@@ -31,7 +31,7 @@ test('every item has text in both languages, and a source unless it is a plain u
     }
   }
   const noSource = [...modelDetails('reference').used, ...modelDetails('argus').changes].filter((i) => i.source === null).map((i) => i.id);
-  assert.deepEqual(noSource, ['weather_constant', 'moisture_fixed', 'weather_hourly']);
+  assert.deepEqual(noSource, ['weather_constant', 'moisture_fixed', 'live_fixed', 'weather_hourly']);
 });
 
 test('the changes of Argus mode do not appear in Reference mode', () => {
@@ -53,4 +53,14 @@ test('dead fuel moisture: entered, the published tables (Reference) or the two h
   assert.deepEqual(ids('reference', true), { used: ['moisture_tables'], changes: [] });
   assert.deepEqual(ids('argus', true), { used: [], changes: ['moisture_forest', 'moisture_open', 'moisture_heights'] });
   for (const mode of ['reference', 'argus']) assert.deepEqual(ids(mode, false), { used: ['moisture_fixed'], changes: [] });
+});
+
+test('live fuel moisture: chosen, or shrubs from the Drought Code as a change of Argus mode', () => {
+  const chosen = modelDetails('argus', true), dc = modelDetails('argus', true, false, true);
+  assert.ok(chosen.used.some((i) => i.id === 'live_fixed') && !chosen.changes.some((i) => i.id === 'live_dc'));
+  assert.ok(!dc.used.some((i) => i.id === 'live_fixed') && dc.changes.some((i) => i.id === 'live_dc' && i.source));
+  const reference = modelDetails('reference', true, false, true);
+  assert.ok(reference.used.some((i) => i.id === 'live_fixed'));
+  assert.deepEqual(reference.changes, []);
+  for (const l of ['en', 'pt']) assert.ok(locale(l).details.item_live_dc);
 });

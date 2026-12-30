@@ -96,10 +96,21 @@
           <button id="dead-close" type="button" class="slim" data-i18n="sim.dead_use_weather">Use the weather</button>
         </div>
       </fieldset>
-      <div class="row">
-        <label><span data-i18n="sim.live">Live fuel moisture</span>
-          <select id="sim-live"></select></label>
+      <div id="live-auto" class="row">
+        <span><span data-i18n="sim.live">Live fuel moisture</span>: <strong id="live-source" data-i18n="sim.dead_auto">from the weather</strong></span>
+        <button id="live-open" type="button" class="slim" aria-expanded="false" aria-controls="live-own" data-i18n="sim.dead_enter">Enter my own</button>
       </div>
+      <fieldset id="live-own" class="own" hidden>
+        <legend data-i18n="sim.live_percent">Live fuel moisture (%)</legend>
+        <div class="row">
+          <label><span data-i18n="sim.live_herb">Grass</span> <input id="live-herb" type="number" inputmode="decimal" min="30" max="300" step="any"></label>
+          <label><span data-i18n="sim.live_woody">Shrubs</span> <input id="live-woody" type="number" inputmode="decimal" min="30" max="300" step="any"></label>
+        </div>
+        <div class="row">
+          <span id="live-presets" class="presets" role="group" data-i18n-aria-label="sim.dead_presets" aria-label="Standard values"></span>
+          <button id="live-close" type="button" class="slim" data-i18n="sim.dead_use_weather">Use the weather</button>
+        </div>
+      </fieldset>
       <div class="row">
         <label><span data-i18n="sim.hours">Hours</span>
           <select id="sim-hours"><option>3</option><option selected>6</option><option>12</option><option>24</option></select></label>

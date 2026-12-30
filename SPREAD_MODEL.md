@@ -17,12 +17,13 @@ This document is about simulated fires. The outlines of real fires drawn from sa
 > | Part | Status |
 > |---|---|
 > | Fuel models, Rothermel spread, wind, vectoring, shape, outputs (2, 3, 5–8) | Built; checked against published values and 13 BehavePlus runs (12.1) |
-> | Dead fine fuel moisture: tables, scenarios, hourly series (4) | Built; weather-driven moisture models and live moisture estimates are not (14) |
+> | Dead fine fuel moisture: tables, scenarios, hourly series (4) | Built; a continuous moisture model from the weather history is not (14) |
+> | Live shrub moisture from the Drought Code (4.4) | Built, Argus mode; tested on samples of 24 places, one of them in Portugal |
 > | Terrain: slope and aspect from an elevation grid (6.2) | Built; checked against `gdaldem` |
 > | Grid growth with Rothermel behaviour in every cell, both modes (9, 11) | Built and used by the web page |
 > | Behaviour, intensity classes, head, flanks and back, size and shape of a simulated fire (8) | Built and used by the web page |
 > | Dead fuel moisture estimates against measurements (4.7) | Tested: pine and eucalyptus leaves in Portugal, grass in Spain, shrubs in the United Kingdom, day and night in Hawaii; rain term for forest litter calibrated in Portugal and confirmed in Australia |
-> | Moisture in grid runs (4, 11) | Built and used by the web page: dead fuel moisture from the weather (4.5) by default, or entered; live fuel moisture from the standard scenarios, constant in time |
+> | Moisture in grid runs (4, 11) | Built and used by the web page: dead fuel moisture from the weather (4.5) by default, or entered; live fuel moisture from the Drought Code (shrubs, Argus mode, 4.4), the standard scenarios or entered, constant in time |
 > | Model details listed with each result (11) | Planned; results are labelled with the mode |
 > | Stencil error against the analytic ellipse (C1, 12.2) | Measured for 16 and 32 steps |
 > | Fire Weather Index, FWI2025 (4.6): calculation and browser-saved weather history | Built; checked against the official sample season. Shown on the results page as the run's class |
@@ -141,8 +142,8 @@ following Andrews (2012). Wind and slope effects are combined as vectors. Fire s
 travel time problem (Finney 2002). In forest, the start, type and rate of crown fire are calculated for a typical stand of each forest type
 (section 8.1). Dead fine fuel moisture can be entered or estimated from
 temperature, relative humidity, date, time and site with the tables of Rothermel (1983). The Canadian
-Fire Weather Index is computed hourly (FWI2025) as a separate measure of fire weather; it does not
-enter the spread calculation.
+Fire Weather Index is computed hourly (FWI2025) as a separate measure of fire weather; only its
+Drought Code enters the spread calculation, for the moisture of live shrubs in Argus mode (section 4.4).
 
 Two modes are provided. **Reference mode** reproduces the equations and options of BehavePlus 7 so
 that every result can be checked against it; it follows FlamMap where BehavePlus has no equivalent.
@@ -1040,8 +1041,53 @@ entered, and labels it as an approximation.
 
 ### 4.4 Live fuel moisture
 
-No method in the sources used here estimates live fuel moisture from weather. Live moisture is
-entered, chosen from the scenarios in 4.1, or derived from curing for herbaceous fuel.
+> **In plain words.** Living shrubs hold water, and a dry summer takes it out of them. How dry the season has been is already
+> measured by the Drought Code of the Fire Weather Index. This section turns that number into the moisture of live shrubs. It is
+> closer to real samples than a fixed value, but it is a rough estimate, and one shrub can be far from it.
+
+**Objective.** Live moisture can be entered (30 to 300%) or chosen from the scenarios in 4.1, in both modes. In Argus mode the
+default for live woody fuel is an estimate from the season's weather. Live herbaceous moisture has no tested method here: it stays
+at scenario L2 (60%). Reference mode uses L2 for both when no value is chosen.
+
+**Method.** The Drought Code $DC$ of FWI2025 (4.6) is taken at the starting point and first hour of the run, from the weather model that drives the run,
+with the season starting on 1 January. Live woody moisture, in percent, is
+
+$$M_{\text{woody}} = 56.4 + 78.9\,\exp(-DC/400)$$
+
+The scale of 400 is that of the Drought Code itself, so the estimate is linear in the water content of the deep layer that the code
+describes. The value is the same in every cell and constant during the run. If the Drought Code cannot be obtained, L2 (90%) is used and the
+page says so.
+
+**Data.** Samples of live shrubs at 24 places in southern France and Corsica (14), Spain (8), Sardinia (1) and Portugal (Lousã), 1 June to 15 October of
+the odd years from 2001 to 2019: 2989 samples, from Globe-LFMC 2.0 (Yebra et al. 2024) and, for Lousã, Viegas et al. (2025). Species
+include *Cistus*, *Erica*, *Calluna*, *Pterospartum*, *Quercus coccifera* and *Salvia rosmarinus*. The weather is a reanalysis
+(Open-Meteo Historical Weather API). Each place has the same weight in the fit and in the errors. For *new places*, each place is estimated with a line
+fitted to the other 23; for *new years*, each year with a line fitted to the other nine.
+
+**Table 4.4-1.** Mean absolute error (MAE) in points of moisture.
+
+| Estimate | Fitted data | New years | New places |
+|---|---|---|---|
+| Fixed 90% (L2) | 19.4 | 19.4 | 19.4 |
+| Drought Code | 13.4 | 13.4 | 13.6 |
+
+**Table 4.4-2.** The estimate in new places, by Drought Code. Moisture in percent.
+
+| Drought Code | Samples | Measured mean | Estimated mean | MAE |
+|---|---|---|---|---|
+| under 200 | 73 | 102 | 112 | 18.6 |
+| 200 to 400 | 578 | 92 | 92 | 15.3 |
+| 400 to 600 | 1088 | 81 | 79 | 13.8 |
+| 600 to 800 | 833 | 71 | 71 | 12.5 |
+| 800 and over | 417 | 61 | 64 | 11.8 |
+
+In new places 5% of the samples were more than 25 points below the estimate and 5% more than 30 points above it; this range is shown with each result. With the line
+fitted without Lousã, the MAE there on 520 dates (2018 to 2024, mean of *Pterospartum* and *Calluna*) is 9.7, against 16.7 for the fixed value.
+Starting the season on 1 March instead of 1 January changes the estimate by less than 2 points in 90% of the samples.
+
+**Limitations.** Only one of the 24 places is in Portugal. The mean error of a place goes from −23 to +15 points, so differences between species and soils are not described. The driest shrubs are missed: samples
+under 60% are estimated 19 points too moist on average. The Drought Codes tested are mostly between 260 and 930, in summer; outside that range the page gives a
+warning. Regrowth after a fire was not tested. The fit used a reanalysis and the page uses a forecast model, whose rain can differ (4.6). Slope, aspect and height are not considered.
 
 ### 4.5 Moisture over time
 
@@ -2430,13 +2476,14 @@ Each concession below changes the numerical method, not the physics, and its eff
 | Speed of a new fire | Full from the first moment | Builds up, 90 % after 20 minutes (9.6) | McAlpine and Wakimoto (1991); Finney (1998) |
 | Fire shape | Finney (1998), capped at 8 | Same | — |
 | Dead fuel moisture | Entered, or table estimate at ignition time, constant | Estimate per cell and hour: tables with rain term in forest, MK5 in shrubland and grassland | Origin of each part: Table 4.7-10 |
+| Live woody moisture | Scenario or entered | Estimate from the Drought Code, scenario or entered | 4.4, fitted on data of Yebra et al. (2024) and Viegas et al. (2025) |
 | Weather in time | Constant during the run | Hourly | — |
 | Uncertainty | One deterministic run | Ensemble over forecast members (11.1) | — |
 | Label in results | "Reference mode" | "Argus mode" | — |
 | Model details (opened from the results) | Equations and options used | Same, plus each change from Reference mode used in the run, with its source | — |
 
 **Comparison of the two modes.** Compare runs both modes for the same starting point, start time, duration, terrain, land cover, live fuel
-moisture and forecast. Dead fuel moisture entered by the user applies to both; otherwise each mode makes its own estimate. For a quantity $q$
+moisture and forecast. Dead fuel moisture entered by the user applies to both; otherwise each mode makes its own estimate, and so it is for live shrubs when live moisture is taken from the weather (4.4). For a quantity $q$
 (burnt area, length of the edge, rate of spread, flame length, intensity), the difference is given relative to Reference mode:
 
 $$\Delta q = 100\,\frac{q_A - q_R}{q_R}$$
@@ -2620,6 +2667,8 @@ those are the values BehavePlus and FlamMap load.
   Anderson et al. 2015).
 - **Moisture tables** were developed for conditions in the United States. They have been
   evaluated here in Portugal, Spain, the United Kingdom and Hawaii; after rain and at night they are too dry (section 4.7).
+- **Live fuel moisture** in Argus mode is one value for all shrubs of the area, with a mean error of about 14 points in places not used in the fit, and too
+  moist for the driest shrubs (section 4.4). Grass has a fixed value.
 - **Fire shape** comes from experimental fires in pine needle beds with steady wind direction
   (Anderson 1983).
 - **Fuel models** describe typical fuel beds; real fuel varies within any mapped class.
@@ -2638,6 +2687,7 @@ switchable and listed in the results when used.
   (Rothermel et al. 1986; Bradshaw et al. 1984).
 - **Dead fuel moisture from the vapour pressure deficit** (Resco de Dios et al. 2015) as a second,
   selectable estimate, if coefficients for fine fuel by vegetation type are published (section 4.7).
+- **Live moisture by place and vegetation**, from satellite pictures together with the Drought Code (section 4.4).
 - **Grass curing and the FWI2025 grassland indices**, once a source for the degree of curing in
   Portugal has been read. The default curing calendar of the official code describes Canadian plains
   and is not used.
@@ -2866,6 +2916,8 @@ original reports (section 1.4).
   Collins, CO: Forest Service Research Data Archive. https://doi.org/10.2737/RDS-2026-0026
 - Van Wagner, C.E. 1977. Conditions for the start and spread of crown fire. *Canadian Journal of
   Forest Research* 7: 23–34.
+- Yebra, M.; Scortechini, G.; Adeline, K.; et al. 2024. Globe-LFMC 2.0, an enhanced and updated dataset for live fuel moisture
+  content research. *Scientific Data* 11: 332. https://doi.org/10.1038/s41597-024-03159-6. Data (CC0): https://doi.org/10.6084/m9.figshare.25413790
 
 The works cited only as future work (Albini 1979; Bradshaw et al. 1984; Rothermel 1991; Rothermel et
 al. 1986; Scott and Reinhardt 2001; Van Wagner 1977) have been obtained in the original. No equation
