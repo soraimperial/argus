@@ -497,6 +497,108 @@ open stands within forest classes, and land outside mainland
 Portugal. Fuel models that follow stand structure measured by airborne lidar or satellite, instead of a fixed
 value per class, are future work.
 
+#### 2.7.1 National fuel map (experimental)
+
+**Status.** No simulation uses this map yet. It is made by `tools/fuel-map/build.py`; the page still takes the fuel from the
+table above.
+
+> **In plain words.** The table above gives every pine forest the same fuel. Real land changes: it burns, grows back,
+> opens and closes. This map starts from the land cover and then corrects it step by step: open stands, burnt land and
+> its age, kind of shrubs, and what grows under the oaks. Each cell keeps the number of the step that decided it.
+
+**Objective.** To give each cell of mainland Portugal a fuel model for a chosen date.
+
+**Data.** COS2025, the yearly 10 m land cover map COSc 2025, and surface and ground heights at 2 m from airborne laser of 2024
+(Direção-Geral do Território); burnt areas of 1975 to 2025 (ICNF); tree cover of 2024 at 10 m (Copernicus); irrigated land
+(CORINE 2018) and the map of Atlantic and Mediterranean shrubs published with Sá et al. (2023).
+
+**Method.** The rules of steps 1 to 10 are those of Sá et al. (2023), called FUMOD, written again and adapted. Their software was not used.
+Step 11 is an addition of Argus.
+
+```mermaid
+flowchart TB
+    A[1 Land cover to fuel model] --> B[2 Irrigated crops do not burn]
+    B --> C[3 Open pine and oak stands<br/>tree cover under 40 % or 10 %]
+    C --> K{11 Shrubs under<br/>cork and holm oak?}
+    K -->|height maps, where they exist| K1[Shrubs on more than 1/3<br/>of the ground between trees]
+    K -->|elsewhere, yearly land cover| K2[Shrubs on 10 % or more<br/>of the cell]
+    K1 --> D
+    K2 --> D
+    K -->|no sign of shrubs| K3[Pasture under oaks: low grass<br/>Oak forest: step 3 stays]
+    K3 --> D
+    D[4 Burnt land, by years since fire] --> E[5 Burnt shrubland]
+    E --> F[6 Burnt eucalypt]
+    F --> G[7 Burnt maritime pine]
+    G --> H[10 Atlantic or Mediterranean shrubs]
+    H --> Z[Fuel model of the cell<br/>and the step that decided it]
+    classDef argus fill:#f6d98b,stroke:#8a5a00,color:#1a1a1a
+    classDef sa fill:#d5e3ee,stroke:#33566f,color:#1a1a1a
+    class K,K1,K2,K3 argus
+    class A,B,C,D,E,F,G,H,Z sa
+```
+
+*Blue: steps of Sá et al. (2023). Yellow: added by Argus.*
+
+| Step | Rule |
+|---|---|
+| 3 | Maritime and stone pine under 40 % tree cover: low shrubs. Cork and holm oak forest under 10 %: V-Hb; 10 to 40 %: low shrubs |
+| 11 | Shrubs found under cork or holm oak: low shrubs, or M-ESC from 40 % tree cover. None found: V-Hb in silvopastoral land (4.2.1.1, 4.2.1.2); step 3 stays in forest |
+| 4 | Burnt less than 1 year ago: does not burn. 1 to 3 years: V-MH. 4 to 5 years: low shrubs |
+| 5 | Shrubland burnt 4 to 8 years ago: low shrubs. 9 to 10 years: tall shrubs |
+| 6 | Eucalypt burnt 3 to 5 years ago: tall shrubs |
+| 7 | Maritime pine burnt 6 or more years ago: tall shrubs. 10 to 20 years ago, with more than 12 years between fires on average: model 4 of Anderson (1982) |
+| 10 | Low shrubs are V-MAb (Atlantic) or V-MMb (Mediterranean); tall shrubs V-MAa or V-MMa |
+
+**Differences from Sá et al. (2023).** (a) The class table above, on COS2025 instead of COS2018. (b) Cells of 25 m instead of 100 m. (c) Tree cover
+of 2024. (d) The age of a fire is counted in whole years from its start to the date of the map, not in calendar years; a fire known only by its year is given 1 August.
+(e) Irrigated land is removed only from temporary crops. (f) Step 11. (g) Not done: the satellite correction inside step 5 and step 8, which needs
+confidential data of the pulp companies. Step 9, land burnt earlier in the same year, is covered by (d) for the years with published burnt areas.
+
+**Step 11.** Tree cover does not tell what grows under the trees. Where surface and ground heights exist, the ground
+more than one 2 m square away from anything taller than 2 m was examined, and what stands more than 0.25 m above it was counted as shrubs. The limit of one third of that ground is the
+one used by the national guide for undergrowth that counts (Fernandes and Loureiro 2021); the 0.25 m, the 100 m cell and the 10 % of the yearly map
+are choices of Argus. Heights are kept as light copies of the originals (`tools/fuel-map/heights.py`: height above the ground at 2 m, rounded up to 5 cm as far as 2.5 m and to
+25 cm above); in 102 601 cells the copies and the originals gave the same answer.
+
+*Table: share of 100 m cells with shrubs under cork and holm oak in five squares of 12 km, from the height maps.*
+
+| Square | Silvopastoral land: cells | With shrubs | Oak forest: cells | With shrubs |
+|---|---|---|---|---|
+| Alentejo | 398 | 13 % | 470 | 17 % |
+| Barrancos | 2895 | 3 % | 392 | 42 % |
+| Crato | 1780 | 5 % | 232 | 47 % |
+| Estremoz | 779 | 12 % | 280 | 16 % |
+| Algarve | none | | 393 | 86 % |
+
+In silvopastoral land 5 % of 5852 cells had shrubs, which supports V-Hb as the starting point. The limit of 10 % on the yearly map found 30 % of
+these cells and left 97 % of the others unchanged; 37 % of the cells it marked did have shrubs. In oak forest it found 52 % and left 73 % unchanged.
+
+**Results.** *Table: area by fuel model, % of mainland Portugal.*
+
+| Fuel model | Rules of Sá et al. on COS2025, 2025 | Argus, 1 August 2025 | Argus, 1 January 2027 |
+|---|---|---|---|
+| F-FOL | 0.0 | under 0.1 | under 0.1 |
+| M-CAD | 3.7 | 3.8 | 3.6 |
+| M-ESC | 1.1 | 1.6 | 1.5 |
+| M-EUC | 8.6 | 8.5 | 8.5 |
+| M-PIN | 2.8 | 3.2 | 3.1 |
+| V-Ha | 16.2 | 1.3 | 1.3 |
+| V-Hb | 9.2 | 33.3 | 33.2 |
+| V-MAa | 8.9 | 8.8 | 9.3 |
+| V-MAb | 4.4 | 4.4 | 3.4 |
+| V-MH | 10.9 | 1.6 | 4.3 |
+| V-MMa | 4.5 | 4.3 | 4.4 |
+| V-MMb | 2.9 | 2.8 | 2.7 |
+| Anderson 4 | 0.7 | 0.7 | 0.5 |
+| Does not burn | 26.2 | 25.8 | 24.1 |
+
+The large difference in V-Ha, V-Hb and V-MH comes from the class table (crops, vines, orchards, olives and pasture).
+
+**Limitations.** The map was not checked in the field. The height maps miss shrubs lower than 0.25 m, can take tall grass for shrubs, and were available for few areas;
+they were flown in 2024. The yearly map misses most shrubs under oaks. In the forest inventory plots of 2005–2006, cork and holm oak stands were mostly shrub models
+(Fernandes and Loureiro 2021, section 10); the plots are older and are not separated into forest and silvopastoral land, so the two results cannot be compared directly.
+Fires of 2026, trees felled since the land cover map, and storm damage are missing. The rule for burnt land is also applied to crops and pasture, as in Sá et al.
+
 ### 2.8 Typical stands from land cover: Portugal
 
 **Status.** Reference mode uses the height and the cover to slow the wind under the trees (section 5.2). The crown base and the
