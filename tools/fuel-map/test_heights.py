@@ -123,6 +123,20 @@ class WholeRun(unittest.TestCase):
         self.assertEqual((rows.min(), rows.max(), columns.min(), columns.max()), (450, 499, 2, 101))
         self.assertEqual(square[450, 2], 300)
 
+    def test_coast_squares_halfway_between_two_pixels(self):
+        for kind, height in (('MDT-2m', 10), ('MDS-2m', 13)):
+            write(f'{self.root}/{kind}/{kind}-102197-04-2024_v01.tif', np.full((197, 384), height), 7233, 6393)  # 1 m over the east side
+            write(f'{self.root}/{kind}/{kind}-103197-04-2024_v01.tif', np.full((197, 384), height), 8235, 6500)  # 3 m over: refused
+        said = self.quiet(heights.shrink, 'test')
+        self.assertIn('4 squares of 1 km copied', said)
+        self.assertIn('Could not be read, NOT to delete, download again: 1: 103197', said)
+        ds = gdal.Open(f'{heights.LIGHT}/heights-test.tif')
+        t = ds.GetGeoTransform()
+        square = ds.ReadAsArray(int((7000 - t[0]) / 2), int((t[3] - 7000) / 2), 500, 500)
+        rows, columns = np.nonzero(square != heights.NO_HEIGHT)
+        self.assertEqual((rows.min(), rows.max(), columns.min(), columns.max()), (303, 499, 116, 499))
+        self.assertTrue((square[303:, 116:] == 300).all())
+
     def test_same_square_twice(self):
         rng = np.random.default_rng(3)
         for kind in heights.KINDS:

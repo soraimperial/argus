@@ -10,8 +10,8 @@ Two maps:
     strict  the rules above with the class table of the article; "years since fire" is the map year minus the year of the
             last fire, counting only fires of earlier years.
     argus   for a date. The class table of the page (crosswalk-cos2025.json); fires up to that date, by whole years
-            completed (land burnt less than a year ago does not burn); irrigated land only in temporary crops; and one
-            more step, 11, that looks for shrubs under cork and holm oak: in the height maps (surface minus ground)
+            completed (land burnt less than a year ago does not burn); crops and pasture are low grass again one year
+            after a fire; irrigated land only in temporary crops; and one more step, 11, that looks for shrubs under cork and holm oak: in the height maps (surface minus ground)
             where they exist, elsewhere in the yearly 10 m land cover map (COSc 2025).
 
 Run from the repository folder with the Python that has GDAL and numpy (conda environment gis_env):
@@ -71,6 +71,8 @@ STRICT = [
 ]
 CORK_HOLM, EUCALYPT, MARITIME, STONE, SHRUB = (5111, 5112), 5116, 5121, 5122, 6111
 OAK_PASTURE, CROPS = (4211, 4212), 2111
+FARMLAND = (2000, 4000)  # crops, vines, orchards, olives and pasture (COS classes 2 and 3)
+LOW_GRASS = 232
 
 
 def grid(cell):
@@ -327,7 +329,8 @@ def shrub_signs(measured, cosc):
 def fumod(cover, trees, irrigated, shrubs, since, interval, table, signs=None):
     """The steps of the article. Returns the model number of each cell and the last step that set it.
 
-    With `signs` (Argus) step 11 is added, before the burnt land, and irrigated land counts only in temporary crops."""
+    With `signs` (Argus) step 11 is added, before the burnt land; irrigated land counts only in temporary crops; and burnt
+    crops and pasture are low grass from one year after the fire, never shrubs."""
     fuel = base_fuel(cover, table)
     step = (fuel > 0).astype(np.uint8)
     burns = (fuel > 0) & (fuel != NO_FUEL)
@@ -349,8 +352,12 @@ def fumod(cover, trees, irrigated, shrubs, since, interval, table, signs=None):
         shrubby = (pasture | np.isin(cover, CORK_HOLM)) & known & (found == SHRUBS)
         put(shrubby & (trees < 40), 234, source)
         put(shrubby & (trees >= 40), 222, source)
-    for first, last, model in ((1, 1, NO_FUEL), (2, 3, 235), (4, 5, 234)):
-        put(burns & (since >= first) & (since <= last), model, 4)
+    farmland = (cover >= FARMLAND[0]) & (cover < FARMLAND[1]) & (signs is not None)
+    grass = farmland & (fuel != NO_FUEL)  # irrigated fields stay as they are
+    put(burns & (since == 1), NO_FUEL, 4)
+    for first, last, model in ((2, 3, 235), (4, 5, 234)):
+        put(burns & ~farmland & (since >= first) & (since <= last), model, 4)
+    put(grass & (since >= 2) & (since <= 5), LOW_GRASS, 4)
     shrub = cover == SHRUB
     for first, last, model in ((1, 1, NO_FUEL), (2, 3, 235), (4, 8, 234), (9, 10, 233)):
         put(shrub & (since >= first) & (since <= last), model, 5)

@@ -544,7 +544,7 @@ flowchart TB
 |---|---|
 | 3 | Maritime and stone pine under 40 % tree cover: low shrubs. Cork and holm oak forest under 10 %: V-Hb; 10 to 40 %: low shrubs |
 | 11 | Shrubs found under cork or holm oak: low shrubs, or M-ESC from 40 % tree cover. None found: V-Hb in silvopastoral land (4.2.1.1, 4.2.1.2); step 3 stays in forest |
-| 4 | Burnt less than 1 year ago: does not burn. 1 to 3 years: V-MH. 4 to 5 years: low shrubs |
+| 4 | Burnt less than 1 year ago: does not burn. 1 to 3 years: V-MH. 4 to 5 years: low shrubs. Crops, vines, orchards, olives and pasture: V-Hb from 1 to 5 years, then as in step 1 |
 | 5 | Shrubland burnt 4 to 8 years ago: low shrubs. 9 to 10 years: tall shrubs |
 | 6 | Eucalypt burnt 3 to 5 years ago: tall shrubs |
 | 7 | Maritime pine burnt 6 or more years ago: tall shrubs. 10 to 20 years ago, with more than 12 years between fires on average: model 4 of Anderson (1982) |
@@ -552,7 +552,7 @@ flowchart TB
 
 **Differences from Sá et al. (2023).** (a) The class table above, on COS2025 instead of COS2018. (b) Cells of 25 m instead of 100 m. (c) Tree cover
 of 2024. (d) The age of a fire is counted in whole years from its start to the date of the map, not in calendar years; a fire known only by its year is given 1 August.
-(e) Irrigated land is removed only from temporary crops. (f) Step 11. (g) Not done: the satellite correction inside step 5 and step 8, which needs
+(e) Irrigated land is removed only from temporary crops. (f) Step 11. (g) Burnt crops and pasture are low grass again after one year, not shrubs: they are sown, grazed or cut. (h) Not done: the satellite correction inside step 5 and step 8, which needs
 confidential data of the pulp companies. Step 9, land burnt earlier in the same year, is covered by (d) for the years with published burnt areas.
 
 **Step 11.** Tree cover does not tell what grows under the trees. Where surface and ground heights exist, the ground
@@ -575,6 +575,10 @@ In silvopastoral land 5 % of 5852 cells had shrubs, so V-Hb is taken where nothi
 random sample. In oak forest the share changes too much between squares for one usual case. The limit of 10 % on the yearly map found 30 % of
 these cells and left 97 % of the others unchanged; 37 % of the cells it marked did have shrubs. In oak forest it found 52 % and left 73 % unchanged.
 
+The heights of the whole Algarve were added later. There, 35 % of 8678 new cells of silvopastoral land and 69 % of 43 892 of oak forest had shrubs. The silvopastoral share is
+seven times that of the squares in the Alentejo, so V-Hb where nothing is known is a poor guess in the Algarve, and other regions may differ too. The yearly map found 76 % of these silvopastoral cells
+and 69 % of the forest ones.
+
 **Results.** *Table: area by fuel model, % of mainland Portugal.*
 
 | Fuel model | Rules of Sá et al. on COS2025, 2025 | Argus, 1 August 2025 | Argus, 1 January 2027 |
@@ -585,22 +589,22 @@ these cells and left 97 % of the others unchanged; 37 % of the cells it marked d
 | M-EUC | 8.6 | 8.5 | 8.5 |
 | M-PIN | 2.8 | 3.2 | 3.1 |
 | V-Ha | 16.2 | 1.3 | 1.3 |
-| V-Hb | 9.2 | 33.3 | 33.2 |
+| V-Hb | 9.2 | 33.6 | 33.8 |
 | V-MAa | 8.9 | 8.8 | 9.3 |
-| V-MAb | 4.4 | 4.4 | 3.4 |
-| V-MH | 10.9 | 1.6 | 4.3 |
+| V-MAb | 4.4 | 4.3 | 3.3 |
+| V-MH | 10.9 | 1.5 | 3.9 |
 | V-MMa | 4.5 | 4.3 | 4.4 |
 | V-MMb | 2.9 | 2.8 | 2.7 |
 | Anderson 4 | 0.7 | 0.7 | 0.5 |
-| Does not burn | 26.2 | 25.8 | 24.1 |
+| Does not burn | 26.2 | 25.8 | 24.2 |
 
 The large difference in V-Ha, V-Hb and V-MH comes from the class table (crops, vines, orchards, olives and pasture).
 
-**Limitations.** The map was not checked in the field. What grows under the oaks was measured in about 1 % of the mainland, where height maps were available; everywhere else it is
+**Limitations.** The map was not checked in the field. What grows under the oaks was measured in about 5 % of the mainland, the Algarve and a few squares elsewhere; everywhere else it is
 inferred, and a given cell can be wrong. The height maps show the ground between the trees, not under closed crowns; they miss shrubs lower than 0.25 m, can take tall grass for shrubs, and
 were flown in 2024. The yearly map misses most shrubs under oaks. In the forest inventory plots of 2005–2006, cork and holm oak stands were mostly shrub models
 (Fernandes and Loureiro 2021, section 10); the plots are older and are not separated into forest and silvopastoral land, so the two results cannot be compared directly.
-Fires of 2026, trees felled since the land cover map, and storm damage are missing. The rule for burnt land is also applied to crops and pasture, as in Sá et al.
+Fires of 2026, trees felled since the land cover map, and storm damage are missing. Agroforestry and silvopastoral land still follows the rule for burnt land.
 
 ### 2.8 Typical stands from land cover: Portugal
 

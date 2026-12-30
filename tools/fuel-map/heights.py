@@ -77,14 +77,24 @@ def summary(light):
     return out
 
 
+def first_pixel(metres, size):
+    """Nearest pixel of the square for the edge of a map. Halfway between two, the one where the map still fits."""
+    exact = metres / 2
+    first = int(exact + 0.5)
+    if first + size == SIDE + 1 and exact <= first - 0.5:
+        first -= 1
+    if first + size > SIDE:
+        raise RuntimeError('does not fit in a square of 1 km at 2 m')
+    return first
+
+
 def position(ds):
     """Corner of the square of 1 km that holds a map, and the first column and row of the map in it."""
     x, dx, _, y, _, dy = ds.GetGeoTransform()
     west, north = int(x // 1000) * 1000, int(-(-y // 1000)) * 1000
-    column, row = int((x - west) / 2 + 0.5), int((north - y) / 2 + 0.5)
-    if (dx, dy) != (2, -2) or column + ds.RasterXSize > SIDE or row + ds.RasterYSize > SIDE:
-        raise RuntimeError('does not fit in a square of 1 km at 2 m')
-    return west, north, column, row
+    if (dx, dy) != (2, -2):
+        raise RuntimeError('does not have pixels of 2 m')
+    return west, north, first_pixel(x - west, ds.RasterXSize), first_pixel(north - y, ds.RasterYSize)
 
 
 def open_square(path):

@@ -96,5 +96,22 @@ class FireAge(unittest.TestCase):
         self.assertEqual(run(5121, since=10, interval=12)[0], 233)
 
 
+class BurntFarmland(unittest.TestCase):
+    def test_low_grass_again_after_one_year(self):
+        for cover in (2111, 2211, 2231, 2311, 3111, 3121):
+            self.assertEqual(run(cover, since=1), (build.NO_FUEL, 4))
+            for since in (2, 3, 4, 5):
+                self.assertEqual(run(cover, since=since), (232, 4))
+        self.assertEqual(run(3121, since=6), (231, 1))  # natural pasture: tall grass again
+
+    def test_land_that_does_not_burn_stays_so(self):
+        self.assertEqual(run(2112, since=3)[0], build.NO_FUEL)
+        self.assertEqual(run(2111, irrigated=13, since=3)[0], build.NO_FUEL)
+
+    def test_the_article_and_other_land_keep_the_shrubs(self):
+        self.assertEqual(run(2111, since=3, signs=None, table=build.STRICT)[0], 235)
+        self.assertEqual(run(4111, since=3)[0], 235)
+
+
 if __name__ == '__main__':
     unittest.main()

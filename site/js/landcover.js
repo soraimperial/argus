@@ -129,7 +129,8 @@ export function cellClasses(rgba, nx, ny, n, classes) {
   return { cls: cells, filled, outside: cells.reduce((sum, k) => sum + (k === NONE ? 1 : 0), 0) };
 }
 
-async function fetchPicture(url, { fetchImpl, signal, timeoutMs }) {
+/** The PNG at an address, with a time limit and a size cap. */
+export async function fetchPicture(url, { fetchImpl, signal, timeoutMs }) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   const stop = () => ctrl.abort();
