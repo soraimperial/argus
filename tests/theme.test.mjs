@@ -58,7 +58,7 @@ test('every font file the page asks for is in the repository, with its licence',
 });
 
 test('boxes over the map are not fully solid: a solid one leaves a mirrored copy of itself on the map', () => {
-  for (const box of ['.building-popup .maplibregl-popup-content', '.map-hint', '.fire-box', '.map-title', '.map-menu', '.map-button', '.syn-bar']) {
+  for (const box of ['.contour-label', '.building-popup .maplibregl-popup-content', '.map-hint', '.fire-box', '.map-title', '.map-menu', '.map-button', '.syn-bar']) {
     const at = css.indexOf(`\n${box} {`);
     assert.ok(at >= 0, box);
     assert.match(css.slice(at, css.indexOf('}', at)), /background: var\(--glass\)/, box);

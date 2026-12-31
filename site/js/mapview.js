@@ -3,7 +3,7 @@
 import { formatLocale } from './i18n.js';
 import { arrivalPixels, hourColours, valuePixels, quarterSteps, semaphoreColours } from './render.js';
 import { MODE_COLOURS, finalEdge, joinSegments } from './compare.js';
-import { burntAreaPerHour, hourContours, highPerHour, majorPaths, INTENSITY_LIMITS } from './simulation.js';
+import { burntAreaPerHour, growingHours, hourContours, highPerHour, majorPaths, INTENSITY_LIMITS } from './simulation.js';
 
 // Flame length (m): the lower limits of the moderate, high and very high classes of the Portuguese table.
 export const FLAME_LIMITS = Object.freeze([1.4, 2.6, 3.6]);
@@ -20,11 +20,11 @@ const format = (lang, digits) => new Intl.NumberFormat(formatLocale(lang), { max
 export function layerPicture(r, layer, { t, lang }) {
   const { T, nx, ny, hours } = r;
   if (layer === 'hour') {
-    const cols = hourColours(hours);
-    // Long runs: five entries instead of one per hour.
-    const steps = hours <= 6 ? cols.map((_, h) => h)
-      : [...new Set([0, hours / 4, hours / 2, (3 * hours) / 4, hours - 1].map((h) => Math.round(h)))];
-    return { px: arrivalPixels(T, nx, ny, hours), key: steps.map((h) => [cols[h], t('sim.hours_mark', { n: h + 1 })]) };
+    // From red to green over the hours until the fire last reached new ground: it can wait or stop before the run ends.
+    const grew = growingHours(T, hours), last = grew[grew.length - 1] + 1, cols = hourColours(last);
+    // Only hours with ground of their colour; five entries when there are many.
+    const steps = grew.length <= 6 ? grew : [...new Set([0, 1, 2, 3, 4].map((k) => grew[Math.round(k * (grew.length - 1) / 4)]))];
+    return { px: arrivalPixels(T, nx, ny, last), key: steps.map((h) => [cols[h], t('sim.hours_mark', { n: h + 1 })]) };
   }
   if (layer === 'class') {
     const colours = semaphoreColours();
@@ -81,6 +81,12 @@ export function contourLabels(r, layer, contours, { t, lang }) {
   });
 }
 
+/** The hour contours of a run. An hour in which the fire reached no new ground has none: its edge is that of the hour before. */
+export function contoursOf(r) {
+  const grew = new Set(growingHours(r.T, r.hours));
+  return hourContours(r.T, r.nx, r.ny, r.hours).map((lines, h) => (grew.has(h) ? lines : []));
+}
+
 // Grid coordinates (cells from the north west corner) to longitude and latitude.
 function placer(r) {
   const [[west, north], [east], [, south]] = r.grid.corners;
@@ -122,7 +128,7 @@ export function drawPaths(map, r, show) {
 /** Draws the hour contours and their labels, or removes them. markers: the list kept by the caller. */
 export function drawContours({ map, ml, markers }, r, layer, show, tools) {
   for (const marker of markers.splice(0)) marker.remove();
-  const contours = show ? hourContours(r.T, r.nx, r.ny, r.hours) : [];
+  const contours = show ? contoursOf(r) : [];
   const place = placer(r);
   const data = asLines(contours.flatMap((lines) => lines.map((line) => line.map(place))));
   const source = map.getSource('sim-contours');

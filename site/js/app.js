@@ -34,6 +34,7 @@ import { fwiOfRun } from './fwi-class.js';
 import { MAP_LAYERS, layerPicture, fillKey, drawContours, drawPaths, fireThumbnail, PATH_COLOUR, drawEdges, FIRE_LAYERS } from './mapview.js';
 import { COMPARED, MODE_COLOURS, BOTH_COLOUR, groundPixels, boundsOfBoth, joinNotes } from './compare.js';
 import { modeMark, renderCompareBox, renderComparison } from './compare-view.js';
+import { ownQuiet, clockHour } from './quiet-hours.js';
 import { loadChoices, codesByNumber, buildJob, heightPlaces, ownDead, OWN_DEAD, ownWind, OWN_WIND, nearestPoint, FROM_WEATHER, burntAreaPerHour, summarise, classAreas, perimeterMetres, edgeSummary, PARTS, INTENSITY_LIMITS, isRunResult, runNotes, burntBounds, pointSlope } from './simulation.js';
 import { renderResults, CLASS_COLOURS } from './results.js';
 import { fetchJson } from './net.js';
@@ -1420,6 +1421,22 @@ function fillWind() {
   nameWindPoints();
 }
 
+const typedQuiet = () => ({ from: $('quiet-from').value, to: $('quiet-to').value });
+
+/** The hours of the day in the two lists. No hours are suggested; those of an earlier run come back, but the box starts empty. */
+function fillQuiet() {
+  const saved = ownQuiet(store.load('sim.own_quiet', null));
+  for (const key of ['from', 'to']) {
+    const list = $('quiet-' + key);
+    for (let h = 0; h < 24; h++) {
+      const o = el('option', clockHour(h));
+      o.value = String(h);
+      list.append(o);
+    }
+    if (saved) list.value = String(saved[key]);
+  }
+}
+
 function fillChoices() {
   const { dead, live } = state.choices.scenarios;
   for (const key of ['L1', 'L2', 'L3', 'L4']) {
@@ -1483,12 +1500,15 @@ async function runSimulation(modes) {
   if (state.ownWind && !wind) { setStatus(state.t('sim.wind_bad', OWN_WIND), true); return; }
   const live = state.ownLive ? ownLive(typedLive()) : LIVE_FROM_WEATHER;
   if (!live) { setStatus(state.t('sim.live_bad', OWN_LIVE), true); return; }
-  const choice = { mode: modes.includes('argus') ? 'argus' : modes[0], dead: own ?? FROM_WEATHER, live, hours, wind };
+  const quiet = $('quiet-on').checked ? ownQuiet(typedQuiet()) : null;
+  if ($('quiet-on').checked && !quiet) { setStatus(state.t('sim.quiet_bad'), true); return; }
+  const choice = { mode: modes.includes('argus') ? 'argus' : modes[0], dead: own ?? FROM_WEATHER, live, hours, wind, quiet };
   state.run = { start: i0, hours };
   renderWeather();
   if (state.ownLive) store.save('sim.own_live', live);
   if (own) store.save('sim.own_dead', own);
   if (wind) store.save('sim.own_wind', wind);
+  if (quiet) store.save('sim.own_quiet', quiet);
   await simulateArea({ modes, choice, model: state.weatherModel, w, i0, hours, point: state.point }, firstArea(size));
 }
 
@@ -1567,11 +1587,12 @@ async function simulateArea(plan, area) {
     finishRun();
     if (err.code === 'OUTSIDE_MAP') showOutside(point);
     else if (err.code === 'NO_FUEL') setStatus(state.t('sim.no_fuel_here'), false, true);
+    else if (err.code === 'ALL_QUIET') setStatus(state.t('sim.quiet_all'), true);
     else if (err.code === 'NO_MOISTURE_WEATHER') setStatus(state.t('sim.no_moisture_weather'), true);
     else setStatus(state.t('engine.error.INVALID_INPUT', { detail: err.message }), true);
     return;
   }
-  const run = { grid, rh: w.rh.slice(i0, i0 + hours), temp: w.temp.slice(i0, i0 + hours), hours, nx, ny, cs, start: w.time[i0], origin: point, noHeight: terrain.missing, noIrrigation: land.noIrrigation, fuelFrom: land.from, fuelMapFailed: land.mapFailed };
+  const run = { grid, rh: w.rh.slice(i0, i0 + hours), temp: w.temp.slice(i0, i0 + hours), hours, nx, ny, cs, start: w.time[i0], origin: point, noHeight: terrain.missing, noIrrigation: land.noIrrigation, fuelFrom: land.from, fuelMapFailed: land.mapFailed, quietHours: choice.quiet };
   state.pending = { plan, area, done: [], queue: jobs.map((args) => ({
     args: { ...args, budgetMs: BUDGET_MS, details: true },
     run: { ...run, mode: args.mode, heightsFailed: args.mode === 'argus' && other.length > 0 && !heights, moisture: args.moisture, moistureNotes: args.moistureNotes, liveNotes: args.liveNotes, wind: args.weather },
@@ -2034,6 +2055,7 @@ async function init() {
     const [pt, sc, tables, us] = await Promise.all([DATA.portugalFuels, DATA.scenarios, DATA.moistureTables, DATA.crownFuel].map((u) => fetchJson(u, { timeoutMs: 10000 })));
     state.choices = loadChoices([{ group: REGION, file: pt, variant: 'simulation-files' }], sc, tables, us);
     fillWind();
+    fillQuiet();
     fillChoices();
     if (landLayer && state.region.fuel) {
       const file = new URL(`../../regions/${REGION}/${state.region.fuel.crosswalk}`, import.meta.url).href;
@@ -2189,6 +2211,7 @@ async function init() {
   $('dead-close').addEventListener('click', () => { setOwnDead(false); $('dead-open').focus(); });
   $('wind-open').addEventListener('click', () => { setOwnWind(true); $('wind-speed').focus(); });
   $('wind-close').addEventListener('click', () => { setOwnWind(false); $('wind-open').focus(); });
+  $('quiet-on').addEventListener('change', () => { $('quiet-own').hidden = !$('quiet-on').checked; });
   if (state.dataError) setStatus(state.t('sim.data_error', { detail: state.dataError }), true);
 }
 

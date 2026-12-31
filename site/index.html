@@ -117,6 +117,13 @@
         <label><span data-i18n="sim.weather_model">Weather</span>
           <select id="sim-wmodel"><option value="dwd_icon_seamless" selected>ICON</option><option value="ecmwf_ifs025">ECMWF</option><option value="ncep_gfs_seamless">GFS</option></select></label>
       </div>
+      <div class="row" data-i18n-title="sim.quiet_hint">
+        <label><input id="quiet-on" type="checkbox" aria-controls="quiet-own"> <span data-i18n="sim.quiet">Set quiet hours?</span></label>
+        <span id="quiet-own" class="row" hidden>
+          <label><span data-i18n="sim.quiet_from">from</span> <select id="quiet-from"><option value="">--</option></select></label>
+          <label><span data-i18n="sim.quiet_to">to</span> <select id="quiet-to"><option value="">--</option></select></label>
+        </span>
+      </div>
       <div class="run-bar">
       <div class="row">
         <button id="sim-run" type="button" class="primary" disabled data-i18n="sim.run">Run</button>

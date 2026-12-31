@@ -95,7 +95,7 @@ export function renderComparison(into, runs, { t, lang, picture, notes = [], fwi
     Array.from({ length: hours }, (_, h) => row([t('sim.hours_after', { n: h + 1 }), ...both.map((r) => wind(r, h)),
       ...dead.map((d) => (d && d.perHour[h] !== null ? `${whole.format(d.perHour[h])}%` : '–'))])));
 
-  const details = both.map((r) => modelDetails(r.mode, Boolean(r.moistureNotes), Boolean(r.wind.own), Number.isFinite(r.liveNotes?.dc), r.fuelFrom === 'map'));
+  const details = both.map((r) => modelDetails(r.mode, Boolean(r.moistureNotes), Boolean(r.wind.own), Number.isFinite(r.liveNotes?.dc), r.fuelFrom === 'map', Boolean(r.quietHours)));
   const known = new Set(details[0].used.map((item) => item.id));
   const methods = fold('compare-methods', t('compare.methods'), '', '',
     el('h4', t('sim.mode_argus')), methodList(details[0].changes, t),

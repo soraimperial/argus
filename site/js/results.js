@@ -118,7 +118,7 @@ export function methodList(items, t) {
 
 /** The methods the run used and, in Argus mode, its changes from Reference mode with their sources. Shown on hover. */
 function detailsPopover(r, t) {
-  const { used, changes } = modelDetails(r.mode, Boolean(r.moistureNotes), Boolean(r.wind.own), Number.isFinite(r.liveNotes?.dc), r.fuelFrom === 'map');
+  const { used, changes } = modelDetails(r.mode, Boolean(r.moistureNotes), Boolean(r.wind.own), Number.isFinite(r.liveNotes?.dc), r.fuelFrom === 'map', Boolean(r.quietHours));
   const pop = el('div', undefined, 'pop');
   pop.append(el('h4', t('details.title')), el('h4', t('details.used')), methodList(used, t));
   if (changes.length) pop.append(el('h4', t('details.changes')), methodList(changes, t));

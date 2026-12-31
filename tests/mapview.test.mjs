@@ -2,9 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { quarterSteps, valuePixels, hourColours } from '../site/js/render.js';
-import { hourContours, perimeterMetres, majorPaths, runNotes } from '../site/js/simulation.js';
+import { growingHours, hourContours, perimeterMetres, majorPaths, runNotes } from '../site/js/simulation.js';
 import { formatLocale } from '../site/js/i18n.js';
-import { layerPicture, contourLabels, MAP_LAYERS } from '../site/js/mapview.js';
+import { layerPicture, contourLabels, contoursOf, MAP_LAYERS } from '../site/js/mapview.js';
 
 const tools = { t: (key, v) => (v ? `${key} ${v.n}` : key), lang: 'en' };
 
@@ -115,4 +115,24 @@ test('English dates have the day before the month', () => {
   const f = new Intl.DateTimeFormat(formatLocale('en'), { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
   assert.equal(f.format(new Date(Date.UTC(2026, 11, 23))), '23/12');
   assert.equal(new Intl.NumberFormat(formatLocale('en')).format(2000.5), '2,000.5');
+});
+
+test('a fire that waits or stops: colours, key and contours only for the hours in which it reached new ground', () => {
+  // A row of cells: the start, hours 1, 2 and 5 of a run of 12, and one never reached.
+  const r = { ...run, T: Float64Array.from([0, 60, 61, 299, 1e9]), nx: 5, ny: 1, hours: 12 };
+  assert.deepEqual(growingHours(r.T, 12), [0, 1, 4]);
+  assert.deepEqual(growingHours([0, 1e9], 3), [0]);
+  assert.deepEqual(growingHours([0, 720, 720.5], 12), [0, 11]);
+  assert.throws(() => growingHours(null, 3));
+  assert.throws(() => growingHours(r.T, 0));
+  const { px, key } = layerPicture(r, 'hour', tools), cell = (i) => [...px.slice(4 * i, 4 * i + 3)];
+  assert.deepEqual(cell(0), [153, 0, 0]);
+  assert.deepEqual(cell(3), [0, 204, 51], 'the last ground reached is green');
+  assert.equal(px[4 * 4 + 3], 0);
+  assert.deepEqual(key.map(([colour]) => colour), [cell(0), cell(2), cell(3)]);
+  const contours = contoursOf(r);
+  assert.deepEqual(contours.flatMap((lines, h) => (lines.length ? [h] : [])), [0, 1, 4]);
+  assert.equal(contourLabels(r, 'hour', contours, tools).length, 3);
+  const steady = { ...r, T: Float64Array.from({ length: 24 }, (_, h) => h * 60 + 30), nx: 24, hours: 24 };
+  assert.equal(layerPicture(steady, 'hour', tools).key.length, 5);
 });

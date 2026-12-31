@@ -27,6 +27,7 @@ This document is about simulated fires. The outlines of real fires drawn from sa
 > | National fuel map (2.7.1) | Built and used by the web page, both modes; not checked in the field |
 > | Crown fire (8.1) | Built and used in every run, both modes; the page does not yet show where the crowns burn |
 > | Build-up of a new fire (9.6) | Built, Argus mode |
+> | Quiet hours set by the user (9.7) | Built, Argus mode; off unless chosen |
 > | Model details listed with each result (11) | Built |
 > | Stencil error against the analytic ellipse (C1, 12.2) | Measured for 16 and 32 steps |
 > | Fire Weather Index, FWI2025 (4.6): calculation and browser-saved weather history | Built; checked against the official sample season. Shown on the results page as the run's class |
@@ -102,6 +103,7 @@ This document is about simulated fires. The outlines of real fires drawn from sa
   - [9.4 Weather during the run](#94-weather-during-the-run)
   - [9.5 The area simulated](#95-the-area-simulated)
   - [9.6 Build-up of a new fire (Argus mode)](#96-build-up-of-a-new-fire-argus-mode)
+  - [9.7 Quiet hours set by the user (Argus mode)](#97-quiet-hours-set-by-the-user-argus-mode)
 - [10. Concessions for computation in a browser](#10-concessions-for-computation-in-a-browser)
 - [11. Reference mode and Argus mode](#11-reference-mode-and-argus-mode)
   - [11.1 Ensembles and conditional burn probability (Argus mode)](#111-ensembles-and-conditional-burn-probability-argus-mode)
@@ -2520,6 +2522,33 @@ At 3 h the change is larger than in Table 9.6-1, because crown fire also starts 
 
 **Check.** On uniform fuel every cell burns at the time the equations give from the run without build-up, and crown fire starts at the calculated minute (`tests/build-up.test.mjs`).
 
+### 9.7 Quiet hours set by the user (Argus mode)
+
+> **In plain words.** Many fires go quiet in the evening or at night. The equations slow the fire down when the air is damp and calm, but seldom stop it.
+> The user can therefore choose hours in which the fire waits. It goes on afterwards. Nothing is assumed when no hours are chosen.
+
+**Reason.** Low rates of spread added up over a whole night give too much growth. The help of FlamMap 6 gives this as the reason for the burn periods of FARSITE: the models "are not sensitive enough" to mild conditions to give no spread. Quiet hours are the
+opposite list: the hours without spread instead of those with it.
+
+**Method.** The user enters two whole hours of the day in mainland Portugal, from $h_1$ up to but not including $h_2$; they can go past midnight. Let $b(t)$ be the minutes up to $t$ that are not in a quiet hour. A step that leaves a cell at the time $t$ and needs
+the time $\Delta t$ (9.1) ends at
+
+$$t' = b^{-1}\left(b(t) + \Delta t\right)$$
+
+so a step begun before the pause is finished after it. With the build-up of section 9.6, $b(t)$ takes the place of the time since the ignition. A fire that leaves a cell during the pause takes the wind and moisture of the first hour after it.
+
+**Choices.**
+
+- **No hours are suggested.** No published hours for Portugal were found.
+- **The whole fire waits.** Quiet valleys under ridges that still burn are not represented.
+- **Weather and moisture go on** during the pause. A step that spans it keeps the conditions of the hour in which it began (C3, section 10).
+- **Reference mode has none**, because its weather is constant. A run that lies wholly in quiet hours is refused.
+
+**Effect on real fires.** The 13 fires of section 12.4 were run again without spread from 22:00 to 08:00, the same hours for all. The mean overlap at about 24 hours rose from 0.14 to 0.20, and at the final size it fell from 0.32 to 0.31.
+One set of hours does not fit every fire.
+
+**Check.** In constant weather every cell burns at the time of the run without a pause, later by the length of the pause where the fire arrives after it, and no cell burns during it (`tests/quiet-hours.test.mjs`).
+
 ---
 
 ## 10. Concessions for computation in a browser
@@ -2560,6 +2589,7 @@ Each concession below changes the numerical method, not the physics, and its eff
 | Slope and aspect | 3×3 weighted difference of the elevation grid (6.2) | Same | Horn (1981) |
 | Travel time over the grid | Sum over the cells crossed, each with its own behaviour and slope along the step; no upper limit on slope | Same | Finney (2002) |
 | Speed of a new fire | Full from the first moment | Builds up, 90 % after 20 minutes (9.6) | McAlpine and Wakimoto (1991); Finney (1998) |
+| Quiet hours | None | None, unless the user sets them (9.7) | Burn periods of FARSITE (FlamMap 6 help) |
 | Fire shape | Finney (1998), capped at 8 | Same | — |
 | Dead fuel moisture | Entered, or table estimate at ignition time, constant | Estimate per cell and hour: tables with rain term in forest, giving way to the FFMC in damp air; MK5 in shrubland and grassland | Origin of each part: Table 4.7-10 |
 | Live woody moisture | Scenario or entered | Estimate from the Drought Code, scenario or entered | 4.4, fitted on data of Yebra et al. (2024) and Viegas et al. (2025) |
@@ -2950,6 +2980,8 @@ original reports (section 1.4).
   de Ciências Florestais e Arquitetura Paisagista. Distributed in Fernandes (2025).
 - FlamMap 6 help. *Crown Fire (technical documentation).*
   https://owfflammaphelp62.firenet.gov/LegacyFARSITE/Tech_Crown_Fire.htm (read 28 December 2026).
+- FlamMap 6 help. *Burn Period File (.BPD).*
+  https://owfflammaphelp62.firenet.gov/FileTypes/PU_Burn_Period_File.htm (read 30 December 2026).
 - Finney, M.A. 1998 (revised 2004). *FARSITE: Fire Area Simulator — model development and
   evaluation.* Res. Pap. RMRS-RP-4. Ogden, UT: USDA Forest Service, Rocky Mountain Research Station.
 - Finney, M.A. 2002. Fire growth using minimum travel time methods. *Canadian Journal of Forest

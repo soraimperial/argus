@@ -14,6 +14,7 @@ const REFERENCE_ONLY = Object.freeze([
   { id: 'crown_reference', source: 'Finney 1998; trees: Nunes et al. 2022' },
   { id: 'weather_constant', source: null },
 ]);
+const QUIET = Object.freeze({ id: 'quiet_hours', source: 'as the burn periods of FARSITE; SPREAD_MODEL.md 9.7' }); // only when the user sets them
 const ARGUS_CHANGES = Object.freeze([
   { id: 'waf_argus', source: 'Andrews 2012; Fernandes and Loureiro 2025' },
   { id: 'crown_argus', source: 'Van Wagner 1977; Cruz et al. 2005; trees: Nunes et al. 2022' },
@@ -42,13 +43,13 @@ const LIVE_DC = Object.freeze({ id: 'live_dc', source: 'Argus, SPREAD_MODEL.md 4
 const FUEL_COVER = Object.freeze({ id: 'fuel_cover', source: 'COS2025, DGT; Fernandes and Loureiro 2025' });
 const FUEL_MAP = Object.freeze({ id: 'fuel_map', source: 'Sá et al. 2023, adapted, SPREAD_MODEL.md 2.7.1; data: DGT, ICNF, Copernicus' });
 
-/** { used, changes } for a mode. `changes` is empty in Reference mode. fromWeather: dead fuel moisture from the weather. windOwn: wind entered by the user. liveFromDc: live shrubs from the Drought Code. fuelFromMap: fuel from the national fuel map, not from land cover alone. Throws on an unknown mode. */
-export function modelDetails(mode, fromWeather = false, windOwn = false, liveFromDc = false, fuelFromMap = false) {
+/** { used, changes } for a mode. `changes` is empty in Reference mode. fromWeather: dead fuel moisture from the weather. windOwn: wind entered by the user. liveFromDc: live shrubs from the Drought Code. quiet: quiet hours set by the user. fuelFromMap: fuel from the national fuel map, not from land cover alone. Throws on an unknown mode. */
+export function modelDetails(mode, fromWeather = false, windOwn = false, liveFromDc = false, fuelFromMap = false, quiet = false) {
   if (!MODES.includes(mode)) throw new RangeError('mode must be reference or argus');
   const wind = (items) => (windOwn ? items.filter((item) => !FORECAST_WIND.includes(item.id)) : items);
   const own = windOwn ? [WIND_OWN] : [], fuel = fuelFromMap ? FUEL_MAP : FUEL_COVER;
   return mode === 'reference'
     ? { used: [fuel, ...BASE, ...wind(REFERENCE_ONLY), ...own, fromWeather ? MOISTURE_TABLES : MOISTURE_FIXED, LIVE_FIXED], changes: [] }
     : { used: [fuel, ...BASE, ...own, ...(fromWeather ? [] : [MOISTURE_FIXED]), ...(liveFromDc ? [] : [LIVE_FIXED])],
-      changes: [...wind(ARGUS_CHANGES), ...(fromWeather ? MOISTURE_ARGUS : []), ...(liveFromDc ? [LIVE_DC] : [])] };
+      changes: [...wind(ARGUS_CHANGES), ...(quiet ? [QUIET] : []), ...(fromWeather ? MOISTURE_ARGUS : []), ...(liveFromDc ? [LIVE_DC] : [])] };
 }

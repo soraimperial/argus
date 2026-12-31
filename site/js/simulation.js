@@ -2,6 +2,7 @@
 // back from the arrival times. No page code here, so each part is tested on its own (SPREAD_MODEL.md, sections 9 and 11).
 import { loadFuelModels } from './fuels.js';
 import { BUILD_UP } from './build-up.js';
+import { ownQuiet, quietList, clockHour } from './quiet-hours.js';
 import { windAt20ft, wafUnsheltered } from './wind.js';
 import { loadMoistureScenarios, loadMoistureTables, scenarioMoisture } from './moisture.js';
 import { moistureFromWeather, RAIN } from './moisture-hourly.js';
@@ -213,6 +214,19 @@ function weatherMoisture({ choice, choices, grid, weather, startIndex, place, he
     byHeight: byHeight && byHeight.list, stationM: weather.elevation ?? null, fuel: ground.fuel, forest, live });
 }
 
+// The quiet hours of a run as true or false for each of its hours, or null: none chosen, or a mode with constant weather.
+function quietHours({ quiet, mode }, times) {
+  if (!quiet) return null;
+  const list = quietList(ownQuiet(quiet) ?? invalid('quiet hours must be two different whole hours from 0 to 23'), times);
+  if (mode !== 'argus') return null;
+  if (list.every(Boolean)) {
+    const err = new RangeError('the whole run falls in the quiet hours');
+    err.code = 'ALL_QUIET';
+    throw err;
+  }
+  return list;
+}
+
 /**
  * The job for the worker's `rothermel` kind.
  *   choice: { mode, fuelId, dead, live (see live-moisture.js), hours, noTrees (true: no trees over the fuel; some models have a second wind adjustment for that) }; choices: from loadChoices; grid: { nx, ny, cs, centreCell };
@@ -220,6 +234,7 @@ function weatherMoisture({ choice, choices, grid, weather, startIndex, place, he
  *   weather: parseForecast result; startIndex: first forecast hour of the run.
  *   choice.dead: D1 to D4, or { h1, h10, h100 } in percent, or FROM_WEATHER: then place { latitude, longitude } is needed, and the forecast must hold the days before the run.
  *   choice.wind: optional { speed (km/h at 10 m), from (degrees) }, held for the whole run in place of the forecast wind; the job's weather.own then says so.
+ *   choice.quiet: optional { from, to } (hours of the day in Portugal), in which the fire waits (quiet-hours.js); Reference mode has none.
  *   landcover: optional { cls and classes (from gridFuel), group (fuel file group of its models), stands (optional: of the stands file; without them forest is taken as open to the wind where the canopy rule is used, and its crowns do not burn) }.
  *   With it, fuel and tree cover come from the map, and choice.fuelId and choice.noTrees are not used.
  * heights: forecasts at several heights (getForecasts in weather.js, the fire's own point first), for moisture from the weather in Argus mode; null = one point.
@@ -243,6 +258,7 @@ export function buildJob({ choice, choices, grid, terrain, weather, startIndex, 
   const ground = landcover ? fuelFromLandcover(landcover, choices, terrain.noData, cy * grid.nx + cx) : oneFuel(choice, choices, terrain.noData);
   const Z = fillGaps(terrain.Z, terrain.noData, grid.nx, grid.ny);
   const wind = choice.wind ? ownWind(choice.wind) ?? invalid(`wind must be from ${OWN_WIND.min} to ${OWN_WIND.max} km/h, with a direction`) : null;
+  const quiet = quietHours(choice, weather.time.slice(startIndex, end));
   const { notes: liveNotes, ...live } = liveMoisture({ scenarios: choices.scenarios, mode: choice.mode, live: choice.live, dc: droughtCode });
   let moisture, notes = null;
   if (choice.dead === FROM_WEATHER) ({ moisture, notes } = weatherMoisture({ choice, choices, grid, weather, startIndex, place, heights }, Z, ground, live));
@@ -261,6 +277,7 @@ export function buildJob({ choice, choices, grid, terrain, weather, startIndex, 
     canopy: ground.canopy ?? null,
     crown: ground.crown ?? null,
     buildUp: choice.mode === 'argus' ? BUILD_UP : null,
+    quiet,
     src: [grid.centreCell],
     weather: wind ? { wind10Kmh: Array(choice.hours).fill(wind.speed), windFromDeg: Array(choice.hours).fill(wind.from), own: true }
       : { wind10Kmh: weather.speed.slice(startIndex, end), windFromDeg: weather.wdir.slice(startIndex, end), own: false },
@@ -390,6 +407,16 @@ export function perimeterMetres(T, nx, ny, cs, until = FAR) {
   let length = 0;
   edgePieces(edgeGrid(T, nx, ny, until), (l) => { length += l; });
   return length * cs;
+}
+
+/** The hours (0 = the first) in which the fire reached new ground; the first one is always in the list. */
+export function growingHours(T, hours) {
+  if (!T || typeof T.length !== 'number') invalid('arrival times missing');
+  if (!Number.isInteger(hours) || hours < 1) invalid('hours must be a whole number of 1 or more');
+  const grew = new Array(hours).fill(false);
+  grew[0] = true;
+  for (let i = 0; i < T.length; i++) if (T[i] > 0 && T[i] <= hours * 60) grew[Math.ceil(T[i] / 60) - 1] = true;
+  return grew.flatMap((yes, h) => (yes ? [h] : []));
 }
 
 /**
@@ -574,6 +601,7 @@ export function runNotes(r, t) {
   if (r.fuelMapFailed) notes.push(t('sim.fuel_map_failed'));
   if (r.noIrrigation) notes.push(t('sim.no_irrigation'));
   if (stayedAtStart(r.T)) notes.push(t('sim.no_spread'));
+  if (r.quietHours) notes.push(t(r.mode === 'argus' ? 'sim.quiet_used' : 'sim.quiet_not_used', { from: clockHour(r.quietHours.from), to: clockHour(r.quietHours.to) }));
   if (r.liveNotes) {
     if (r.liveNotes.dc === null) notes.push(t('sim.live_failed', { woody: Math.round(r.liveNotes.woody) }));
     else if (!r.liveNotes.tested) notes.push(t('sim.live_untested', { dc: Math.round(r.liveNotes.dc) }));

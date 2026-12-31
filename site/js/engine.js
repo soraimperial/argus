@@ -9,6 +9,7 @@ import { CANOPY_HEIGHT_FT } from './wind.js';
 import { crownCell, crownFire, criticalIntensity, criticalRate } from './crown.js';
 import { speedShare, fullSpeedMinutes, realMinutes, minutesToShare } from './build-up.js';
 import { checkLoadedModel } from './fuels.js';
+import { burningClock } from './quiet-hours.js';
 
 // Hard limits. A page may pass smaller ones (a phone, for example), never larger.
 export const LIMITS = Object.freeze({
@@ -253,6 +254,7 @@ function runRothermel(g, c, tmax, deadline) {
       crownRate: k.head === null ? null : share * along(k.head, k.eccentricity, k.bearing, beta) });
   };
   const a = c.buildUp;
+  const clock = c.quiet === null ? null : burningClock(c.quiet); // with quiet hours, times to spread are counted in minutes in which the fire may spread
 
   let pops = 0;
   while (heap.n > 0) {
@@ -262,8 +264,10 @@ function runRothermel(g, c, tmax, deadline) {
     const idx = heap.pop(), t = heap.topKey;
     if (t > T[idx] + 1e-9) continue;
     const y = (idx / nx) | 0, x = idx - y * nx;
-    const hour = c.argus ? Math.min(Math.floor(t / 60), c.hours - 1) : 0;
-    const s0 = a === null ? 0 : fullSpeedMinutes(t, a);
+    const hour = clock !== null ? clock.nextHour(t) : c.argus ? Math.min(Math.floor(t / 60), c.hours - 1) : 0;
+    if (hour < 0) continue; // quiet until the end of the run
+    const t0 = clock === null ? t : clock.burnt(t);
+    const s0 = a === null ? 0 : fullSpeedMinutes(t0, a);
     steps:
     for (let k = 0; k < st.n; k++) {
       const x2 = x + st.offX[k], y2 = y + st.offY[k];
@@ -303,12 +307,13 @@ function runRothermel(g, c, tmax, deadline) {
         else dt += path / rate;
         last = rate;
       }
-      const tt = a === null ? t + dt : Math.max(t, realMinutes(s0 + dt, a));
+      const spread = a === null ? t0 + dt : Math.max(t0, realMinutes(s0 + dt, a));
+      const tt = clock === null ? spread : Math.max(t, clock.real(spread));
       if (tt < T[i2] && tt <= tmax) {
         T[i2] = tt; heap.push(tt, i2);
         if (out) {
           // Byram: intensity goes with the rate, flame length with intensity^0.46; heat per area does not change.
-          const full = a === null ? 1 : speedShare(tt, a), part = full * lastSurface / bHead[i2];
+          const full = a === null ? 1 : speedShare(spread, a), part = full * lastSurface / bHead[i2];
           const up = bCrown !== null && bCrown[i2] !== null ? inCrowns(i2, lastSurface, beta, full) : null;
           const burning = up !== null && up.type !== 'surface';
           out.rate[i2] = a === null ? last : up !== null ? up.rate : full * last;
@@ -356,9 +361,10 @@ function checkCrown(crown, cells) {
  *   crown: optional { standOf: nx*ny whole numbers, 0 = no trees, k = stands[k - 1]; stands: [{ height, crownBase (m), canopyDensity (kg/m3), conifer }, ...];
  *     model10: fuel model FM10 from fuels.js }. Without it every fire stays on the surface (SPREAD_MODEL.md, 8.1).
  *   buildUp: optional, Argus mode only: how fast a new fire reaches its full speed, per minute (build-up.js). Without it the fire has its full speed at once.
+ *   quiet: optional, Argus mode only: true or false for each weather hour; in a true hour the fire waits (quiet-hours.js). The list must cover the run.
  * Slope and aspect are computed from Z (terrain.js); there is no upper limit on slope.
  */
-export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weather, moisture, month, canopy, noTrees, crown, buildUp = null, minutes = 360, neighbours = 32, details = false, limits, budgetMs }) {
+export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weather, moisture, month, canopy, noTrees, crown, buildUp = null, quiet = null, minutes = 360, neighbours = 32, details = false, limits, budgetMs }) {
   if (mode !== 'reference' && mode !== 'argus') invalid('mode must be "reference" or "argus"');
   if (neighbours !== 16 && neighbours !== 32) invalid('neighbours must be 16 or 32');
   if (typeof details !== 'boolean') invalid('details must be true or false');
@@ -377,6 +383,11 @@ export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weat
   if (!(hours >= 1)) invalid('weather needs at least one hour');
   if (hours > lim.maxWeatherHours) throw new EngineError('TOO_LARGE', `more than ${lim.maxWeatherHours} weather hours`);
   const speed = toNumbers(weather.wind10Kmh, 'wind speed', hours, { min: 0, max: 250 });
+  if (quiet !== null) {
+    if (mode !== 'argus') invalid('only Argus mode has quiet hours');
+    if (!Array.isArray(quiet) || quiet.length !== hours || !quiet.every((q) => typeof q === 'boolean')) invalid('quiet must hold true or false for each weather hour');
+    if (!(minutes <= hours * 60)) invalid('with quiet hours the weather must cover the whole run');
+  }
   const wdir = toNumbers(weather.windFromDeg, 'wind direction', hours, { min: -3600, max: 3600 });
   if (month !== undefined && (!isInt(month) || month < 1 || month > 12)) invalid('month must be a whole number from 1 to 12');
 
@@ -411,7 +422,7 @@ export function simulateRothermel({ mode, Z, fuel, nx, ny, cs, src, models, weat
   const nt = perCell(noTrees, 'noTrees', cells, { min: 0, max: 1 });
 
   const { slope, aspect } = slopeAspect({ Z: g.Z, nx, ny, csx: cs, csy: cs });
-  const ctx = { mode, neighbours, details, argus: mode === 'argus', models, hours, speed, wdir, moisture: moistureAt, month, slope, aspect, cover, height, noTrees: nt, buildUp, crown: checkCrown(crown, cells) };
+  const ctx = { mode, neighbours, details, argus: mode === 'argus', models, hours, speed, wdir, moisture: moistureAt, month, slope, aspect, cover, height, noTrees: nt, buildUp, quiet, crown: checkCrown(crown, cells) };
   try {
     const deadline = deadlineFrom(budgetMs);
     return runRothermel(g, ctx, checkMinutes(minutes, lim), deadline);
