@@ -27,23 +27,15 @@ export function quietList({ from, to }, times) {
 
 /**
  * The time a fire has had for spreading, for a list of quiet hours (true or false) from the start of the run.
- *   burnt(t): minutes of spreading up to minute t. real(b): the minute at which b minutes of spreading are over, Infinity if the hours end before.
- *   nextHour(t): the hour whose weather drives a fire that leaves at minute t (after a quiet hour, the first one that is not), or -1 if there is none.
+ *   burnt(t): minutes of spreading up to minute t.
  */
 export function burningClock(quiet) {
-  const n = quiet.length, before = new Float64Array(n + 1), next = new Int32Array(n + 1).fill(-1);
+  const n = quiet.length, before = new Float64Array(n + 1);
   for (let h = 0; h < n; h++) before[h + 1] = before[h] + (quiet[h] ? 0 : HOUR);
-  for (let h = n - 1; h >= 0; h--) next[h] = quiet[h] ? next[h + 1] : h;
   return {
     burnt(t) {
       const h = Math.min(n - 1, Math.floor(t / HOUR));
       return before[h] + (quiet[h] ? 0 : Math.min(HOUR, t - h * HOUR));
     },
-    real(b) {
-      if (!(b > 0)) return 0;
-      for (let h = 0; h < n; h++) if (before[h + 1] >= b) return h * HOUR + (b - before[h]);
-      return Infinity;
-    },
-    nextHour: (t) => next[Math.min(n, Math.floor(t / HOUR))],
   };
 }

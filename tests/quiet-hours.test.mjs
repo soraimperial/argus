@@ -33,12 +33,10 @@ test('the hours are those of Portugal, in summer and in winter, and can go past 
   assert.deepEqual(on({ from: 20, to: 0 }), [20, 21, 22, 23]);
 });
 
-test('the clock of the fire: stands still in quiet hours, and its inverse gives the time back', () => {
+test('the clock of the fire stands still in quiet hours', () => {
   const c = burningClock(Q);
   assert.deepEqual([0, 30, 60, 100, 180, 190, 360].map(c.burnt), [0, 30, 60, 60, 60, 70, 240]);
-  assert.deepEqual([0, 30, 60, 70, 240, 241].map(c.real), [0, 30, 60, 190, 360, Infinity]);
-  assert.deepEqual([0, 59, 60, 179, 180, 359, 360].map(c.nextHour), [0, 0, 3, 3, 3, 5, -1]);
-  assert.equal(burningClock([true, true]).nextHour(5), -1);
+  assert.equal(burningClock([true, true]).burnt(100), 0);
 });
 
 test('steady weather: the same fire, two hours later beyond the pause, and nothing burns during it', () => {

@@ -101,7 +101,10 @@ test('Argus mode follows the hourly weather; Reference uses the first hour only'
   const b0 = cellBehaviour({ mode: 'reference', model, moisture: dry, wind10Kmh: 0 });
   assert.ok(rel(ref[1 * nx + 140], 40 * CS / b0.rateHead) < 1e-9, 'reference: no wind all the time');
   assert.ok(arg[1 * nx + 140] < ref[1 * nx + 140], 'argus: the wind of the later hours speeds the fire up');
-  assert.ok(Math.abs(arg[1 * nx + 101] - ref[1 * nx + 101]) < 1e-9, 'a cell reached directly from the ignition in hour 0: the two agree');
+  // The next cell downwind: the first hour without wind, the rest of the way with the wind of the hours after it.
+  const b40 = cellBehaviour({ mode: 'argus', model, moisture: dry, wind10Kmh: 40, windFromDeg: 270 });
+  assert.ok(ref[1 * nx + 101] > 60, 'without wind it is reached after the first hour');
+  assert.ok(rel(arg[1 * nx + 101], 60 + (CS - 60 * b0.rateHead) / b40.rateHead) < 1e-9, 'argus: each hour at its own speed');
 });
 
 test('moisture series per hour is Argus only: Reference refuses it', () => {

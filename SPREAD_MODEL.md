@@ -1710,7 +1710,7 @@ Both are published; **the switch between them, and its limits of 1 and 0.5 kPa, 
 *Checks on other data.* In the Australian litter of 4.7.9, with a wind of 10 km/h assumed, the error on the 12 damp samples (0.5 to 1 kPa) falls from 13.2 to 12.1 points, and in suspended fuel (12 samples) from 6.5 to 6.0: the same direction, but few samples.
 At night, in the litter of Hawaii (108 hours, 2 sites), the combined estimate is much worse, 19.8 points against 7.6, when it is given the rain of the reanalysis (12 and 36 mm during the sampling at the two sites). Without that rain the two are equal
 (6.3 and 6.4). The true rain at the sites is not known, so the nights after rain are not settled.
-In 13 real fires of August 2025 the combined estimate changes the size at 12 hours by less than 0.2% in every fire and the mean overlap with the final outline not at all (0.324; section 12.4).
+In 13 real fires of August 2025 the combined estimate changes the size at 12 hours by less than 0.2% in every fire and the mean overlap with the final outline not at all (section 12.4).
 
 *Effect.* On a damp evening without recent rain (12 °C, humidity 84 to 94%) the needles in a run near Sintra go from 16–17% to 24%, and the area after 6 hours from 59 to 40 ha. On similar days at Lousã (deficit under 0.5 kPa, no rain for 120 hours, 16 days) the median
 measured was 30% in pine and 23% in eucalyptus, so pine may still be too dry.
@@ -2421,8 +2421,25 @@ browser (section 10, C1).
 ### 9.4 Weather during the run
 
 In **Reference mode** weather and moisture are constant during a run, as in FlamMap minimum travel
-time. In **Argus mode** they change hour by hour: the travel time of each segment is computed with
-the conditions of the hour in which fire reaches the start of the segment (section 10, C3).
+time. In **Argus mode** they change hour by hour, also within a segment. With $R_h$ the rate of spread in the direction of the segment
+in hour $h$ and $L$ its length on the slope, the fire that leaves at the time $t$ arrives at the time $t'$ for which
+
+$$\int_{t}^{t'} R_{h(\tau)}\,d\tau = L$$
+
+taken in turn over the cells the segment crosses (9.1). Where the fuel is too damp to burn $R_h = 0$: the fire waits there and goes on in the first hour in which it can burn. How long a fire can smoulder
+before it goes out is not modelled. The build-up of section 9.6 counts from the ignition, damp hours included. Since the rate depends on the hour and not on when the segment began, a fire that leaves later never arrives earlier,
+as the minimum travel time search requires.
+
+**Table 9.4-1.** Burnt area (ha) at the end of each hour: flat ground, fuel model GR4, wind 5 km/h, cells of 30 m, and dead fuel too damp to burn in hours 4 to 7.
+
+| Hour | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Conditions of the hour in which the segment begins, for its whole length | 0 | 1 | 2 | 4 | 6 | 7 | 8 | 9 | 10 | 12 |
+| Conditions of each hour (used) | 0 | 1 | 2 | 2 | 2 | 2 | 2 | 4 | 6 | 8 |
+
+On the 13 real fires of section 12.4 the burnt area after 24 hours is 0.4 to 5.4% smaller than with the conditions of the first hour kept for the whole segment.
+
+**Check.** In steady weather, cutting the segments at the hours changes no arrival time. Nothing burns in hours that are too damp, and a segment that crosses into another hour takes the speed of each (`tests/hour-steps.test.mjs`).
 
 **Entered wind.** The user can replace the forecast wind by one speed (0 to 150 km/h at 10 m) and one direction (16 compass points), held for the whole run and the whole
 area in both modes. Dead fuel moisture calculated from the weather does not depend on it, and the Fire Weather Index keeps the forecast wind.
@@ -2530,18 +2547,14 @@ At 3 h the change is larger than in Table 9.6-1, because crown fire also starts 
 **Reason.** Low rates of spread added up over a whole night give too much growth. The help of FlamMap 6 gives this as the reason for the burn periods of FARSITE: the models "are not sensitive enough" to mild conditions to give no spread. Quiet hours are the
 opposite list: the hours without spread instead of those with it.
 
-**Method.** The user enters two whole hours of the day in mainland Portugal, from $h_1$ up to but not including $h_2$; they can go past midnight. Let $b(t)$ be the minutes up to $t$ that are not in a quiet hour. A step that leaves a cell at the time $t$ and needs
-the time $\Delta t$ (9.1) ends at
-
-$$t' = b^{-1}\left(b(t) + \Delta t\right)$$
-
-so a step begun before the pause is finished after it. With the build-up of section 9.6, $b(t)$ takes the place of the time since the ignition. A fire that leaves a cell during the pause takes the wind and moisture of the first hour after it.
+**Method.** The user enters two whole hours of the day in mainland Portugal, from $h_1$ up to but not including $h_2$; they can go past midnight. Let $b(t)$ be the minutes up to $t$ that are not in a quiet hour. In a quiet hour the
+rate of section 9.4 is zero, so a step begun before the pause is finished after it. With the build-up of section 9.6, $b(t)$ takes the place of the time since the ignition.
 
 **Choices.**
 
 - **No hours are suggested.** No published hours for Portugal were found.
 - **The whole fire waits.** Quiet valleys under ridges that still burn are not represented.
-- **Weather and moisture go on** during the pause. A step that spans it keeps the conditions of the hour in which it began (C3, section 10).
+- **Weather and moisture go on** during the pause. A step that spans it goes on with the conditions of the hours after it.
 - **Reference mode has none**, because its weather is constant. A run that lies wholly in quiet hours is refused.
 
 **Effect on real fires.** The 13 fires of section 12.4 were run again without spread from 22:00 to 08:00, the same hours for all. The mean overlap at about 24 hours rose from 0.14 to 0.20, and at the final size it fell from 0.32 to 0.31.
@@ -2563,7 +2576,7 @@ Each concession below changes the numerical method, not the physics, and its eff
 |---|---|---|---|
 | C1 | 32-neighbour stencil (16 selectable) | FlamMap: unrestricted transects (Finney 2002) | Spread directions are limited to 32, at most 18.4° apart (16 and 26.6° with the smaller stencil). Shape error is measured against the analytic ellipse on a uniform landscape (12.2): about half that of 16 steps, and still large for very narrow ellipses. |
 | C2 | Nodes at cell centres, spaced as the input grid; one fuel, slope and aspect value per cell | FlamMap MTT: nodes at cell corners, spacing chosen by the user (Finney 2006) | Results depend on cell size, which is stated with every result. Compared with FlamMap at the same resolution. |
-| C3 | Hourly conditions applied per segment at its start time (Argus mode) | FARSITE: continuous time steps; FlamMap MTT: constant conditions | A segment that crosses an hour boundary uses the earlier hour. Segments are at most √13 cells long (√5 with the 16-neighbour stencil). |
+| C3 | Weather and moisture constant within each hour (Argus mode; 9.4) | FARSITE: continuous time steps; FlamMap MTT: constant conditions | Conditions change in steps at the full hour. Segments that cross an hour take the speed of each hour. |
 | C4 | Wind–slope angle in the horizontal plane | FARSITE: surface plane | Differs only where wind direction and aspect are not aligned on steep slopes. Compared with FlamMap runs on real terrain. |
 | C5 | Hard limits on grid size, duration and run time | — | Runs that hit a limit stop and say so; no partial result is shown as complete. |
 | C6 | Terrain at the grid border: one-sided differences; grids in degrees converted to metres before slope and aspect | `gdaldem` leaves border cells empty, or computes them by another rule (`-compute_edges`) | Affects only the outer ring of cells. A tilted plane is exact everywhere; on one real 30 m tile the border cells differ from `gdaldem -compute_edges` by up to 6° in slope and 18° in aspect (section 12.1). |
@@ -2781,17 +2794,21 @@ area seen by the satellites until then. For the first two the run is stopped whe
 
 | Measure | Fires | Real | Argus mode | Reference mode |
 |---|---|---|---|---|
-| Length to width at the final size, median | 12 | 1.92 | 1.39 | 1.49 |
+| Length to width at the final size, median | 11 | 1.93 | 1.40 | 1.53 |
 | Overlap with the final outline, mean | 13 | 1 | 0.32 | 0.28 |
-| Area at about 12 h, times the real one: median (range) | 12 | 1 | 6.4 (0.9 to 35) | 7.2 (0.4 to 59) |
-| Area at about 24 h, times the real one: median (range) | 10 | 1 | 10.2 (1.5 to 83) | 13.3 or more (0.4 to 156) |
-| Direction from the start at about 12 h, median error | 12 | – | 24° | 26° |
+| Area at about 12 h, times the real one: median (range) | 12 | 1 | 6.1 (1.0 to 31) | 7.2 (0.4 to 59) |
+| Area at about 24 h, times the real one: median (range) | 10 | 1 | 10.0 (1.4 to 79) | 13.3 or more (0.4 to 156) |
+| Direction from the start at about 12 h, median error | 12 | – | 23° | 26° |
 
 In Reference mode five of the ten runs of 24 hours reached the edge of the grid, so their area is a minimum.
 
 *Causes examined.* In an earlier version of the test, with fuel from land cover alone and fixed live moisture, the run was repeated with one thing changed at a time. A steady wind direction, flat ground, one fuel everywhere, no crown fire and no build-up left the area at
 12 hours nearly the same (4.3 to 4.7 times against 4.4). The formula of the fire shape made a difference: with those of BehavePlus and of the Canadian system it fell to 2.8 times, and the fires were less round. The Canadian formula was not adopted,
 because no validation of it together with the Rothermel model was found; the shape of section 7 is kept. Live shrubs from the Drought Code (section 4.4) raised the excess, from 4.7 to 6.4 times, and the overlap a little, from 0.28 to 0.32.
+
+Two more were examined with the fuel map and live moisture of the table, before the hourly steps of section 9.4. Wind calculated over the terrain by conservation of mass (`tools/terrain-wind/`) changed the mean overlap by +0.006 at 12 hours and
++0.003 at 24 hours, and the median area from 6.4 to 5.5 and from 10.2 to 9.5 times the real one; the winds were light. Each fire was also run with 12 older forecasts of the same hours (ICON, ECMWF and GFS, 0 to 3 days old): at 24 hours all 12 runs of all ten fires were larger than the real fire, so
+the uncertainty of the forecast does not explain the size. The share of runs that reached each place was no better a guide to where it burned than the same calculation with the wind differences of another fire.
 
 **Limitations.** Firefighting is not in the runs. Satellites miss ground that burns between two passes, so the real area at 12 and 24 hours is underestimated. The start is the first satellite pass and not the alert. The wind is that of one coarse model, without the effect of
 the terrain, and embers are missing. Thirteen fires of one month are few, and they do not show how much of the excess comes from each cause.
@@ -2819,6 +2836,9 @@ the terrain, and embers are missing. Thirteen fires of one month are few, and th
   Anderson et al. 2015).
 - **Moisture tables** were developed for conditions in the United States. They have been
   evaluated here in Portugal, Spain, the United Kingdom and Hawaii; after rain, at night and in damp air they are too dry (section 4.7). Argus mode corrects this in forest only, and its result on nights after rain is not settled (4.7.12).
+- **Damp, calm weather.** A simulated fire goes on spreading, slowly, until the dead fuel reaches the moisture of extinction of the fuel model, 40% in the maritime pine model M-PIN. Experimental fires in maritime pine often went out by themselves before
+  that: from 265 observations, Fernandes et al. (2008) put the limit near 39% for a fire running with the wind and 30% for one backing against it, and the front breaks up above about 27%. Pine litter may also still be too dry in damp air (4.7.12).
+  In autumn and winter forest fires are therefore probably too large, which matters for prescribed fire.
 - **Live fuel moisture** in Argus mode is one value for all shrubs of the area, with a mean error of about 14 points in places not used in the fit, and too
   moist for the driest shrubs and in winter (section 4.4), which matters for prescribed fire. Grass has a fixed value.
 - **Fire shape** comes from experimental fires in pine needle beds with steady wind direction
@@ -2838,6 +2858,7 @@ switchable and listed in the results when used.
 - **Continuous dead fuel moisture** from the hourly weather history, with the models FARSITE uses
   (Rothermel et al. 1986; Bradshaw et al. 1984).
 - **Damp nights in forest:** hourly litter moisture with rain measured at the site, to test the damp air part of the estimate at night (4.7.12).
+- **Fires that go out by themselves in damp weather:** a published condition for sustained spread, by direction, first in maritime pine (Fernandes et al. 2008), with the moisture of pine litter in damp air tested again (4.7.12).
 - **Dead fuel moisture from the vapour pressure deficit** (Resco de Dios et al. 2015) as a second,
   selectable estimate, if coefficients for fine fuel by vegetation type are published (section 4.7).
 - **Live moisture by place and vegetation**, from satellite pictures together with the Drought Code (section 4.4).
@@ -2865,8 +2886,8 @@ switchable and listed in the results when used.
 - **Size of simulated fires:** the causes of the excess found in section 12.4, on fires with observed progress.
 - **Calibration on real fires**, as the last step, with part of the fires held back for the test.
 - **Data assimilation:** re-weighting ensemble members against satellite fire detections.
-- **Terrain-adjusted winds** from a simplified diagnostic wind model in the spirit of WindNinja,
-  if it can be made light enough to run in the browser.
+- **Terrain-adjusted winds** from a simplified diagnostic wind model in the spirit of WindNinja.
+  A calculator exists in `tools/terrain-wind/` and is not used in runs: it brought the wind closer to measurements at one place, but not the fires of section 12.4, and it has not been tested on fires in strong wind.
 
 ---
 
@@ -2966,6 +2987,8 @@ original reports (section 1.4).
   and flame length classes, made available by the ICNF; date and address not found.
 - Fernandes, P. 2025. *Modelos nacionais de combustível: documento de referência e ficheiros para
   simulação* (version v2). Zenodo. Licence CC BY 4.0. https://doi.org/10.5281/zenodo.15031117
+- Fernandes, P.M.; Botelho, H.; Rego, F.; Loureiro, C. 2008. Using fuel and weather variables to predict the sustainability of surface fire
+  spread in maritime pine stands. *Canadian Journal of Forest Research* 38: 190–201. https://doi.org/10.1139/X07-159
 - Fernandes, P.; Gonçalves, H.; Loureiro, C.; Fernandes, M.; Costa, T.; Cruz, M.G.; Botelho, H. 2009.
   Modelos de combustível florestal para Portugal. Conference poster, theme 3, pp. 348–354.
 - Fernandes, P.; Loureiro, C.; Palheiro, P.; Vale-Gonçalves, H.; Fernandes, M.M.; Cruz, M.G. 2011. Fuels and fire hazard in blue gum

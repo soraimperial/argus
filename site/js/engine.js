@@ -218,17 +218,19 @@ function runRothermel(g, c, tmax, deadline) {
   const heap = new Heap(Math.min(1 << 14, ceiling), ceiling);
   for (let i = 0; i < src.length; i++) { T[src[i]] = 0; heap.push(0, src[i]); }
 
-  // Behaviour of a cell for the current hour, calculated when first needed. Arrival times never go back, so only one hour is kept.
-  const bHead = new Float64Array(cells), bTow = new Float64Array(cells), bEcc = new Float64Array(cells);
-  const bHour = new Int32Array(cells); // hour + 1; 0 = not calculated
+  // Behaviour of a cell in an hour, calculated when first needed. A step can go on into later hours, so each cell keeps its last even and its last odd hour.
+  const kept = c.argus && c.hours > 1 ? 2 : 1, slots = kept * cells;
+  const bHead = new Float64Array(slots), bTow = new Float64Array(slots), bEcc = new Float64Array(slots);
+  const bHour = new Int32Array(slots); // hour + 1; 0 = not calculated
   // Fire behaviour where the front arrived, kept only when asked for. NaN: not reached, or where the fire started.
   const out = c.details ? Object.fromEntries(['rate', 'flame', 'intensity', 'heat', 'heading'].map((k) => [k, new Float32Array(cells).fill(NaN)])) : null;
   if (out) out.from = new Int32Array(cells).fill(-1); // the cell each cell's fire came from
   if (out) out.crown = new Int8Array(cells).fill(-1); // type of fire in the crowns, position in CROWN_TYPES
-  const bInt = out && new Float64Array(cells), bFlame = out && new Float64Array(cells), bHeat = out || c.crown ? new Float64Array(cells) : null;
-  const bCrown = c.crown ? new Array(cells).fill(null) : null; // crownCell of the current hour; null: the fire stays on the surface
-  const behaviour = (i, hour) => {
-    if (bHour[i] === hour + 1) return;
+  const bInt = out && new Float64Array(slots), bFlame = out && new Float64Array(slots), bHeat = out || c.crown ? new Float64Array(slots) : null;
+  const bCrown = c.crown ? new Array(slots).fill(null) : null; // crownCell of that hour; null: the fire stays on the surface
+  const behaviour = (i, hour) => { // returns the place of the values of cell i in that hour
+    const j = (hour % kept) * cells + i;
+    if (bHour[j] === hour + 1) return j;
     const here = { mode: c.mode, moisture: c.moisture(hour, i), wind10Kmh: c.speed[hour], windFromDeg: c.wdir[hour], slope: c.slope[i], aspectDeg: c.aspect[i] };
     const b = cellBehaviour({
       ...here,
@@ -237,24 +239,27 @@ function runRothermel(g, c, tmax, deadline) {
       month: c.month,
       noTrees: c.noTrees === null ? undefined : c.noTrees[i] > 0,
     });
-    bHead[i] = b.rateHead; bTow[i] = b.bearing; bEcc[i] = b.eccentricity; bHour[i] = hour + 1;
-    if (out) { bInt[i] = b.firelineIntensity; bFlame[i] = b.flameLength; }
-    if (bHeat) bHeat[i] = b.heatPerArea;
+    bHead[j] = b.rateHead; bTow[j] = b.bearing; bEcc[j] = b.eccentricity; bHour[j] = hour + 1;
+    if (out) { bInt[j] = b.firelineIntensity; bFlame[j] = b.flameLength; }
+    if (bHeat) bHeat[j] = b.heatPerArea;
     if (bCrown) {
       const n = c.crown.standOf[i];
-      bCrown[i] = n > 0 ? crownCell({ ...here, stand: c.crown.stands[n - 1], surface: b, model10: c.crown.model10 }) : null;
+      bCrown[j] = n > 0 ? crownCell({ ...here, stand: c.crown.stands[n - 1], surface: b, model10: c.crown.model10 }) : null;
     }
+    return j;
   };
   const along = (head, e, bearing, beta) => head * (1 - e) / (1 - e * Math.cos((beta - bearing) * Math.PI / 180)); // rate in a direction of an ellipse
-  // Fire in the crowns of cell i, whose surface fire has this rate in the direction beta.
+  // Fire in the crowns of cell i (its values at place j), whose surface fire has this rate in the direction beta.
   // share: of their full speed that both have, for a fire that is still building up.
-  const inCrowns = (i, surfaceRate, beta, share = 1) => {
-    const k = bCrown[i];
-    return crownFire({ mode: c.mode, stand: c.crown.stands[c.crown.standOf[i] - 1], surfaceRate: share * surfaceRate, heatPerArea: bHeat[i],
+  const inCrowns = (i, j, surfaceRate, beta, share = 1) => {
+    const k = bCrown[j];
+    return crownFire({ mode: c.mode, stand: c.crown.stands[c.crown.standOf[i] - 1], surfaceRate: share * surfaceRate, heatPerArea: bHeat[j],
       crownRate: k.head === null ? null : share * along(k.head, k.eccentricity, k.bearing, beta) });
   };
   const a = c.buildUp;
-  const clock = c.quiet === null ? null : burningClock(c.quiet); // with quiet hours, times to spread are counted in minutes in which the fire may spread
+  const clock = c.quiet === null ? null : burningClock(c.quiet);
+  // Minutes of spreading up to minute t (all of them without quiet hours), and the minutes at full speed they are worth.
+  const burnt = (t) => (clock === null ? t : clock.burnt(t)), atFull = (t) => (a === null ? burnt(t) : fullSpeedMinutes(burnt(t), a));
 
   let pops = 0;
   while (heap.n > 0) {
@@ -264,10 +269,7 @@ function runRothermel(g, c, tmax, deadline) {
     const idx = heap.pop(), t = heap.topKey;
     if (t > T[idx] + 1e-9) continue;
     const y = (idx / nx) | 0, x = idx - y * nx;
-    const hour = clock !== null ? clock.nextHour(t) : c.argus ? Math.min(Math.floor(t / 60), c.hours - 1) : 0;
-    if (hour < 0) continue; // quiet until the end of the run
-    const t0 = clock === null ? t : clock.burnt(t);
-    const s0 = a === null ? 0 : fullSpeedMinutes(t0, a);
+    const s0 = atFull(t);
     steps:
     for (let k = 0; k < st.n; k++) {
       const x2 = x + st.offX[k], y2 = y + st.offY[k];
@@ -276,51 +278,69 @@ function runRothermel(g, c, tmax, deadline) {
       if (T[i2] <= t) continue;
       const side = st.side[k];
       if (side !== null && fuel[(y + side[0][1]) * nx + x + side[0][0]] <= 0 && fuel[(y + side[1][1]) * nx + x + side[1][0]] <= 0) continue;
-      // Travel time: the sum over the cells crossed of length / (rate in the direction of the step x cos of the slope angle there).
-      const beta = st.bear[k], len = cs * Math.hypot(st.offX[k], st.offY[k]);
-      let dt = 0, last = 0, lastSurface = 0; // dt: minutes at full speed
-      // rate in the final cell crossed, which is the one the step ends in, and that of its surface fire
+      // The step goes through the cells it crosses, hour by hour: in each cell and hour at the rate in the direction of the step,
+      // over the length on the slope there. In a quiet hour, or where it is too damp to burn, the fire waits for the next hour.
+      const beta = st.bear[k], len = cs * Math.hypot(st.offX[k], st.offY[k]), latest = Math.min(T[i2], tmax);
+      let tt = t, s = s0, last = 0, lastSurface = 0, place = 0; // tt: minute of the run; s: the same in minutes at full speed
+      // last, lastSurface, place: rate, rate of the surface fire and values of the final cell crossed, the one the step ends in
       for (const [ox, oy, share] of st.cross[k]) {
         const xc = x + ox, yc = y + oy;
         if (xc < 0 || yc < 0 || xc >= nx || yc >= ny) continue steps;
         const ic = yc * nx + xc;
         if (fuel[ic] <= 0) continue steps;
-        behaviour(ic, hour);
-        if (!(bHead[ic] > 0)) continue steps;
-        let rate = along(bHead[ic], bEcc[ic], bTow[ic], beta);
-        if (!(rate > 0)) continue steps;
-        lastSurface = rate;
-        let fromCrowns = 0; // full-speed minutes after which the crowns carry the fire: while it builds up, only the surface fire does
-        if (bCrown !== null && bCrown[ic] !== null && bCrown[ic].runs) {
-          const up = inCrowns(ic, rate, beta);
-          rate = up.rate;
-          if (a !== null && up.type === 'active') {
-            // Both limits of crown fire are proportional to the speed, so each is met at a known share of it.
-            const k = bCrown[ic], crownRate = k.head === null ? lastSurface : along(k.head, k.eccentricity, k.bearing, beta);
-            const at = minutesToShare(Math.max(up.criticalIntensity / up.surfaceIntensity, up.criticalRate / crownRate), a);
-            fromCrowns = at === Infinity ? Infinity : fullSpeedMinutes(at, a);
-          }
-        }
         const tanPhi = c.slope[ic] * Math.cos((beta - (c.aspect[ic] + 180)) * Math.PI / 180); // slope along the step
-        const path = share * len * Math.sqrt(1 + tanPhi * tanPhi), wait = fromCrowns - (s0 + dt);
-        if (wait > 0) dt += path <= wait * lastSurface ? path / lastSurface : wait + (path - wait * lastSurface) / rate;
-        else dt += path / rate;
-        last = rate;
+        let left = share * len * Math.sqrt(1 + tanPhi * tanPhi); // metres to go in this cell
+        while (left > 0) {
+          const hour = c.argus ? Math.min(Math.floor(tt / 60), c.hours - 1) : 0;
+          const end = hour < c.hours - 1 && c.argus ? (hour + 1) * 60 : Infinity; // the last hour goes on
+          let rate = 0;
+          if (c.quiet === null || !c.quiet[hour]) {
+            place = behaviour(ic, hour);
+            if (bHead[place] > 0) rate = along(bHead[place], bEcc[place], bTow[place], beta);
+          }
+          if (!(rate > 0)) {
+            if (end >= latest) continue steps;
+            tt = end; s = atFull(tt);
+            continue;
+          }
+          lastSurface = rate;
+          let fromCrowns = 0; // full-speed minutes after which the crowns carry the fire: while it builds up, only the surface fire does
+          if (bCrown !== null && bCrown[place] !== null && bCrown[place].runs) {
+            const up = inCrowns(ic, place, rate, beta);
+            rate = up.rate;
+            if (a !== null && up.type === 'active') {
+              // Both limits of crown fire are proportional to the speed, so each is met at a known share of it.
+              const k = bCrown[place], crownRate = k.head === null ? lastSurface : along(k.head, k.eccentricity, k.bearing, beta);
+              const at = minutesToShare(Math.max(up.criticalIntensity / up.surfaceIntensity, up.criticalRate / crownRate), a);
+              fromCrowns = at === Infinity ? Infinity : fullSpeedMinutes(at, a);
+            }
+          }
+          last = rate;
+          const wait = Math.max(0, fromCrowns - s), slow = wait === 0 ? 0 : wait * lastSurface; // slow: metres before the crowns carry it
+          const need = left <= slow ? left / lastSurface : wait + (left - slow) / rate;
+          const done = a === null ? tt + need : Math.max(tt, tt + realMinutes(s + need, a) - burnt(tt));
+          if (done <= end) { tt = done; s += need; left = 0; }
+          else {
+            if (end >= latest) continue steps;
+            const sEnd = atFull(end), had = sEnd - s;
+            left -= had <= wait ? had * lastSurface : slow + (had - wait) * rate;
+            tt = end; s = sEnd;
+          }
+          if (tt >= latest && !(tt === latest && tt < T[i2])) continue steps;
+        }
       }
-      const spread = a === null ? t0 + dt : Math.max(t0, realMinutes(s0 + dt, a));
-      const tt = clock === null ? spread : Math.max(t, clock.real(spread));
       if (tt < T[i2] && tt <= tmax) {
         T[i2] = tt; heap.push(tt, i2);
         if (out) {
           // Byram: intensity goes with the rate, flame length with intensity^0.46; heat per area does not change.
-          const full = a === null ? 1 : speedShare(spread, a), part = full * lastSurface / bHead[i2];
-          const up = bCrown !== null && bCrown[i2] !== null ? inCrowns(i2, lastSurface, beta, full) : null;
+          const full = a === null ? 1 : speedShare(burnt(tt), a), part = full * lastSurface / bHead[place];
+          const up = bCrown !== null && bCrown[place] !== null ? inCrowns(i2, place, lastSurface, beta, full) : null;
           const burning = up !== null && up.type !== 'surface';
           out.rate[i2] = a === null ? last : up !== null ? up.rate : full * last;
-          out.intensity[i2] = burning ? up.intensity : bInt[i2] * part;
-          out.flame[i2] = burning ? up.flame : bFlame[i2] * part ** 0.46;
-          out.heat[i2] = burning ? up.heatPerArea : bHeat[i2];
-          out.heading[i2] = burning && up.type === 'active' ? bCrown[i2].bearing : bTow[i2];
+          out.intensity[i2] = burning ? up.intensity : bInt[place] * part;
+          out.flame[i2] = burning ? up.flame : bFlame[place] * part ** 0.46;
+          out.heat[i2] = burning ? up.heatPerArea : bHeat[place];
+          out.heading[i2] = burning && up.type === 'active' ? bCrown[place].bearing : bTow[place];
           out.crown[i2] = burning ? CROWN_TYPES.indexOf(up.type) : 0;
           out.from[i2] = idx;
         }
