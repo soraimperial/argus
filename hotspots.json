@@ -1,0 +1,1 @@
+{"format":"argus-hotspots","version":1,"made":"2027-01-02T17:42:56.670Z","hours":48,"source":"NASA FIRMS, VIIRS 375 m active fires, near real time","satellites":[{"id":"N20","ok":true},{"id":"N21","ok":true}],"leftOut":{"lowConfidence":0,"knownSites":0,"outside":4,"unreadable":0},"fields":["lon","lat","time","frp","satellite","confidence"],"hotspots":[]}
